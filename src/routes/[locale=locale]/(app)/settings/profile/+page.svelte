@@ -77,6 +77,7 @@
         }
       })}
       class="flex flex-col gap-4"
+      novalidate
     >
       <div class="space-y-2">
         <Label>

@@ -247,7 +247,7 @@
           </p>
         {/if}
         {#each payMembership.fields.allIssues() as issue, i (i)}
-          <p class="mt-2 text-sm text-destructive" data-testid="pay-membership-error">{issue.message}</p>
+          <p class="mt-2 text-sm text-destructive" role="alert" data-testid="pay-membership-error">{issue.message}</p>
         {/each}
       </Card.Content>
     </Card.Root>
