@@ -97,9 +97,9 @@ async function checkCode(event: RequestEvent, code: string): Promise<CodeCheck> 
   return { status: "ok", otp };
 }
 
-function clearCode(event: RequestEvent, otp: EmailOTP) {
+async function clearCode(event: RequestEvent, otp: EmailOTP) {
   deleteEmailCookie(event);
-  void deleteEmailOTP(otp.id);
+  await deleteEmailOTP(otp.id);
   deleteEmailOTPCookie(event);
 }
 
@@ -145,7 +145,7 @@ export async function confirmSecondaryEmail(event: RequestEvent, userId: string,
     return { status: "conflict", email: otp.email };
   }
 
-  clearCode(event, otp);
+  await clearCode(event, otp);
   return { status: "verified", email: otp.email, expiresAt: result.email.expiresAt };
 }
 
@@ -211,6 +211,8 @@ export async function switchToEmailOwner(event: RequestEvent, code: string): Pro
   if (!owner || owner.id === currentUser.id) {
     error(400, LL.error.genericError());
   }
+  // Consume the code before changing anything, so a failure here leaves the accounts untouched
+  await clearCode(event, otp);
 
   const deleteCurrent = await isEmptyAccount(currentUser.id);
 
@@ -259,7 +261,6 @@ export async function switchToEmailOwner(event: RequestEvent, code: string): Pro
   } else {
     await invalidateSession(currentSession.id);
   }
-  clearCode(event, otp);
 
   const token = generateSessionToken();
   const session = await createSession(token, owner.id);

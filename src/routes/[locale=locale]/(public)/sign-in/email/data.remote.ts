@@ -107,7 +107,7 @@ export const verifyCode = form(verifyCodeSchema, async ({ code }, issue) => {
   await auditLogin(event, userId);
 
   deleteEmailCookie(event);
-  deleteEmailOTP(otp.id);
+  await deleteEmailOTP(otp.id);
   deleteEmailOTPCookie(event);
 
   redirect(302, consumeSignInNext(event));
@@ -149,7 +149,7 @@ export const changeEmail = form(async () => {
   // Get the OTP to delete it if it exists
   const otp = await getEmailOTPFromRequest(event);
   if (otp !== null) {
-    deleteEmailOTP(otp.id);
+    await deleteEmailOTP(otp.id);
   }
 
   // Clear cookies

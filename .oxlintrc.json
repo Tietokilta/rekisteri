@@ -198,10 +198,6 @@
         "message": "Use a date formatting helper from '#lib/utils' instead to ensure consistent locale-FI formatting."
       }
     ],
-    "typescript/no-floating-promises": "off",
-    "typescript/unbound-method": "off",
-    "typescript/await-thenable": "off",
-    "typescript/no-base-to-string": "off",
     "typescript/consistent-type-imports": [
       "error",
       {
