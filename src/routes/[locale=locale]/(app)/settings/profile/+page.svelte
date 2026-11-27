@@ -85,8 +85,10 @@
             {#snippet children(infix)}
               <a
                 href={route("/[locale=locale]/settings/emails", { locale: $locale })}
-                class="text-primary underline underline-offset-4 hover:text-primary/80">{infix}</a
+                class="text-primary underline underline-offset-4 hover:text-primary/80"
               >
+                {infix}
+              </a>
             {/snippet}
           </WrapTranslation>
         </p>
@@ -163,9 +165,9 @@
           autocomplete="language"
           class="w-full"
         >
-          <NativeSelect.Option value="unspecified"
-            >{$LL.user.preferredLanguageOptions.unspecified()}</NativeSelect.Option
-          >
+          <NativeSelect.Option value="unspecified">
+            {$LL.user.preferredLanguageOptions.unspecified()}
+          </NativeSelect.Option>
           <NativeSelect.Option value="finnish">{$LL.user.preferredLanguageOptions.finnish()}</NativeSelect.Option>
           <NativeSelect.Option value="english">{$LL.user.preferredLanguageOptions.english()}</NativeSelect.Option>
         </NativeSelect.Root>

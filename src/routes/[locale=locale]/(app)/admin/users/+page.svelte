@@ -325,7 +325,7 @@
               </Alert.Description>
             </Alert.Root>
 
-            {#await mergeMeetingConflicts( { primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id } ) then meetings}
+            {#await mergeMeetingConflicts({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id }) then meetings}
               {#if meetings.length > 0}
                 <Alert.Root variant="destructive" data-testid="merge-shared-meetings">
                   <AlertCircle class="size-4" />
@@ -416,9 +416,9 @@
               <Table.Head class="w-[120px]">{$LL.admin.users.table.role()}</Table.Head>
               <Table.Head class="w-[200px]">{$LL.admin.users.table.lastActive()}</Table.Head>
               {#if data.canWrite}
-                <Table.Head class="w-[220px] text-right" data-testid="actions-column"
-                  >{$LL.admin.users.table.actions()}</Table.Head
-                >
+                <Table.Head class="w-[220px] text-right" data-testid="actions-column">
+                  {$LL.admin.users.table.actions()}
+                </Table.Head>
               {/if}
             </Table.Row>
           </Table.Header>

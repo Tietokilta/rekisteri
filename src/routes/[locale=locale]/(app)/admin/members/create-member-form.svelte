@@ -149,26 +149,26 @@
 
     <!-- First names -->
     <div class="space-y-2">
-      <Label for="create-member-firstNames"
-        >{$LL.user.firstNames()} <span class="font-normal text-muted-foreground">({$LL.common.optional()})</span></Label
-      >
+      <Label for="create-member-firstNames">
+        {$LL.user.firstNames()} <span class="font-normal text-muted-foreground">({$LL.common.optional()})</span>
+      </Label>
       <Input id="create-member-firstNames" bind:value={firstNames} />
     </div>
 
     <!-- Last name -->
     <div class="space-y-2">
-      <Label for="create-member-lastName"
-        >{$LL.user.lastName()} <span class="font-normal text-muted-foreground">({$LL.common.optional()})</span></Label
-      >
+      <Label for="create-member-lastName">
+        {$LL.user.lastName()} <span class="font-normal text-muted-foreground">({$LL.common.optional()})</span>
+      </Label>
       <Input id="create-member-lastName" bind:value={lastName} />
     </div>
 
     <!-- Home municipality -->
     <div class="space-y-2">
-      <Label for="create-member-municipality"
-        >{$LL.user.homeMunicipality()}
-        <span class="font-normal text-muted-foreground">({$LL.common.optional()})</span></Label
-      >
+      <Label for="create-member-municipality">
+        {$LL.user.homeMunicipality()}
+        <span class="font-normal text-muted-foreground">({$LL.common.optional()})</span>
+      </Label>
       <Input id="create-member-municipality" bind:value={homeMunicipality} />
     </div>
   {:else}
@@ -206,10 +206,10 @@
 
   <!-- Description (optional) -->
   <div class="space-y-2">
-    <Label for="create-member-description"
-      >{$LL.membership.description()}
-      <span class="font-normal text-muted-foreground">({$LL.common.optional()})</span></Label
-    >
+    <Label for="create-member-description">
+      {$LL.membership.description()}
+      <span class="font-normal text-muted-foreground">({$LL.common.optional()})</span>
+    </Label>
     <Textarea id="create-member-description" bind:value={description} rows={2} />
   </div>
 

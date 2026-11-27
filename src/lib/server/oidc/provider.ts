@@ -168,7 +168,8 @@ const SIGNING_ALGS = [
 // Same client address source as SvelteKit's adapter-node (ADDRESS_HEADER, e.g. X-Client-IP on Azure)
 function getKoaIp(ctx: unknown): string | undefined {
   const koaCtx = ctx as
-    { get?: (header: string) => string | undefined; req?: { socket?: { remoteAddress?: string } } } | undefined;
+    | { get?: (header: string) => string | undefined; req?: { socket?: { remoteAddress?: string } } }
+    | undefined;
   if (!koaCtx) return undefined;
   const fromHeader = typeof koaCtx.get === "function" ? koaCtx.get(env.ADDRESS_HEADER) : undefined;
   return fromHeader?.split(",", 1)[0]?.trim() || koaCtx.req?.socket?.remoteAddress;
@@ -194,7 +195,8 @@ function extractAuditContext(ctx: unknown, fallbackClientId?: string) {
     ((oidcCtx?.account as Record<string, unknown> | undefined)?.accountId as string | undefined) ||
     req?.event?.locals?.user?.id ||
     (((locals as Record<string, unknown> | undefined)?.user as Record<string, unknown> | undefined)?.id as
-      string | undefined) ||
+      | string
+      | undefined) ||
     ((state?.user as Record<string, unknown> | undefined)?.id as string | undefined);
 
   let clientId =

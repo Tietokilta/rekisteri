@@ -45,15 +45,15 @@
         >
           <span class="font-medium">{meeting.title}</span>
           {#if meeting.startsAt}
-            <span class="text-sm text-muted-foreground"
-              >{$LL.admin.meetings.started({ time: formatDateTime(new Date(meeting.startsAt), $locale) })}</span
-            >
+            <span class="text-sm text-muted-foreground">
+              {$LL.admin.meetings.started({ time: formatDateTime(new Date(meeting.startsAt), $locale) })}
+            </span>
           {:else if meeting.scheduledStartsAt}
-            <span class="text-sm text-muted-foreground"
-              >{$LL.admin.meetings.scheduledFor({
+            <span class="text-sm text-muted-foreground">
+              {$LL.admin.meetings.scheduledFor({
                 time: formatDateTime(new Date(meeting.scheduledStartsAt), $locale),
-              })}</span
-            >
+              })}
+            </span>
           {/if}
         </a>
       </li>

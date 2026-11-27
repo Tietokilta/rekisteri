@@ -52,6 +52,7 @@ describe("server-side hasAdminAccess (user object)", () => {
   it("returns false for null user", () => expect(userHasAdminAccess(null)).toBe(false));
 
   it("returns false for undefined user", () => {
+    // oxlint-disable-next-line unicorn/no-useless-undefined -- the test exercises an explicit undefined user
     expect(userHasAdminAccess(undefined)).toBe(false);
   });
 });
@@ -66,6 +67,7 @@ describe("server-side hasAdminWriteAccess (user object)", () => {
   it("returns false for null user", () => expect(userHasAdminWriteAccess(null)).toBe(false));
 
   it("returns false for undefined user", () => {
+    // oxlint-disable-next-line unicorn/no-useless-undefined -- the test exercises an explicit undefined user
     expect(userHasAdminWriteAccess(undefined)).toBe(false);
   });
 });
@@ -80,6 +82,7 @@ describe("server-side isReadOnlyAdmin (user object)", () => {
   it("returns false for null user", () => expect(userIsReadOnlyAdmin(null)).toBe(false));
 
   it("returns false for undefined user", () => {
+    // oxlint-disable-next-line unicorn/no-useless-undefined -- the test exercises an explicit undefined user
     expect(userIsReadOnlyAdmin(undefined)).toBe(false);
   });
 });

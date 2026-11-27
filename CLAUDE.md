@@ -37,10 +37,9 @@ pnpm db:seed        # Seed with test data
 
 # Development
 pnpm dev            # Start dev server
-pnpm check          # Type-check
-pnpm check:watch    # Type-check in watch mode
-pnpm lint           # Run eslint and prettier checks
-pnpm format         # Format code with prettier
+pnpm check          # Type-check (rsvelte + tsrs)
+pnpm lint           # Check formatting and lint (rsvelte)
+pnpm format         # Format code (rsvelte)
 
 # Testing
 pnpm test           # Run e2e tests (Playwright)
@@ -186,8 +185,8 @@ Required for development:
 Before considering any task complete, **ALWAYS run these commands in order**:
 
 ```bash
-pnpm format         # Format code with prettier
-pnpm lint           # Run eslint and prettier checks
+pnpm format         # Format code (rsvelte)
+pnpm lint           # Check formatting and lint (rsvelte)
 pnpm check          # Type-check the entire project
 ```
 

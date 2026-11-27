@@ -1,0 +1,26 @@
+{
+  "useTabs": false,
+  "tabWidth": 2,
+  "printWidth": 120,
+  "sortPackageJson": false,
+  "sortTailwindcss": {
+    "stylesheet": "src/app.css"
+  },
+  "svelte": {},
+  "associations": [
+    {
+      "files": ["*.svelte"],
+      "language": "svelte"
+    }
+  ],
+  "ignorePatterns": [
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "ROUTES.ts",
+    "flake.lock",
+    ".claude",
+    "drizzle",
+    ".typesafe-i18n.json"
+  ]
+}
