@@ -1,5 +1,5 @@
 {
-  "plugins": ["typescript", "unicorn"],
+  "plugins": ["typescript", "unicorn", "oxc", "promise"],
   "categories": {
     "correctness": "error"
   },
@@ -204,6 +204,34 @@
         "prefer": "type-imports",
         "disallowTypeAnnotations": false,
         "fixStyle": "separate-type-imports"
+      }
+    ],
+    "array-callback-return": "error",
+    "no-self-compare": "error",
+    "no-throw-literal": "error",
+    "no-unmodified-loop-condition": "error",
+    "no-extend-native": "error",
+    "no-new-wrappers": "error",
+    "no-useless-call": "error",
+    "no-useless-concat": "error",
+    "no-unneeded-ternary": "error",
+    "oxc/no-accumulating-spread": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-unsafe-enum-comparison": "error",
+    "typescript/restrict-plus-operands": "error",
+    "typescript/no-unnecessary-boolean-literal-compare": "error",
+    "typescript/no-unnecessary-type-conversion": "error",
+    "typescript/no-unnecessary-template-expression": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "svelte/button-has-type": "error",
+    "svelte/prefer-derived-over-derived-by": "error",
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
       }
     ]
   },

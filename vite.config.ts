@@ -12,16 +12,16 @@ import { hasOidcProvider, isOidcPath, oidcMiddleware } from "./src/oidc-mount.ts
 const oidc: Plugin = {
   name: "rekisteri-oidc",
   configureServer(server) {
-    server.middlewares.use(async (req, res, next) => {
+    server.middlewares.use((req, res, next) => {
       // In dev, SvelteKit runs the `init` hook (which creates the provider) on its first request
-      if (isOidcPath(req.url) && !hasOidcProvider()) {
-        try {
-          await fetch(`http://${req.headers.host}/`);
-        } catch {
-          // Only a warm-up; the provider exists afterwards even if the page itself failed
-        }
+      if (!isOidcPath(req.url) || hasOidcProvider()) {
+        oidcMiddleware(req, res, next);
+        return;
       }
-      oidcMiddleware(req, res, next);
+      // Only a warm-up; the provider exists afterwards even if the page itself failed
+      void fetch(`http://${req.headers.host}/`)
+        .catch(() => {})
+        .then(() => oidcMiddleware(req, res, next));
     });
   },
   configurePreviewServer(server) {

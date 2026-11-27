@@ -104,7 +104,7 @@
     return latest;
   });
 
-  const rows = $derived.by((): AttendeeRow[] =>
+  const rows = $derived<AttendeeRow[]>(
     data.attendees
       .map((person) => ({
         id: person.id,

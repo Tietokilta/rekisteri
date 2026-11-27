@@ -240,6 +240,7 @@
               <div class="max-h-64 space-y-2 overflow-y-auto rounded-md border p-2">
                 {#each availableSecondaryUsers.slice(0, 10) as user (user.id)}
                   <button
+                    type="button"
                     onclick={() => {
                       secondaryUser = user;
                       nextStep();

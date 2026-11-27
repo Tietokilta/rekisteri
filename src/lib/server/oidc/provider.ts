@@ -194,9 +194,7 @@ function extractAuditContext(ctx: unknown, fallbackClientId?: string) {
     ((oidcCtx?.session as Record<string, unknown> | undefined)?.accountId as string | undefined) ||
     ((oidcCtx?.account as Record<string, unknown> | undefined)?.accountId as string | undefined) ||
     req?.event?.locals?.user?.id ||
-    (((locals as Record<string, unknown> | undefined)?.user as Record<string, unknown> | undefined)?.id as
-      | string
-      | undefined) ||
+    ((locals?.user as Record<string, unknown> | undefined)?.id as string | undefined) ||
     ((state?.user as Record<string, unknown> | undefined)?.id as string | undefined);
 
   let clientId =
@@ -473,7 +471,7 @@ export function getOidcProvider(): Provider {
   const issuer = getIssuerUrl();
   const provider = new Provider(issuer, {
     ...configuration,
-    jwks: { keys: getSigningKeys() as NonNullable<Configuration["jwks"]>["keys"] },
+    jwks: { keys: getSigningKeys() },
     cookies: { keys: getCookieKeys() },
   });
   provider.proxy = true;
