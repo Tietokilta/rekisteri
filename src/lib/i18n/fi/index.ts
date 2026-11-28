@@ -109,7 +109,7 @@ const fi = {
     email: "Sähköposti",
     code: "Koodi",
     verify: "Vahvista",
-    codeSentTo: "Lähetimme 8-numeroisen koodin osoitteeseen {email}.",
+    codeSentTo: "Lähetimme 8-merkkisen koodin osoitteeseen {email}.",
     resendCode: "Lähetä uusi koodi",
     changeEmail: "Vaihda sähköpostiosoite",
     noEmailFound: "Sähköpostia ei löytynyt",
@@ -316,7 +316,7 @@ Terveisin,
 
     // Verification
     verifyTitle: "Vahvista sähköpostisi",
-    verifyDescription: "Lähetimme 8-numeroisen koodin osoitteeseen {email}",
+    verifyDescription: "Lähetimme 8-merkkisen koodin osoitteeseen {email}",
     code: "Vahvistuskoodi",
     verify: "Vahvista",
     resendCode: "Lähetä uusi koodi",
@@ -380,6 +380,7 @@ Terveisin,
     createNew: "Luo uusi jäsenyys",
     buy: "Osta jäsenyys",
     select: "Valitse jäsenyys",
+    priceUnavailable: "Hinta ei saatavilla",
     type: "Tyyppi",
     continuityNote: "Jäsenyydet jatkuvat automaattisesti, jos ne ovat samaa tyyppiä",
     startTime: "Alkamisaika",
@@ -408,7 +409,8 @@ Terveisin,
       "Jäsenet, joilla on hyväksytty jäsenyys samaa tyyppiä edellisellä kaudella, hyväksytään automaattisesti uusiessaan jäsenyytensä. Opiskelijajäsenyyksien automaattinen hyväksyntä edellyttää myös voimassa olevaa aalto.fi-sähköpostia.",
     studentVerificationRequired:
       "Opiskelijastatuksen vahvistus vaaditaan. Lisää ja vahvista Aalto-sähköpostiosoitteesi.",
-    paymentSessionFailed: "Maksuistunnon luominen epäonnistui",
+    paymentSessionFailed:
+      "Maksun aloittaminen epäonnistui. Yritä hetken päästä uudelleen. Jos ongelma jatkuu, ota yhteyttä hallitukseen.",
 
     // Status (aligned with bylaws / säännöt)
     status: {
@@ -1117,6 +1119,7 @@ Terveisin,
     onePerLine: "(yksi per rivi)",
     copyUri: "Kopioi URI",
     required: "Pakollinen",
+    fieldRequired: "Tämä kenttä on pakollinen",
     close: "Sulje",
     done: "Valmis",
   },

@@ -109,7 +109,7 @@ const en = {
     email: "Email",
     code: "Code",
     verify: "Verify",
-    codeSentTo: "We sent an 8-digit code to {email}.",
+    codeSentTo: "We sent an 8-character code to {email}.",
     resendCode: "Resend code",
     changeEmail: "Change email address",
     noEmailFound: "No email found",
@@ -315,7 +315,7 @@ Best regards,
 
     // Verification
     verifyTitle: "Verify your email",
-    verifyDescription: "We sent an 8-digit code to {email}",
+    verifyDescription: "We sent an 8-character code to {email}",
     code: "Verification code",
     verify: "Verify",
     resendCode: "Resend code",
@@ -378,6 +378,7 @@ Best regards,
     createNew: "Create a new membership",
     buy: "Buy membership",
     select: "Select membership type",
+    priceUnavailable: "Price unavailable",
     type: "Type",
     continuityNote: "Memberships continue automatically if they are of the same type",
     startTime: "Start time",
@@ -405,7 +406,8 @@ Best regards,
     autoApprovalAdminNote:
       "Members who had an approved membership of the same type in the immediately preceding period will be automatically approved upon renewal. For student memberships, a valid aalto.fi email is also required.",
     studentVerificationRequired: "Student verification required. Please add and verify your Aalto email address.",
-    paymentSessionFailed: "Could not create payment session",
+    paymentSessionFailed:
+      "Couldn't start the payment. Try again in a moment. If it keeps happening, contact the board.",
 
     // Status (aligned with bylaws / säännöt)
     status: {
@@ -1109,6 +1111,7 @@ Best regards,
     onePerLine: "(one per line)",
     copyUri: "Copy URI",
     required: "Required",
+    fieldRequired: "This field is required",
     close: "Close",
     done: "Done",
   },

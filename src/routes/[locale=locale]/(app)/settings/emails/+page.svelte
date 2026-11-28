@@ -91,7 +91,7 @@
               <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <!-- Status indicator -->
                 {#if status === "verified"}
-                  <span class="flex items-center gap-1 text-green-600 dark:text-green-500">
+                  <span class="flex items-center gap-1 text-green-700 dark:text-green-500">
                     <CircleCheck class="size-3" />
                     {$LL.secondaryEmail.status.verified()}
                   </span>
