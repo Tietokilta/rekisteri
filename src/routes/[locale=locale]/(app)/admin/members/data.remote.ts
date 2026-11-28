@@ -627,15 +627,20 @@ export const bulkMarkMembersResigned = command(bulkMemberIdsWithReasonSchema, as
 
   const validIds = validMembers.map((m) => m.id);
 
-  // Use transaction to update all members atomically
+  // The audit entry is the durable record of the board's decision, so it commits or rolls back with the status change
   await db.transaction(async (tx) => {
     await tx.update(table.member).set({ status: "resigned" }).where(inArray(table.member.id, validIds));
-  });
-
-  await auditBulkMemberAction(event, "member.bulk_deem_resigned", validIds, {
-    requestedCount: memberIds.length,
-    processedCount: validIds.length,
-    reason,
+    await auditBulkMemberAction(
+      event,
+      "member.bulk_deem_resigned",
+      validIds,
+      {
+        requestedCount: memberIds.length,
+        processedCount: validIds.length,
+        reason,
+      },
+      tx,
+    );
   });
 
   return {
