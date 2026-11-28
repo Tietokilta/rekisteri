@@ -76,7 +76,8 @@
     <form
       {...saveUserInfo.preflight(userInfoSchema).enhance(async ({ submit }) => {
         try {
-          await submit();
+          // Resolves false when validation fails, so stay on the page to show the errors
+          if (!(await submit())) return;
           toast.success($LL.user.saveSuccess());
           if (next) {
             await goto(next);
