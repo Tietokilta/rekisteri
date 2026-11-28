@@ -16,9 +16,9 @@ function url(path: string) {
   return new URL(path, env.PUBLIC_URL).href;
 }
 
-// A section of the account settings page, e.g. #emails
-function accountUrl(locale: "fi" | "en", section: "emails" | "passkeys") {
-  return url(`${route("/[locale=locale]/settings/account", { locale })}#${section}`);
+// The emails section of the account settings page, where passkeys are too
+function emailsUrl(locale: "fi" | "en") {
+  return url(`${route("/[locale=locale]/settings/account", { locale })}#emails`);
 }
 
 /** To the account's primary address: another address can now sign in to it. */
@@ -32,8 +32,7 @@ export const accountMergedOwnerTemplate: EmailTemplate<AccountMergedMetadata> = 
         movedEmail: metadata.movedEmail,
         accountEmail: metadata.accountEmail,
         when: mergedWhen(locale, metadata),
-        emailsUrl: accountUrl(locale, "emails"),
-        passkeysUrl: accountUrl(locale, "passkeys"),
+        emailsUrl: emailsUrl(locale),
         contactEmail: metadata.contactEmail,
         organizationName,
       }),
@@ -52,7 +51,7 @@ export const accountMergedMovedTemplate: EmailTemplate<AccountMergedMetadata> = 
         movedEmail: metadata.movedEmail,
         accountEmail: metadata.accountEmail,
         when: mergedWhen(locale, metadata),
-        emailsUrl: accountUrl(locale, "emails"),
+        emailsUrl: emailsUrl(locale),
         contactEmail: metadata.contactEmail,
         organizationName,
       }),
