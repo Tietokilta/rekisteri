@@ -54,16 +54,23 @@ export async function recordMergeDismissal(executor: Executor, userA: string, us
   try {
     await executor.insert(table.userMergeDismissal).values({ userAId, userBId, dismissedBy }).onConflictDoNothing();
   } catch (error) {
-    if (!isForeignKeyViolation(error)) throw error;
+    // Only a missing pair account means resolved; a missing admin is still an error
+    if (!PAIR_FOREIGN_KEYS.has(violatedForeignKey(error) ?? "")) throw error;
   }
 }
 
-/** Postgres error 23503, which drizzle wraps in `cause`. */
-function isForeignKeyViolation(error: unknown) {
+const PAIR_FOREIGN_KEYS = new Set([
+  "user_merge_dismissal_user_a_id_user_id_fkey",
+  "user_merge_dismissal_user_b_id_user_id_fkey",
+]);
+
+/** The constraint of a Postgres foreign-key violation (23503), which drizzle wraps in `cause`. */
+function violatedForeignKey(error: unknown) {
   for (let e = error; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
-    if ((e as { code?: unknown }).code === "23503") return true;
+    const { code, constraint_name } = e as { code?: unknown; constraint_name?: unknown };
+    if (code === "23503") return typeof constraint_name === "string" ? constraint_name : null;
   }
-  return false;
+  return null;
 }
 
 function normalize(value: string | null) {
@@ -218,7 +225,14 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
       pastOverlap,
       blocksRenewal,
       weak,
-      rank: [blocksRenewal ? 0 : 1, strength, pastOverlap ? 1 : 0, nameCount ?? 0],
+      // Only a name shared by more than two accounts counts against a pair; a matching name counts for it
+      rank: [
+        blocksRenewal ? 0 : 1,
+        strength,
+        pastOverlap ? 1 : 0,
+        nameCount !== null && nameCount > 2 ? nameCount : 0,
+        sameName ? 0 : 1,
+      ],
       sortName: `${normalize(primary.lastName)} ${normalize(primary.firstNames)} ${primary.email}`,
     });
   }

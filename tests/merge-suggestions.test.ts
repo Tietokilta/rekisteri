@@ -349,6 +349,34 @@ describe("merge suggestions", () => {
     await expect(recordMergeDismissal(db, a, gone, admin)).resolves.toBeUndefined();
   });
 
+  it("still fails to dismiss when the dismissing admin is gone", async () => {
+    const last = unique();
+    const a = await createUser({ firstNames: "Ilkka", lastName: last });
+    const b = await createUser({ firstNames: "Ilkka", lastName: last });
+    const admin = await createUser({ adminRole: "admin" });
+    await db.delete(table.user).where(eq(table.user.id, admin));
+
+    await expect(recordMergeDismissal(db, a, b, admin)).rejects.toThrow();
+  });
+
+  it("ranks a shared address with a matching name above one without", async () => {
+    const withName = `${unique()}@iki.fi`;
+    const last = unique();
+    const named = [
+      await createUser({ firstNames: "Saara", lastName: last, email: withName }),
+      await createUser({ firstNames: "Saara", lastName: last, secondaryEmails: [{ email: withName, verified: true }] }),
+    ];
+    // Without names this pair would sort first alphabetically
+    const withoutName = `${unique()}@iki.fi`;
+    const unnamed = [
+      await createUser({ email: withoutName }),
+      await createUser({ secondaryEmails: [{ email: withoutName, verified: true }] }),
+    ];
+
+    const suggestions = await suggestionsAmong(...named, ...unnamed);
+    expect(suggestions.map((s) => s.sameName)).toEqual([true, false]);
+  });
+
   it("stores a dismissal in canonical order, once", async () => {
     const a = await createUser({});
     const b = await createUser({});
