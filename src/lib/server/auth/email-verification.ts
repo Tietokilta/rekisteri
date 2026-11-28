@@ -27,6 +27,10 @@ import {
 import { createAuditLog } from "#lib/server/audit.js";
 import { setAccountSwitchNotice } from "#lib/server/auth/account-switch-notice.js";
 import { getLL } from "#lib/server/i18n.js";
+import { sendMemberEmail } from "#lib/server/emails/index.js";
+import { getCustomizations } from "#lib/server/customization/cache.js";
+import { describeDevice } from "#lib/server/user-agent.js";
+import { preferredLanguageToLocale, type Locale } from "#lib/i18n/routing.js";
 
 // 5 wrong codes per address per 30 minutes, shared by verifying and switching accounts
 const otpVerifyBucket = new ExpiringTokenBucket<string>(5, 60 * 30);
@@ -309,5 +313,48 @@ export async function switchToEmailOwner(
     userAgent: event.request.headers.get("user-agent") || undefined,
   });
 
+  if (deleteCurrent) {
+    const ownerLocale = preferredLanguageToLocale(owner.preferredLanguage) ?? event.locals.locale;
+    void sendAccountMergedEmails({
+      movedEmail: currentUser.email,
+      movedLocale: event.locals.locale,
+      accountEmail: owner.email,
+      accountLocale: ownerLocale,
+      device: describeDevice(event.request.headers.get("user-agent")),
+    }).catch((err: unknown) => {
+      console.error("[Email] Failed to send account merged emails for", owner.id, ":", err);
+    });
+  }
+
   return { status: "switched" };
+}
+
+/**
+ * Tell both addresses that the moved one now signs in to the other account,
+ * so a merge nobody meant to make doesn't go unnoticed.
+ */
+async function sendAccountMergedEmails({
+  movedEmail,
+  movedLocale,
+  accountEmail,
+  accountLocale,
+  device,
+}: {
+  movedEmail: string;
+  movedLocale: Locale;
+  accountEmail: string;
+  accountLocale: Locale;
+  device: string | null;
+}) {
+  const { overseerContact } = await getCustomizations();
+  const metadata = { movedEmail, accountEmail, contactEmail: overseerContact, mergedAt: new Date(), device };
+  await Promise.all([
+    sendMemberEmail({
+      recipientEmail: accountEmail,
+      emailType: "account_merged_owner",
+      metadata,
+      locale: accountLocale,
+    }),
+    sendMemberEmail({ recipientEmail: movedEmail, emailType: "account_merged_moved", metadata, locale: movedLocale }),
+  ]);
 }
