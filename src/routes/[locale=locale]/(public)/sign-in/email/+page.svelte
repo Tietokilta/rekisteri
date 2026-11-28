@@ -37,9 +37,9 @@
           onComplete={handleComplete}
         >
           {#snippet children({ cells })}
-            <InputOTP.Group>
+            <InputOTP.Group class="w-full">
               {#each cells as cell, i (i)}
-                <InputOTP.Slot {cell} class="h-10 w-8 sm:w-10" />
+                <InputOTP.Slot {cell} class="w-auto min-w-0 flex-1" />
               {/each}
             </InputOTP.Group>
           {/snippet}
