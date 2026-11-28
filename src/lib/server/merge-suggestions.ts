@@ -45,6 +45,27 @@ export function canonicalUserPair(a: string, b: string): [string, string] {
   return a < b ? [a, b] : [b, a];
 }
 
+/**
+ * Records a pair as "not the same person", so it isn't suggested again. When either account is gone,
+ * another admin merged or deleted it meanwhile and the pair is already resolved, so this returns quietly.
+ */
+export async function recordMergeDismissal(executor: Executor, userA: string, userB: string, dismissedBy: string) {
+  const [userAId, userBId] = canonicalUserPair(userA, userB);
+  try {
+    await executor.insert(table.userMergeDismissal).values({ userAId, userBId, dismissedBy }).onConflictDoNothing();
+  } catch (error) {
+    if (!isForeignKeyViolation(error)) throw error;
+  }
+}
+
+/** Postgres error 23503, which drizzle wraps in `cause`. */
+function isForeignKeyViolation(error: unknown) {
+  for (let e = error; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
+    if ((e as { code?: unknown }).code === "23503") return true;
+  }
+  return false;
+}
+
 function normalize(value: string | null) {
   return (value ?? "").trim().replaceAll(/\s+/g, " ").toLowerCase();
 }
@@ -138,7 +159,7 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     add(byLocalPart, address.split("@", 1)[0] ?? address, userId);
   }
 
-  type Evidence = { sameName: boolean; sharedAddresses: Set<string>; sharedLocalParts: Set<string> };
+  type Evidence = { sharedAddresses: Set<string>; sharedLocalParts: Set<string> };
   const pairs = new Map<string, Evidence>();
   const collect = (groups: Map<string, Set<string>>, record: (evidence: Evidence, key: string) => void) => {
     for (const [key, group] of groups) {
@@ -149,7 +170,6 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
           const pairKey = canonicalUserPair(ids[i]!, ids[j]!).join(":");
           if (dismissed.has(pairKey)) continue;
           const evidence = pairs.get(pairKey) ?? {
-            sameName: false,
             sharedAddresses: new Set(),
             sharedLocalParts: new Set(),
           };
@@ -163,7 +183,8 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
   // pair and would flood the list, so such groups only count alongside other evidence
   const withoutCrowds = (groups: Map<string, Set<string>>, max: number) =>
     new Map([...groups].filter(([, group]) => group.size <= max));
-  collect(withoutCrowds(byName, MAX_NAME_GROUP), (e) => (e.sameName = true));
+  // A crowded name only stops creating pairs: same-name evidence is still read for every pair below
+  collect(withoutCrowds(byName, MAX_NAME_GROUP), () => {});
   collect(byAddress, (e, address) => e.sharedAddresses.add(address));
   collect(withoutCrowds(byLocalPart, MAX_LOCAL_PART_GROUP), (e, localPart) => e.sharedLocalParts.add(localPart));
 
@@ -175,7 +196,8 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     if (!a || !b) continue;
 
     const key = nameKey(a.firstNames, a.lastName);
-    const nameCount = evidence.sameName && key ? (byName.get(key)?.size ?? null) : null;
+    const sameName = key !== null && key === nameKey(b.firstNames, b.lastName);
+    const nameCount = sameName ? (byName.get(key)?.size ?? null) : null;
     const pastOverlap =
       findBlockingMergeConflicts(membersByUser.get(aId) ?? [], membersByUser.get(bId) ?? []).length > 0;
     // The account without this period's membership must have been a member before, or it has nothing to renew
@@ -184,16 +206,16 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     const sharedAddresses = [...evidence.sharedAddresses].toSorted();
     const coveredLocalParts = new Set(sharedAddresses.map((address) => address.split("@", 1)[0]));
     const sharedLocalParts = [...evidence.sharedLocalParts].filter((l) => !coveredLocalParts.has(l)).toSorted();
-    const weak = !evidence.sameName && sharedAddresses.length === 0;
+    const weak = !sameName && sharedAddresses.length === 0;
     const localMatch = evidence.sharedLocalParts.size > 0;
     // Shared address, then name and local part, then name only, then local part only
-    const strength = sharedAddresses.length > 0 ? 0 : evidence.sameName && localMatch ? 1 : evidence.sameName ? 2 : 3;
+    const strength = sharedAddresses.length > 0 ? 0 : sameName && localMatch ? 1 : sameName ? 2 : 3;
 
     const [primary, secondary] = keepFirst(a, b, holdsCurrent, holdsAddress);
     suggestions.push({
       primaryUserId: primary.id,
       secondaryUserId: secondary.id,
-      sameName: evidence.sameName,
+      sameName,
       sharedAddresses,
       sharedLocalParts,
       nameCount,

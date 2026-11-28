@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { eq } from "drizzle-orm";
 import { createTestDatabase, stopTestDatabase, type TestDatabase } from "./utils/db";
 import * as table from "#lib/server/db/schema.js";
 import type { MemberStatus } from "#lib/shared/enums.js";
-import { canonicalUserPair, findMergeSuggestions, type MergeSuggestion } from "../src/lib/server/merge-suggestions";
+import {
+  canonicalUserPair,
+  findMergeSuggestions,
+  recordMergeDismissal,
+  type MergeSuggestion,
+} from "../src/lib/server/merge-suggestions";
 
 const now = new Date("2026-11-28T12:00:00Z");
 const lastPeriod = { startTime: new Date("2025-08-01"), endTime: new Date("2026-07-31") };
@@ -311,6 +317,45 @@ describe("merge suggestions", () => {
 
     expect(await suggestionsAmong(...eleven)).toEqual([]);
     expect(await suggestionsAmong(...ten)).toHaveLength(45);
+  });
+
+  it("keeps same-name evidence on a crowded name's pair found by address", async () => {
+    const crowded = unique();
+    const others = [];
+    for (let i = 0; i < 10; i++) others.push(await createUser({ firstNames: "Jukka", lastName: crowded }));
+    const address = `${unique()}@iki.fi`;
+    const a = await createUser({ firstNames: "Jukka", lastName: crowded, email: address });
+    const b = await createUser({
+      firstNames: "Jukka",
+      lastName: crowded,
+      secondaryEmails: [{ email: address, verified: true }],
+    });
+
+    expect(await suggestionsAmong(...others, a, b)).toMatchObject([
+      { sameName: true, nameCount: 12, sharedAddresses: [address] },
+    ]);
+  });
+
+  it("dismisses quietly when an account was merged or deleted meanwhile", async () => {
+    const last = unique();
+    const a = await createUser({ firstNames: "Leena", lastName: last });
+    const gone = await createUser({ firstNames: "Leena", lastName: last });
+    const admin = await createUser({ adminRole: "admin" });
+    await db.delete(table.user).where(eq(table.user.id, gone));
+
+    await expect(recordMergeDismissal(db, a, gone, admin)).resolves.toBeUndefined();
+  });
+
+  it("stores a dismissal in canonical order, once", async () => {
+    const a = await createUser({});
+    const b = await createUser({});
+    const admin = await createUser({ adminRole: "admin" });
+    await recordMergeDismissal(db, b, a, admin);
+    await recordMergeDismissal(db, a, b, admin);
+
+    const [userAId, userBId] = canonicalUserPair(a, b);
+    const rows = await db.select().from(table.userMergeDismissal).where(eq(table.userMergeDismissal.userAId, userAId));
+    expect(rows).toMatchObject([{ userAId, userBId, dismissedBy: admin }]);
   });
 
   it("doesn't count a pending payment or a resignation as this period's membership", async () => {
