@@ -107,8 +107,11 @@ test.describe("Suggested merges", () => {
     await expect(match).toContainText(pair.paid.email);
     await match.click();
 
+    // Opened from the unpaid account, the suggestion still keeps the paid one
     await expect(wizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
-    await expect(wizard.getByText(pair.paid.email).first()).toBeVisible();
+    await wizard.getByRole("button", { name: "Seuraava" }).click();
+    await expect(wizard.locator("p.text-primary", { hasText: pair.paid.email })).toBeVisible();
+    await expect(wizard.locator("p.text-destructive", { hasText: pair.unpaid.email })).toBeVisible();
   });
 
   test("dismissing a pair as different people keeps it hidden", async ({ adminPage, adminUser }) => {

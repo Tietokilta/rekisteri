@@ -51,7 +51,8 @@ test.describe("User Merge Feature", () => {
       // Wait for page to load by checking for heading
       await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
 
-      // Find merge button in this test's user row
+      // Find merge button in this test's user row; the list is paginated, so search for it
+      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(testUser.email);
       const mergeButton = adminPage
         .getByTestId("user-row")
         .filter({ hasText: testUser.email })

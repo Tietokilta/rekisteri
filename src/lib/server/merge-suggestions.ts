@@ -3,7 +3,7 @@ import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/post
 import type { Schema } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
 import { findBlockingMergeConflicts } from "#lib/shared/membership-years.js";
-import type { MemberStatus } from "#lib/shared/enums.js";
+import type { AdminRole, MemberStatus } from "#lib/shared/enums.js";
 
 type Executor = PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>;
 
@@ -31,8 +31,14 @@ export type MergeSuggestion = {
 /** Statuses that count as holding the current period's membership. */
 const CURRENT_STATUSES: ReadonlySet<MemberStatus> = new Set(["active", "awaiting_approval"]);
 
+/** Statuses that mean the account was a member: still active, or resigned since. */
+const PAST_MEMBER_STATUSES: ReadonlySet<MemberStatus> = new Set(["active", "resigned"]);
+
 /** Local parts shared by more accounts than this are too common to suggest anything. */
 const MAX_LOCAL_PART_GROUP = 5;
+
+/** Names shared by more accounts than this are too common to pair on the name alone. */
+const MAX_NAME_GROUP = 10;
 
 /** The pair in the order the dismissal table stores it. */
 export function canonicalUserPair(a: string, b: string): [string, string] {
@@ -54,7 +60,7 @@ function nameKey(firstNames: string | null, lastName: string | null) {
  * Pairs of accounts that likely belong to the same person, most urgent first, without dismissed pairs.
  *
  * Accounts match by the same first given name and last name, an address both have, or the same
- * email local part, comparing each account's primary email and verified secondary emails.
+ * email local part, comparing each account's primary email and verified, unexpired secondary emails.
  * Pairs that block a renewal come first; within them, stronger evidence ranks higher, and a
  * common name or a membership both accounts held ranks lower.
  */
@@ -66,14 +72,19 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
         email: table.user.email,
         firstNames: table.user.firstNames,
         lastName: table.user.lastName,
+        adminRole: table.user.adminRole,
         lastActiveAt: table.user.lastActiveAt,
         createdAt: table.user.createdAt,
       })
       .from(table.user),
     executor
-      .select({ userId: table.secondaryEmail.userId, email: table.secondaryEmail.email })
-      .from(table.secondaryEmail)
-      .where(isNotNull(table.secondaryEmail.verifiedAt)),
+      .select({
+        userId: table.secondaryEmail.userId,
+        email: table.secondaryEmail.email,
+        verifiedAt: table.secondaryEmail.verifiedAt,
+        expiresAt: table.secondaryEmail.expiresAt,
+      })
+      .from(table.secondaryEmail),
     executor
       .select({
         userId: table.member.userId,
@@ -97,9 +108,15 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
       .filter((m) => m.userId && CURRENT_STATUSES.has(m.status) && m.startTime <= now && m.endTime > now)
       .map((m) => m.userId),
   );
+  // Was a member before now: held a membership that had started, whether still active or resigned
+  const wasMember = (userId: string) =>
+    membersByUser.get(userId)?.some((m) => PAST_MEMBER_STATUSES.has(m.status) && m.startTime <= now) ?? false;
+  // Every secondary email row counts for the merge direction, since the merge fails on any duplicate row
   const secondaryAddresses = Map.groupBy(secondaryEmails, (e) => e.userId);
   const holdsAddress = (userId: string, email: string) =>
     secondaryAddresses.get(userId)?.some((e) => normalize(e.email) === normalize(email)) ?? false;
+  // Only verified, unexpired addresses are evidence: an expired one may belong to someone else by now
+  const evidenceEmails = secondaryEmails.filter((e) => e.verifiedAt && (!e.expiresAt || e.expiresAt > now));
   const dismissed = new Set(dismissals.map((d) => `${d.userAId}:${d.userBId}`));
 
   // Group accounts by each kind of evidence, then pair up every group
@@ -115,7 +132,7 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     const key = nameKey(u.firstNames, u.lastName);
     if (key) add(byName, key, u.id);
   }
-  for (const { userId, email } of [...users.map((u) => ({ userId: u.id, email: u.email })), ...secondaryEmails]) {
+  for (const { userId, email } of [...users.map((u) => ({ userId: u.id, email: u.email })), ...evidenceEmails]) {
     const address = normalize(email);
     add(byAddress, address, userId);
     add(byLocalPart, address.split("@", 1)[0] ?? address, userId);
@@ -142,13 +159,13 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
       }
     }
   };
-  collect(byName, (e) => (e.sameName = true));
+  // A name or local part shared by many accounts (Matti Virtanen, info@) says little about any one
+  // pair and would flood the list, so such groups only count alongside other evidence
+  const withoutCrowds = (groups: Map<string, Set<string>>, max: number) =>
+    new Map([...groups].filter(([, group]) => group.size <= max));
+  collect(withoutCrowds(byName, MAX_NAME_GROUP), (e) => (e.sameName = true));
   collect(byAddress, (e, address) => e.sharedAddresses.add(address));
-  // A local part many accounts share, like info@, says nothing about any one pair
-  for (const [localPart, group] of byLocalPart) {
-    if (group.size > MAX_LOCAL_PART_GROUP) byLocalPart.delete(localPart);
-  }
-  collect(byLocalPart, (e, localPart) => e.sharedLocalParts.add(localPart));
+  collect(withoutCrowds(byLocalPart, MAX_LOCAL_PART_GROUP), (e, localPart) => e.sharedLocalParts.add(localPart));
 
   const suggestions: (MergeSuggestion & { rank: number[]; sortName: string })[] = [];
   for (const [pairKey, evidence] of pairs) {
@@ -163,7 +180,7 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
       findBlockingMergeConflicts(membersByUser.get(aId) ?? [], membersByUser.get(bId) ?? []).length > 0;
     // The account without this period's membership must have been a member before, or it has nothing to renew
     const blocksRenewal =
-      holdsCurrent.has(aId) !== holdsCurrent.has(bId) && membersByUser.has(holdsCurrent.has(aId) ? bId : aId);
+      holdsCurrent.has(aId) !== holdsCurrent.has(bId) && wasMember(holdsCurrent.has(aId) ? bId : aId);
     const sharedAddresses = [...evidence.sharedAddresses].toSorted();
     const coveredLocalParts = new Set(sharedAddresses.map((address) => address.split("@", 1)[0]));
     const sharedLocalParts = [...evidence.sharedLocalParts].filter((l) => !coveredLocalParts.has(l)).toSorted();
@@ -193,11 +210,14 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     .map(({ rank: _rank, sortName: _sortName, ...suggestion }) => suggestion);
 }
 
-type Account = { id: string; email: string; lastActiveAt: Date | null; createdAt: Date };
+type Account = { id: string; email: string; adminRole: AdminRole; lastActiveAt: Date | null; createdAt: Date };
+
+const ROLE_RANK: Record<AdminRole, number> = { admin: 2, readonly: 1, none: 0 };
 
 /**
  * The account to keep, first in the pair. When one account already lists the other's email as a
  * secondary email, merging into it would add that address twice and fail, so the other one is kept.
+ * Then the account with the higher admin role, since the merge keeps only the kept account's role.
  * Otherwise the account holding this period's membership, else the more recently active, else the older one.
  */
 function keepFirst<T extends Account>(
@@ -208,6 +228,8 @@ function keepFirst<T extends Account>(
 ): [T, T] {
   const aHoldsB = holdsAddress(a.id, b.email);
   if (aHoldsB !== holdsAddress(b.id, a.email)) return aHoldsB ? [b, a] : [a, b];
+  const role = ROLE_RANK[b.adminRole] - ROLE_RANK[a.adminRole];
+  if (role !== 0) return role < 0 ? [a, b] : [b, a];
   if (holdsCurrent.has(a.id) !== holdsCurrent.has(b.id)) return holdsCurrent.has(a.id) ? [a, b] : [b, a];
   const activity = (b.lastActiveAt?.getTime() ?? 0) - (a.lastActiveAt?.getTime() ?? 0);
   if (activity !== 0) return activity < 0 ? [a, b] : [b, a];

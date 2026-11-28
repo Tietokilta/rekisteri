@@ -17,9 +17,10 @@ describe("merge suggestions", () => {
     firstNames?: string | null;
     lastName?: string | null;
     email?: string;
-    secondaryEmails?: { email: string; verified: boolean }[];
+    secondaryEmails?: { email: string; verified: boolean; expiresAt?: Date }[];
     memberships?: { period: "last" | "this"; status: MemberStatus }[];
     lastActiveAt?: Date;
+    adminRole?: "none" | "readonly" | "admin";
   };
 
   /** A unique token, so each test's names and addresses only match its own accounts. */
@@ -32,9 +33,10 @@ describe("merge suggestions", () => {
     secondaryEmails = [],
     memberships = [],
     lastActiveAt,
+    adminRole = "none",
   }: UserInput) {
     const id = crypto.randomUUID();
-    await db.insert(table.user).values({ id, email, firstNames, lastName, lastActiveAt, adminRole: "none" });
+    await db.insert(table.user).values({ id, email, firstNames, lastName, lastActiveAt, adminRole });
     for (const secondary of secondaryEmails) {
       await db.insert(table.secondaryEmail).values({
         id: crypto.randomUUID(),
@@ -42,6 +44,7 @@ describe("merge suggestions", () => {
         email: secondary.email,
         domain: secondary.email.split("@", 2)[1] ?? "",
         verifiedAt: secondary.verified ? new Date() : null,
+        expiresAt: secondary.expiresAt ?? null,
       });
     }
     for (const { period, status } of memberships) {
@@ -247,6 +250,67 @@ describe("merge suggestions", () => {
 
     expect(await suggestionsAmong(...six)).toEqual([]);
     expect(await suggestionsAmong(...five)).toHaveLength(10);
+  });
+
+  it("doesn't mark renewal for an account that was only ever rejected", async () => {
+    const last = unique();
+    const member = await createUser({
+      firstNames: "Kalle",
+      lastName: last,
+      memberships: [{ period: "this", status: "active" }],
+    });
+    const rejected = await createUser({
+      firstNames: "Kalle",
+      lastName: last,
+      memberships: [{ period: "last", status: "rejected" }],
+    });
+    expect(await suggestionsAmong(member, rejected)).toMatchObject([{ blocksRenewal: false }]);
+  });
+
+  it("keeps the admin account, since the merge keeps only the kept account's role", async () => {
+    const last = unique();
+    const admin = await createUser({ firstNames: "Riikka", lastName: last, adminRole: "admin" });
+    const paid = await createUser({
+      firstNames: "Riikka",
+      lastName: last,
+      memberships: [{ period: "this", status: "active" }],
+    });
+    expect(await suggestionsAmong(admin, paid)).toMatchObject([{ primaryUserId: admin, secondaryUserId: paid }]);
+  });
+
+  it("counts an unverified secondary email when choosing which account to keep", async () => {
+    const last = unique();
+    const unpaid = await createUser({ firstNames: "Heikki", lastName: last });
+    const unpaidEmail = (await db.query.user.findFirst({ where: { id: unpaid } }))?.email ?? "";
+    const paid = await createUser({
+      firstNames: "Heikki",
+      lastName: last,
+      secondaryEmails: [{ email: unpaidEmail, verified: false }],
+      memberships: [{ period: "this", status: "active" }],
+    });
+    const [suggestion] = await suggestionsAmong(unpaid, paid);
+    expect(suggestion).toMatchObject({ primaryUserId: unpaid, sharedAddresses: [] });
+  });
+
+  it("doesn't treat an expired secondary email as a shared address", async () => {
+    const address = `${unique()}@aalto.fi`;
+    const current = await createUser({ email: address });
+    const former = await createUser({
+      secondaryEmails: [{ email: address, verified: true, expiresAt: new Date("2026-01-01") }],
+    });
+    expect(await suggestionsAmong(current, former)).toEqual([]);
+  });
+
+  it("pairs a name shared by up to ten accounts, but not more", async () => {
+    const crowded = unique();
+    const eleven = [];
+    for (let i = 0; i < 11; i++) eleven.push(await createUser({ firstNames: "Matti", lastName: crowded }));
+    const shared = unique();
+    const ten = [];
+    for (let i = 0; i < 10; i++) ten.push(await createUser({ firstNames: "Matti", lastName: shared }));
+
+    expect(await suggestionsAmong(...eleven)).toEqual([]);
+    expect(await suggestionsAmong(...ten)).toHaveLength(45);
   });
 
   it("doesn't count a pending payment or a resignation as this period's membership", async () => {

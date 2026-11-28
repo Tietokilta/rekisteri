@@ -367,12 +367,10 @@
                 <p class="mb-2 text-sm font-medium">{$LL.admin.users.suggestions.likelyMatches()}</p>
                 <div class="space-y-2">
                   {#each matchesByUser.get(primaryUser.id) ?? [] as { user, suggestion } (user.id)}
+                    <!-- Keeps the suggested direction, which may swap the account kept -->
                     <button
                       type="button"
-                      onclick={() => {
-                        secondaryUser = user;
-                        nextStep();
-                      }}
+                      onclick={() => openSuggestedMerge(suggestion)}
                       class="flex w-full flex-col gap-2 rounded-md border p-3 text-left hover:bg-muted"
                       data-testid="merge-likely-match"
                     >
