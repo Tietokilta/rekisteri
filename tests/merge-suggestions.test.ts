@@ -214,6 +214,41 @@ describe("merge suggestions", () => {
     expect(suggestions[1]).toMatchObject({ blocksRenewal: false });
   });
 
+  it("keeps the account whose email the other lists, so merging doesn't add that address twice", async () => {
+    const old = `${unique()}@iki.fi`;
+    const unpaid = await createUser({ email: old, memberships: [{ period: "last", status: "active" }] });
+    const paid = await createUser({
+      secondaryEmails: [{ email: old, verified: true }],
+      memberships: [{ period: "this", status: "active" }],
+    });
+    expect(await suggestionsAmong(unpaid, paid)).toMatchObject([
+      { primaryUserId: unpaid, secondaryUserId: paid, blocksRenewal: true },
+    ]);
+  });
+
+  it("doesn't mark renewal for an account that was never a member", async () => {
+    const last = unique();
+    const member = await createUser({
+      firstNames: "Tiina",
+      lastName: last,
+      memberships: [{ period: "this", status: "active" }],
+    });
+    const never = await createUser({ firstNames: "Tiina", lastName: last });
+    expect(await suggestionsAmong(member, never)).toMatchObject([{ blocksRenewal: false }]);
+  });
+
+  it("ignores a local part shared by more than five accounts", async () => {
+    const crowded = unique();
+    const six = [];
+    for (let i = 0; i < 6; i++) six.push(await createUser({ email: `${crowded}@domain${i}.fi` }));
+    const shared = unique();
+    const five = [];
+    for (let i = 0; i < 5; i++) five.push(await createUser({ email: `${shared}@domain${i}.fi` }));
+
+    expect(await suggestionsAmong(...six)).toEqual([]);
+    expect(await suggestionsAmong(...five)).toHaveLength(10);
+  });
+
   it("doesn't count a pending payment or a resignation as this period's membership", async () => {
     const last = unique();
     const a = await createUser({

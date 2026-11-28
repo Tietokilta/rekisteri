@@ -51,8 +51,11 @@ test.describe("User Merge Feature", () => {
       // Wait for page to load by checking for heading
       await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
 
-      // Find merge button in the first user row
-      const mergeButton = adminPage.getByTestId("user-row").first().getByRole("button", { name: "Yhdistä käyttäjät" });
+      // Find merge button in this test's user row
+      const mergeButton = adminPage
+        .getByTestId("user-row")
+        .filter({ hasText: testUser.email })
+        .getByRole("button", { name: "Yhdistä käyttäjät" });
       await expect(mergeButton).toBeVisible();
     });
 
