@@ -16,7 +16,6 @@
   import { route } from "#lib/ROUTES.js";
   import WrapTranslation from "#lib/components/wrap-translation.svelte";
   import { resolveNext } from "#lib/utils/next.js";
-  import SignOutOtherDevices from "#lib/components/sign-out-other-devices.svelte";
 
   let { data }: { data: PageServerData } = $props();
 
@@ -101,7 +100,7 @@
           <WrapTranslation message={$LL.settings.profile.emailManagement()}>
             {#snippet children(infix)}
               <a
-                href={route("/[locale=locale]/settings/emails", { locale: $locale })}
+                href={`${route("/[locale=locale]/settings/account", { locale: $locale })}#emails`}
                 class="text-primary underline underline-offset-4 hover:text-primary/80"
               >
                 {infix}
@@ -217,7 +216,3 @@
     </form>
   </Card.Content>
 </Card.Root>
-
-<div class="mt-6">
-  <SignOutOtherDevices count={data.otherSessions} />
-</div>

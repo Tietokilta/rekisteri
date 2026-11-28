@@ -63,7 +63,7 @@
 
       <Button
         variant="outline"
-        href={`${route("/[locale=locale]/settings/emails", { locale: $locale })}${next ? `?next=${encodeURIComponent(next)}` : ""}`}
+        href={`${route("/[locale=locale]/settings/account", { locale: $locale })}${next ? `?next=${encodeURIComponent(next)}` : ""}#emails`}
         class="w-full"
       >
         {$LL.auth.passkey.cancel()}

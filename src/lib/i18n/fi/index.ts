@@ -14,8 +14,7 @@ const fi = {
     buyMembership: "Osta jäsenyys",
     settings: "Asetukset",
     profile: "Profiili",
-    passkeys: "Avaimet",
-    emails: "Sähköpostit",
+    account: "Tili ja kirjautuminen",
     admin: {
       title: "Hallinta",
       members: "Jäsenrekisteri",
@@ -27,7 +26,6 @@ const fi = {
       settings: "Asetukset",
     },
     signOut: "Kirjaudu ulos",
-    applications: "Liitetyt sovellukset",
   },
 
   // Dashboard
@@ -78,11 +76,16 @@ const fi = {
     profile: {
       title: "Profiili",
       description: "Henkilötiedot ja asetukset",
-      emailManagement: "Sähköposteja hallinnoidaan <>sähköpostisivulla<>.",
+      emailManagement: "Sähköposteja hallinnoidaan <>Tili ja kirjautuminen<> -sivulla.",
+    },
+    account: {
+      title: "Tili ja kirjautuminen",
+      description: "Sähköpostiosoitteet, avainkoodit ja muut laitteet.",
+      descriptionWithApps: "Sähköpostiosoitteet, avainkoodit, muut laitteet ja liitetyt sovellukset.",
     },
     passkeys: {
-      title: "Avaimet",
-      description: "Hallinnoi avainkoodeja",
+      title: "Avainkoodit",
+      description: "Kirjaudu laitteen lukituksella ilman sähköpostikoodia.",
     },
     emails: {
       title: "Sähköpostit",
@@ -92,8 +95,8 @@ const fi = {
       title: "Liitetyt sovellukset",
       description: "Hallinnoi sovelluksia, joille olet myöntänyt pääsyn tilitietoihisi.",
       noGrants: "Et ole myöntänyt pääsyä millekään ulkoiselle sovellukselle.",
-      revoke: "Murra pääsy",
-      revokedSuccess: "Pääsy murrettu onnistuneesti",
+      revoke: "Peru pääsy",
+      revokedSuccess: "Pääsy peruttu",
       grantedOn: "Myönnetty",
       scopes: "Myönnetyt oikeudet",
     },
@@ -175,7 +178,6 @@ const fi = {
       continue: "Jatka",
       nameOptional: "Valinnainen - jätä tyhjäksi käyttääksesi päivämäärää",
       nameThisPasskey: "Nimeä tämä avainkoodi?",
-      renameHint: "Voit nimetä avainkoodit uudelleen lisäämisen jälkeen",
     },
   },
 
@@ -305,13 +307,14 @@ Terveisin,
 
   signOutOtherDevices: {
     title: "Muut laitteet",
-    description:
-      "Kirjaudu ulos kaikilta muilta laitteilta, jos olet kadottanut laitteen tai epäilet, että joku muu on kirjautunut tilillesi. Sovelluksiin kirjautumiset hallitaan <>sovellussivulla<>.",
+    description: "Päättää jäsenrekisterin kirjautumiset muilla laitteilla ja selaimilla.",
+    descriptionWithApps:
+      "Päättää jäsenrekisterin kirjautumiset muilla laitteilla ja selaimilla. Liitetyt sovellukset pysyvät kirjautuneina, kunnes perut niiden pääsyn alla.",
     count: "Olet kirjautuneena {count} muulla laitteella.",
-    none: "Et ole kirjautuneena muilla laitteilla.",
-    button: "Kirjaudu ulos kaikilta muilta laitteilta",
-    confirm: "Haluatko kirjautua ulos kaikilta muilta laitteilta? Tämä laite pysyy kirjautuneena.",
-    done: "Kirjauduit ulos kaikilta muilta laitteilta.",
+    none: "Tämä on ainoa kirjautunut laitteesi.",
+    button: "Kirjaudu ulos muilta laitteilta",
+    confirm: "Kirjaudutaanko ulos muilta laitteilta? Tämä laite pysyy kirjautuneena.",
+    done: "Kirjauduit ulos muilta laitteilta.",
   },
 
   secondaryEmail: {
@@ -354,8 +357,7 @@ Terveisin,
     // Actions
     delete: "Poista sähköposti",
     deleteConfirm: "Haluatko varmasti poistaa tämän sähköpostin?",
-    deleteVerifiedConfirm:
-      "Haluatko varmasti poistaa tämän sähköpostin? Samalla sinut kirjataan ulos kaikilta muilta laitteilta, jotta kukaan ei jää kirjautuneeksi sillä.",
+    deleteVerifiedConfirm: "Poistetaanko tämä sähköpostiosoite? Samalla kirjaudut ulos muilta laitteilta.",
     reverify: "Vahvista uudelleen",
     verifyNow: "Vahvista nyt",
     makePrimary: "Vaihda ensisijaiseksi",

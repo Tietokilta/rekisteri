@@ -51,7 +51,7 @@ test.describe("Passkey Management", () => {
     await db.delete(table.passkey).where(eq(table.passkey.userId, adminUser.id));
 
     // Navigate first, before setting up CDP session
-    await adminPage.goto(route("/[locale=locale]/settings/passkeys", { locale: "fi" }));
+    await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
 
     // Wait for the page element to ensure page is ready
     await adminPage.getByTestId("add-passkey-button-empty").waitFor({ state: "visible" });
@@ -173,7 +173,7 @@ test.describe("Passkey Authentication", () => {
     await db.delete(table.passkey).where(eq(table.passkey.userId, adminUser.id));
 
     // Navigate and wait for page to be ready
-    await adminPage.goto(route("/[locale=locale]/settings/passkeys", { locale: "fi" }));
+    await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
     await adminPage.getByTestId("add-passkey-button-empty").waitFor({ state: "visible" });
 
     // Set up virtual authenticator

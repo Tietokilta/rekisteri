@@ -1,17 +1,8 @@
-import { error } from "@sveltejs/kit";
+import { redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
-import { getUserSecondaryEmails } from "#lib/server/auth/secondary-email.js";
-import { getLL } from "#lib/server/i18n.js";
+import { route } from "#lib/ROUTES.js";
 
-export const load: PageServerLoad = async ({ locals }) => {
-  if (!locals.user) {
-    return error(401, getLL(locals.locale).error.notAuthenticated());
-  }
-
-  const emails = await getUserSecondaryEmails(locals.user.id);
-
-  return {
-    emails,
-    primaryEmail: locals.user.email,
-  };
+// Moved to a section of the account page; links in sent emails still point here
+export const load: PageServerLoad = ({ params, url }) => {
+  redirect(301, `${route("/[locale=locale]/settings/account", { locale: params.locale })}${url.search}#emails`);
 };

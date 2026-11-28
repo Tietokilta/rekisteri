@@ -22,10 +22,9 @@
     reverifySecondaryEmailForm,
     changePrimaryEmailForm,
   } from "#lib/api/secondary-emails.remote.js";
-  import type { PageData } from "./$types";
   import type { SecondaryEmail } from "#lib/server/db/schema.js";
 
-  let { data }: { data: PageData } = $props();
+  let { data }: { data: { primaryEmail: string; emails: SecondaryEmail[] } } = $props();
 
   const next = $derived(page.url.searchParams.get("next") ?? "");
 
@@ -41,7 +40,7 @@
   }
 </script>
 
-<Card.Root>
+<Card.Root id="emails" class="scroll-mt-6">
   <Card.Header>
     <Card.Title>{$LL.settings.emails.title()}</Card.Title>
     <Card.Description>{$LL.secondaryEmail.manageDescription()}</Card.Description>

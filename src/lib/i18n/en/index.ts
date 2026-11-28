@@ -14,8 +14,7 @@ const en = {
     buyMembership: "Buy membership",
     settings: "Settings",
     profile: "Profile",
-    passkeys: "Passkeys",
-    emails: "Emails",
+    account: "Account & sign-in",
     admin: {
       title: "Admin",
       members: "Member registry",
@@ -27,7 +26,6 @@ const en = {
       settings: "Settings",
     },
     signOut: "Sign out",
-    applications: "Connected Apps",
   },
 
   // Dashboard
@@ -78,11 +76,16 @@ const en = {
     profile: {
       title: "Profile",
       description: "Personal information and preferences",
-      emailManagement: "Emails are managed on the <>emails page<>.",
+      emailManagement: "Emails are managed on the <>Account & sign-in<> page.",
+    },
+    account: {
+      title: "Account & sign-in",
+      description: "Email addresses, passkeys and other devices.",
+      descriptionWithApps: "Email addresses, passkeys, other devices and connected apps.",
     },
     passkeys: {
       title: "Passkeys",
-      description: "Manage your passkeys",
+      description: "Sign in with your device's screen lock instead of an email code.",
     },
     emails: {
       title: "Emails",
@@ -175,7 +178,6 @@ const en = {
       continue: "Continue",
       nameOptional: "Optional - leave empty to use date",
       nameThisPasskey: "Name this passkey?",
-      renameHint: "You can rename passkeys after adding them",
     },
   },
 
@@ -305,13 +307,14 @@ Best regards,
 
   signOutOtherDevices: {
     title: "Other devices",
-    description:
-      "Sign out of all other devices if you've lost one or think someone else has signed in to your account. Apps you've signed in to are managed on the <>applications page<>.",
-    count: "You're signed in on {count} other {{device|devices}}.",
-    none: "You're not signed in on any other devices.",
-    button: "Sign out of all other devices",
-    confirm: "Sign out of all other devices? This device stays signed in.",
-    done: "Signed out of all other devices.",
+    description: "Ends your Membership Registry sign-ins on other devices and browsers.",
+    descriptionWithApps:
+      "Ends your Membership Registry sign-ins on other devices and browsers. Connected apps stay signed in until you revoke their access below.",
+    count: "Signed in on {count} other {{device|devices}}.",
+    none: "This is your only signed-in device.",
+    button: "Sign out of other devices",
+    confirm: "Sign out of other devices? This device stays signed in.",
+    done: "Signed out of other devices.",
   },
 
   secondaryEmail: {
@@ -354,8 +357,7 @@ Best regards,
     // Actions
     delete: "Delete email",
     deleteConfirm: "Are you sure you want to delete this email?",
-    deleteVerifiedConfirm:
-      "Are you sure you want to delete this email? You'll also be signed out of all other devices, so no one stays signed in with it.",
+    deleteVerifiedConfirm: "Delete this email address? You'll also be signed out of other devices.",
     reverify: "Re-verify",
     verifyNow: "Verify now",
     makePrimary: "Make primary",

@@ -1,27 +1,25 @@
 <script lang="ts">
   import * as Card from "#lib/components/ui/card/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { LL, locale } from "#lib/i18n/i18n-svelte.js";
-  import { route } from "#lib/ROUTES.js";
-  import WrapTranslation from "#lib/components/wrap-translation.svelte";
+  import { LL } from "#lib/i18n/i18n-svelte.js";
   import { toast } from "svelte-sonner";
   import { signOutOtherDevices } from "#lib/api/sessions.remote.js";
 
-  // Other unexpired sessions of this account
-  let { count }: { count: number } = $props();
+  interface Props {
+    // Other unexpired sessions of this account
+    count: number;
+    // Whether the connected apps card is shown below, which this doesn't affect
+    hasApps: boolean;
+  }
 
-  const applicationsHref = $derived(route("/[locale=locale]/settings/applications", { locale: $locale }));
+  let { count, hasApps }: Props = $props();
 </script>
 
-<Card.Root data-testid="sign-out-other-devices">
+<Card.Root id="devices" class="scroll-mt-6" data-testid="sign-out-other-devices">
   <Card.Header>
     <Card.Title>{$LL.signOutOtherDevices.title()}</Card.Title>
     <Card.Description>
-      <WrapTranslation message={$LL.signOutOtherDevices.description()}>
-        {#snippet children(infix)}
-          <a href={applicationsHref} class="underline underline-offset-2">{infix}</a>
-        {/snippet}
-      </WrapTranslation>
+      {hasApps ? $LL.signOutOtherDevices.descriptionWithApps() : $LL.signOutOtherDevices.description()}
     </Card.Description>
   </Card.Header>
   <Card.Content class="space-y-3">

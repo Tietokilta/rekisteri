@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PageData } from "./$types";
+  import type { Passkey } from "#lib/server/db/schema.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Item from "#lib/components/ui/item/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -28,7 +28,9 @@
     renamePasskeyForm,
   } from "#lib/api/passkeys.remote.js";
 
-  let { data }: { data: PageData } = $props();
+  type PasskeySummary = Pick<Passkey, "id" | "deviceName" | "backedUp" | "transports" | "createdAt" | "lastUsedAt">;
+
+  let { data }: { data: { passkeys: PasskeySummary[] } } = $props();
 
   let isRegistering = $state(false);
   let showNameInput = $state(false);
@@ -110,10 +112,10 @@
   }
 </script>
 
-<Card.Root>
+<Card.Root id="passkeys" class="scroll-mt-6">
   <Card.Header>
     <Card.Title>{$LL.settings.passkeys.title()}</Card.Title>
-    <Card.Description>{$LL.auth.passkey.renameHint()}</Card.Description>
+    <Card.Description>{$LL.settings.passkeys.description()}</Card.Description>
     <Card.Action>
       <Button data-testid="add-passkey-button-header" onclick={startPasskeyRegistration} disabled={isRegistering}>
         {#if isRegistering}
