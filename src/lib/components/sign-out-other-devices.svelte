@@ -28,7 +28,8 @@
     <p class="text-sm" data-testid="other-sessions-count">
       {count === 0 ? $LL.signOutOtherDevices.none() : $LL.signOutOtherDevices.count({ count })}
     </p>
-    <Button variant="outline" disabled={count === 0} onclick={() => (confirmOpen = true)}>
+    <!-- Not disabled at zero: another device may have signed in since the page loaded -->
+    <Button variant="outline" onclick={() => (confirmOpen = true)}>
       {$LL.signOutOtherDevices.button()}
     </Button>
   </div>

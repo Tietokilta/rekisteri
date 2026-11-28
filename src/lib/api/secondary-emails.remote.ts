@@ -1,13 +1,8 @@
 import { error, redirect, isRedirect, isHttpError, invalid } from "@sveltejs/kit";
-import { getRequestEvent, query, form } from "$app/server";
+import { getRequestEvent, form } from "$app/server";
 import * as v from "valibot";
 import { dev } from "$app/env";
-import {
-  getUserSecondaryEmails,
-  deleteSecondaryEmail,
-  getSecondaryEmailById,
-  changePrimaryEmail,
-} from "#lib/server/auth/secondary-email.js";
+import { deleteSecondaryEmail, getSecondaryEmailById, changePrimaryEmail } from "#lib/server/auth/secondary-email.js";
 import {
   createEmailOTP,
   sendOTPEmail,
@@ -29,22 +24,6 @@ import { auditFromEvent } from "#lib/server/audit.js";
 // Higher limit when UNSAFE_DISABLE_RATE_LIMITS is set (for e2e tests)
 const isRateLimitDisabled = dev || env.UNSAFE_DISABLE_RATE_LIMITS;
 const addEmailBucket = new ExpiringTokenBucket<string>(isRateLimitDisabled ? 1000 : 10, 60 * 60);
-
-/**
- * List all secondary emails for the authenticated user
- */
-export const listSecondaryEmails = query(async () => {
-  const { locals } = getRequestEvent();
-
-  if (!locals.user) {
-    const LL = getLL(locals.locale);
-    throw error(401, LL.error.notAuthenticated());
-  }
-
-  const emails = await getUserSecondaryEmails(locals.user.id);
-
-  return { emails };
-});
 
 /**
  * Delete a secondary email via form submission
@@ -76,9 +55,6 @@ export const deleteSecondaryEmailForm = form(
         metadata: { reason: "email_removed", email: deleted.email.email, sessions: deleted.sessionsEnded },
       });
     }
-
-    // Refresh the email list
-    await listSecondaryEmails().refresh();
 
     return { success: true };
   },
