@@ -5,7 +5,7 @@ import * as table from "#lib/server/db/schema.js";
 import { relations } from "#lib/server/db/relations.js";
 import { eq, and, inArray } from "drizzle-orm";
 import { generateUserId } from "../src/lib/server/auth/utils";
-import { academicYearOf, formatAcademicYear } from "#lib/shared/membership-years.js";
+import { formatAcademicYear } from "#lib/shared/membership-years.js";
 
 test.describe("User Merge Feature", () => {
   let db: ReturnType<typeof drizzle>;
@@ -612,6 +612,7 @@ test.describe("User Merge Feature", () => {
     let primaryUser: { id: string; email: string };
     let secondaryUser: { id: string; email: string };
     let years: number[];
+    let membershipIds: string[];
 
     test.beforeEach(async () => {
       const uniqueId = crypto.randomUUID();
@@ -627,15 +628,21 @@ test.describe("User Merge Feature", () => {
           adminRole: "none",
         },
       ]);
-      const memberships = await db
-        .select()
-        .from(table.membership)
-        .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
-        .orderBy(table.membership.startTime)
-        .limit(3);
+      // Own memberships in the 1900s, so other workers' data can't shift the years. A random
+      // minute keeps (type, start time) unique across parallel runs.
+      const firstYear = 1900 + Math.floor(Math.random() * 90);
+      const minute = Math.floor(Math.random() * 60);
+      years = [firstYear, firstYear + 1, firstYear + 2];
+      const memberships = years.map((year) => ({
+        id: crypto.randomUUID(),
+        membershipTypeId: "varsinainen-jasen",
+        startTime: new Date(Date.UTC(year, 7, 1, 6, minute)),
+        endTime: new Date(Date.UTC(year + 1, 6, 31, 6, minute)),
+      }));
+      await db.insert(table.membership).values(memberships);
+      membershipIds = memberships.map((m) => m.id);
       const [first, second, third] = memberships;
-      if (!first || !second || !third) throw new Error("Seeded memberships not found");
-      years = memberships.map((m) => academicYearOf(m.startTime));
+      if (!first || !second || !third) throw new Error("unreachable");
       await db.insert(table.member).values([
         { id: crypto.randomUUID(), userId: primaryUser.id, membershipId: first.id, status: "active" },
         // Both accounts paid for the same year: the merge is rejected
@@ -649,6 +656,7 @@ test.describe("User Merge Feature", () => {
     test.afterEach(async () => {
       await db.delete(table.member).where(inArray(table.member.userId, [primaryUser.id, secondaryUser.id]));
       await db.delete(table.user).where(inArray(table.user.id, [primaryUser.id, secondaryUser.id]));
+      await db.delete(table.membership).where(inArray(table.membership.id, membershipIds));
     });
 
     test("shows both accounts by year and highlights the blocking membership", async ({ adminPage }) => {

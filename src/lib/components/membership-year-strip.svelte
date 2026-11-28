@@ -106,7 +106,15 @@
   {#if years.length === 0}
     <p class="text-sm text-muted-foreground">{$LL.admin.users.yearStrip.empty()}</p>
   {:else}
-    <div bind:this={scroller} class="@container overflow-x-auto">
+    <!-- Focusable so keyboard users can scroll to years off-screen (Safari won't focus a scroller otherwise) -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      bind:this={scroller}
+      class="@container overflow-x-auto rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      role="region"
+      aria-label={$LL.admin.users.yearStrip.caption()}
+      tabindex="0"
+    >
       <table class="w-full border-collapse text-left text-xs">
         <caption class="pb-1 text-left text-sm font-medium">
           <span class="sticky left-0">{$LL.admin.users.yearStrip.caption()}</span>

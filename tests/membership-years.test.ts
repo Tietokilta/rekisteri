@@ -22,6 +22,15 @@ describe("academic years", () => {
     expect(academicYearsCovered(new Date("2024-08-01"), new Date("2025-08-01"))).toEqual([2024]);
   });
 
+  it("keeps a short membership in the year it falls in", () => {
+    expect(academicYearsCovered(new Date("2025-07-20"), new Date("2025-07-25"))).toEqual([2024]);
+    expect(academicYearsCovered(new Date("2025-08-02"), new Date("2025-08-05"))).toEqual([2025]);
+  });
+
+  it("ignores a short spill into the next year", () => {
+    expect(academicYearsCovered(new Date("2024-08-01"), new Date("2025-08-10"))).toEqual([2024]);
+  });
+
   it("spans every year a longer membership covers", () => {
     expect(academicYearsCovered(new Date("2022-08-01"), new Date("2025-07-31"))).toEqual([2022, 2023, 2024]);
   });

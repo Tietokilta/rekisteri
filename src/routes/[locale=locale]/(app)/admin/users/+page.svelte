@@ -16,7 +16,11 @@
   import CheckCircle from "@lucide/svelte/icons/check-circle-2";
   import { updateUserRole, mergeUsers, mergeMeetingConflicts, mergeMembershipHistory } from "./data.remote";
   import MembershipYearStrip from "#lib/components/membership-year-strip.svelte";
-  import { academicYearOf, findBlockingMergeConflicts, formatAcademicYear } from "#lib/shared/membership-years.js";
+  import {
+    academicYearsCovered,
+    findBlockingMergeConflicts,
+    formatAcademicYear,
+  } from "#lib/shared/membership-years.js";
   import { toast } from "svelte-sonner";
   import { refreshAll } from "$app/navigation";
   import { formatFullName, matchesSearchTokens } from "#lib/utils.js";
@@ -84,11 +88,15 @@
   // Same arguments as the strip's query in step 2, so this reads the same cached result
   const mergeHistory = $derived(
     primaryUser && secondaryUser
-      ? mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id }).current
+      ? mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })
       : undefined,
   );
+  // Wait for the strip before letting the admin on. If it fails to load, the server check still applies.
   const mergeBlocked = $derived(
-    !!mergeHistory && findBlockingMergeConflicts(mergeHistory.primary, mergeHistory.secondary).length > 0,
+    !mergeHistory ||
+      mergeHistory.loading ||
+      (!!mergeHistory.current &&
+        findBlockingMergeConflicts(mergeHistory.current.primary, mergeHistory.current.secondary).length > 0),
   );
 
   async function handleMerge() {
@@ -340,7 +348,7 @@
                       memberships: conflicts
                         .map(({ secondary: m }) => {
                           const name = $locale === "fi" ? m.membershipTypeName.fi : m.membershipTypeName.en;
-                          return `${name} ${formatAcademicYear(academicYearOf(m.startTime))}`;
+                          return `${name} ${academicYearsCovered(m.startTime, m.endTime).map(formatAcademicYear).join(", ")}`;
                         })
                         .join(", "),
                     })}

@@ -46,14 +46,26 @@ export function academicYearOf(date: Date): number {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** 1 August, midnight in Finnish summer time (UTC+3). */
+function academicYearStart(year: number): number {
+  return Date.UTC(year, 7, 1) - 3 * 60 * 60 * 1000;
+}
+
 /**
- * Academic years a membership covers. A couple of weeks of slack at each end keeps
- * periods like 1.8.–31.7. (or ones that end a day into the next year) to a single year.
+ * Academic years a membership covers: those it overlaps by at least half its length
+ * or by 60 days. A 1.8.–31.7. period, or one that spills a day or a week into the next
+ * year, stays a single year, and a short period stays in the year it falls in.
  */
 export function academicYearsCovered(startTime: Date, endTime: Date): number[] {
-  const first = academicYearOf(new Date(startTime.getTime() + 14 * DAY_MS));
-  const last = Math.max(first, academicYearOf(new Date(endTime.getTime() - 14 * DAY_MS)));
-  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  const start = startTime.getTime();
+  const end = Math.max(endTime.getTime(), start);
+  const needed = Math.min((end - start) / 2, 60 * DAY_MS);
+  const years: number[] = [];
+  for (let year = academicYearOf(startTime); year <= academicYearOf(new Date(end)); year++) {
+    const overlap = Math.min(end, academicYearStart(year + 1)) - Math.max(start, academicYearStart(year));
+    if (overlap >= needed) years.push(year);
+  }
+  return years;
 }
 
 /** "2024–25" */
