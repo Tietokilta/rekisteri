@@ -158,7 +158,7 @@
                     – {formatDate(new Date(membership.endTime), $locale)}
                   </span>
                   {#if membership.willAutoApprove}
-                    <span class="text-xs text-green-600 dark:text-green-400">{$LL.membership.willAutoApprove()}</span>
+                    <span class="text-xs text-green-700 dark:text-green-400">{$LL.membership.willAutoApprove()}</span>
                   {:else}
                     <span class="text-xs text-muted-foreground">{$LL.membership.willRequireApproval()}</span>
                   {/if}
