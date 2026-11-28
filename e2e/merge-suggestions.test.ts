@@ -156,6 +156,25 @@ test.describe("Suggested merges", () => {
     await expect(adminPage.getByTestId("merge-suggestion-badge")).toHaveCount(0);
   });
 
+  test("the page doesn't wait for suggestions before rendering", async ({ adminPage }) => {
+    // Hold back remote function calls: the user list must render and show suggestions as loading
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await adminPage.route("**/_app/remote/**", async (route) => {
+      await released;
+      await route.continue();
+    });
+
+    await adminPage.goto("/fi/admin/users");
+    await expect(adminPage.getByTestId("user-row").first()).toBeVisible();
+    const loading = adminPage.getByTestId("merge-suggestions-loading");
+    await expect(loading).toBeVisible();
+
+    release();
+    await expect(adminPage.getByTestId("merge-suggestions")).toBeVisible();
+    await expect(loading).toHaveCount(0);
+  });
+
   test("read-only admins don't see suggestions", async ({ readonlyAdminPage }) => {
     await readonlyAdminPage.goto("/fi/admin/users");
     await readonlyAdminPage.getByPlaceholder("Hae käyttäjiä").fill(pair.lastName);

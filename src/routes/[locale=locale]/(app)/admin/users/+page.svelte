@@ -11,6 +11,7 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import Merge from "@lucide/svelte/icons/merge";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import X from "@lucide/svelte/icons/x";
   import AlertCircle from "@lucide/svelte/icons/alert-circle";
   import CheckCircle from "@lucide/svelte/icons/check-circle-2";
@@ -606,9 +607,18 @@
     <Input placeholder={$LL.admin.users.table.search()} type="search" class="max-w-sm" bind:value={searchQuery} />
   </div>
 
+  <!-- Suggestions load after the user list and never hold it up -->
   {#if suggestionsQuery?.error}
     <p class="mb-8 text-sm text-destructive">{$LL.admin.users.suggestions.loadFailed()}</p>
-  {:else if visibleSuggestions.length > 0 && suggestionsQuery?.current}
+  {:else if suggestionsQuery && !suggestionsQuery.current}
+    <section class="mb-8" aria-busy="true" data-testid="merge-suggestions-loading">
+      <h2 class="mb-1 text-xl font-semibold">{$LL.admin.users.suggestions.title()}</h2>
+      <p class="flex items-center gap-2 text-sm text-muted-foreground">
+        <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+        {$LL.admin.users.suggestions.loading()}
+      </p>
+    </section>
+  {:else if suggestionsQuery?.current && visibleSuggestions.length > 0}
     <MergeSuggestions
       suggestions={visibleSuggestions}
       history={suggestionsQuery.current.history}
