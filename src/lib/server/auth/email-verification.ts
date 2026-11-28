@@ -16,12 +16,7 @@ import {
   setEmailOTPCookie,
 } from "#lib/server/auth/email.js";
 import { ExpiringTokenBucket } from "#lib/server/auth/rate-limit.js";
-import {
-  createSession,
-  generateSessionToken,
-  invalidateSession,
-  setSessionTokenCookie,
-} from "#lib/server/auth/session.js";
+import { createSession, generateSessionToken, setSessionTokenCookie } from "#lib/server/auth/session.js";
 import {
   createSecondaryEmail,
   getUserByEmail,
@@ -211,59 +206,71 @@ export async function switchToEmailOwner(event: RequestEvent, code: string): Pro
   if (!owner || owner.id === currentUser.id) {
     error(400, LL.error.genericError());
   }
-  // Consume the code before changing anything, so a failure here leaves the accounts untouched
-  await clearCode(event, otp);
 
   const deleteCurrent = await isEmptyAccount(currentUser.id);
 
-  // The code proves control of the address again, so renew it if it's the owner's expired secondary email
-  const renewed = verifiedSecondaryEmail(owner.id, otp.email);
-  await db
-    .update(table.secondaryEmail)
-    .set({ verifiedAt: renewed.verifiedAt, expiresAt: renewed.expiresAt, updatedAt: renewed.updatedAt })
-    .where(
-      and(
-        eq(table.secondaryEmail.userId, owner.id),
-        eq(table.secondaryEmail.email, renewed.email),
-        isNotNull(table.secondaryEmail.verifiedAt),
-      ),
-    );
-
-  if (deleteCurrent) {
-    await db.transaction(async (tx) => {
-      await tx.delete(table.session).where(eq(table.session.userId, currentUser.id));
-      await tx.update(table.auditLog).set({ userId: owner.id }).where(eq(table.auditLog.userId, currentUser.id));
-      // Keep the profile and settings the user just filled in where the other account has none
-      await tx
-        .update(table.user)
-        .set({
-          firstNames: owner.firstNames ?? currentUser.firstNames,
-          lastName: owner.lastName ?? currentUser.lastName,
-          preferredName: owner.preferredName ?? currentUser.preferredName,
-          homeMunicipality: owner.homeMunicipality ?? currentUser.homeMunicipality,
-          preferredLanguage:
-            owner.preferredLanguage === "unspecified" ? currentUser.preferredLanguage : owner.preferredLanguage,
-          isAllowedEmails: owner.isAllowedEmails || currentUser.isAllowedEmails,
-        })
-        .where(eq(table.user.id, owner.id));
-      // Unverified secondary emails are removed by cascade
-      await tx.delete(table.user).where(eq(table.user.id, currentUser.id));
-      // The user proved this address when they signed in, so it counts as verified from then
-      const movedEmail = verifiedSecondaryEmail(owner.id, currentUser.email, currentSession.createdAt);
-      await tx
-        .insert(table.secondaryEmail)
-        .values(movedEmail)
-        .onConflictDoUpdate({
-          target: [table.secondaryEmail.userId, table.secondaryEmail.email],
-          set: { verifiedAt: movedEmail.verifiedAt, expiresAt: movedEmail.expiresAt, updatedAt: movedEmail.updatedAt },
-        });
-    });
-  } else {
-    await invalidateSession(currentSession.id);
-  }
-
   const token = generateSessionToken();
-  const session = await createSession(token, owner.id);
+  const session = await db.transaction(async (tx) => {
+    // Consume the code with the switch: a failed switch leaves it usable, and a request that lost a race for it changes nothing
+    const deleted = await tx
+      .delete(table.emailOTP)
+      .where(eq(table.emailOTP.id, otp.id))
+      .returning({ id: table.emailOTP.id });
+    if (deleted.length === 0) return null;
+
+    // Lock the owner before their emails, in the same order as changing the primary email, to avoid a deadlock
+    await tx.select({ id: table.user.id }).from(table.user).where(eq(table.user.id, owner.id)).for("update");
+
+    // The code proves control of the address again, so renew it if it's the owner's expired secondary email
+    const renewed = verifiedSecondaryEmail(owner.id, otp.email);
+    await tx
+      .update(table.secondaryEmail)
+      .set({ verifiedAt: renewed.verifiedAt, expiresAt: renewed.expiresAt, updatedAt: renewed.updatedAt })
+      .where(
+        and(
+          eq(table.secondaryEmail.userId, owner.id),
+          eq(table.secondaryEmail.email, renewed.email),
+          isNotNull(table.secondaryEmail.verifiedAt),
+        ),
+      );
+
+    if (!deleteCurrent) {
+      await tx.delete(table.session).where(eq(table.session.id, currentSession.id));
+      return createSession(token, owner.id, tx);
+    }
+    await tx.delete(table.session).where(eq(table.session.userId, currentUser.id));
+    await tx.update(table.auditLog).set({ userId: owner.id }).where(eq(table.auditLog.userId, currentUser.id));
+    // Keep the profile and settings the user just filled in where the other account has none
+    await tx
+      .update(table.user)
+      .set({
+        firstNames: owner.firstNames ?? currentUser.firstNames,
+        lastName: owner.lastName ?? currentUser.lastName,
+        preferredName: owner.preferredName ?? currentUser.preferredName,
+        homeMunicipality: owner.homeMunicipality ?? currentUser.homeMunicipality,
+        preferredLanguage:
+          owner.preferredLanguage === "unspecified" ? currentUser.preferredLanguage : owner.preferredLanguage,
+        isAllowedEmails: owner.isAllowedEmails || currentUser.isAllowedEmails,
+      })
+      .where(eq(table.user.id, owner.id));
+    // Unverified secondary emails are removed by cascade
+    await tx.delete(table.user).where(eq(table.user.id, currentUser.id));
+    // The user proved this address when they signed in, so it counts as verified from then
+    const movedEmail = verifiedSecondaryEmail(owner.id, currentUser.email, currentSession.createdAt);
+    await tx
+      .insert(table.secondaryEmail)
+      .values(movedEmail)
+      .onConflictDoUpdate({
+        target: [table.secondaryEmail.userId, table.secondaryEmail.email],
+        set: { verifiedAt: movedEmail.verifiedAt, expiresAt: movedEmail.expiresAt, updatedAt: movedEmail.updatedAt },
+      });
+    return createSession(token, owner.id, tx);
+  });
+  if (!session) {
+    return { status: "invalid" };
+  }
+  deleteEmailCookie(event);
+  deleteEmailOTPCookie(event);
   setSessionTokenCookie(event, token, session.expiresAt);
   setAccountSwitchNotice(event, {
     userId: owner.id,
