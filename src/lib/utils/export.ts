@@ -2,6 +2,7 @@ import Papa from "papaparse";
 import { formatDate, formatDateRange } from "#lib/utils.js";
 import type { LocalizedString } from "#lib/server/db/schema.js";
 import type { MemberStatus, PreferredLanguage } from "#lib/shared/enums.js";
+import type { MailingList } from "#lib/shared/mailing-lists.js";
 import type { TranslationFunctions } from "#lib/i18n/i18n-types.js";
 
 export type ExportColumnKey =
@@ -184,18 +185,37 @@ export function generateMembersCSV(
   return "\u{FEFF}" + csv;
 }
 
+type GoogleGroupCandidate = {
+  email: string | null;
+  isAllowedEmails?: boolean | null;
+  preferredLanguage?: PreferredLanguage | null;
+};
+
+/**
+ * Members who belong on a Google Groups list. Members with no language preference go to the Finnish lists.
+ */
+export function selectGoogleGroupMembers<T extends GoogleGroupCandidate>(
+  members: T[],
+  list: MailingList,
+): Array<T & { email: string }> {
+  return members.filter(
+    (m): m is T & { email: string } =>
+      Boolean(m.email) &&
+      (!list.requiresEmailConsent || m.isAllowedEmails === true) &&
+      (!list.language || (m.preferredLanguage === "english" ? "english" : "finnish") === list.language),
+  );
+}
+
 /**
  * Generates Google Groups CSV for member distribution lists.
  */
 export function generateGoogleGroupsCSV(
-  members: Array<{ email: string | null; isAllowedEmails?: boolean | null }>,
-  groupEmail: "jasenet@tietokilta.fi" | "aktiivit@tietokilta.fi",
+  members: GoogleGroupCandidate[],
+  list: MailingList,
 ): { csv: string; count: number } {
-  const eligibleMembers = (
-    groupEmail === "aktiivit@tietokilta.fi" ? members.filter((m) => m.isAllowedEmails === true) : members
-  ).filter((m): m is typeof m & { email: string } => Boolean(m.email));
+  const eligibleMembers = selectGoogleGroupMembers(members, list);
 
-  const data = eligibleMembers.map((m) => [groupEmail, stripEmailAlias(m.email), "User", "Member"]);
+  const data = eligibleMembers.map((m) => [list.address, stripEmailAlias(m.email), "User", "Member"]);
   const csv = Papa.unparse(
     { fields: ["Group Email [Required]", "Member Email", "Member Type", "Member Role"], data },
     { quotes: true, escapeFormulae: true },
