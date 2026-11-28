@@ -652,8 +652,8 @@ Best regards,
         active: "Active",
         resigned: "Resigned",
         rejected: "Rejected",
-        awaitingApproval: "Awaiting Approval",
-        awaitingPayment: "Awaiting Payment",
+        awaitingApproval: "Awaiting approval",
+        awaitingPayment: "Awaiting payment",
 
         // Column headers
         name: "Name",
