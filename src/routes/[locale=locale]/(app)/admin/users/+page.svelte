@@ -14,7 +14,9 @@
   import X from "@lucide/svelte/icons/x";
   import AlertCircle from "@lucide/svelte/icons/alert-circle";
   import CheckCircle from "@lucide/svelte/icons/check-circle-2";
-  import { updateUserRole, mergeUsers, mergeMeetingConflicts } from "./data.remote";
+  import { updateUserRole, mergeUsers, mergeMeetingConflicts, mergeMembershipHistory } from "./data.remote";
+  import MembershipYearStrip from "#lib/components/membership-year-strip.svelte";
+  import { academicYearOf, findBlockingMergeConflicts, formatAcademicYear } from "#lib/shared/membership-years.js";
   import { toast } from "svelte-sonner";
   import { refreshAll } from "$app/navigation";
   import { formatFullName, matchesSearchTokens } from "#lib/utils.js";
@@ -310,6 +312,32 @@
                 </div>
               </div>
             </div>
+
+            {#await mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })}
+              <p class="text-sm text-muted-foreground">{$LL.admin.users.merge.checkingMemberships()}</p>
+            {:then history}
+              {@const conflicts = findBlockingMergeConflicts(history.primary, history.secondary)}
+              <MembershipYearStrip
+                primary={{ label: primaryUser.email, members: history.primary }}
+                secondary={{ label: secondaryUser.email, members: history.secondary }}
+              />
+              {#if conflicts.length > 0}
+                <Alert.Root variant="destructive" data-testid="merge-membership-conflicts">
+                  <AlertCircle class="size-4" />
+                  <Alert.Title>{$LL.admin.users.yearStrip.conflictTitle()}</Alert.Title>
+                  <Alert.Description>
+                    {$LL.admin.users.yearStrip.conflictDescription({
+                      memberships: conflicts
+                        .map(({ secondary: m }) => {
+                          const name = $locale === "fi" ? m.membershipTypeName.fi : m.membershipTypeName.en;
+                          return `${name} ${formatAcademicYear(academicYearOf(m.startTime))}`;
+                        })
+                        .join(", "),
+                    })}
+                  </Alert.Description>
+                </Alert.Root>
+              {/if}
+            {/await}
 
             <Alert.Root>
               <CheckCircle class="size-4" />

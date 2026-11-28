@@ -914,6 +914,16 @@ Best regards,
         noOverlappingMemberships: "No overlapping memberships - merge is safe",
         checkingMemberships: "Checking memberships...",
       },
+      yearStrip: {
+        caption: "Memberships by academic year",
+        account: "Account",
+        merged: "Merged",
+        empty: "Neither account has any memberships.",
+        blocksMerge: "Blocks the merge",
+        conflictTitle: "The merge will fail",
+        conflictDescription:
+          "Both accounts hold the same membership as active or pending: {memberships}. Reject or resign one of them in Members before merging.",
+      },
     },
 
     verifyQr: {

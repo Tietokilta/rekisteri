@@ -5,7 +5,8 @@ import * as table from "#lib/server/db/schema.js";
 import { eq, inArray, sql } from "drizzle-orm";
 import { isNonEmpty, formatDate } from "#lib/utils.js";
 import { updateUserRoleSchema, mergeUsersSchema, mergeMeetingConflictsSchema } from "./schema";
-import { BLOCKING_MEMBER_STATUSES } from "#lib/shared/enums.js";
+import { findBlockingMergeConflicts } from "#lib/shared/membership-years.js";
+import { getMembershipHistory } from "#lib/server/membership/history.js";
 import { auditUserAdminAction } from "#lib/server/audit.js";
 import { getLL } from "#lib/server/i18n.js";
 import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
@@ -118,25 +119,17 @@ export const mergeUsers = command(
       }),
     ]);
 
-    // Check for overlapping membership periods (only blocking statuses)
-    // Filter out cancelled and expired memberships as they should not block merge
-    const activeSecondaryMembers = secondaryMembers.filter((m) => BLOCKING_MEMBER_STATUSES.has(m.status));
-    const activePrimaryMembers = primaryMembers.filter((m) => BLOCKING_MEMBER_STATUSES.has(m.status));
-
-    for (const secondaryMember of activeSecondaryMembers) {
-      for (const primaryMember of activePrimaryMembers) {
-        // Check if same membership type and overlapping periods
-        if (secondaryMember.membershipId === primaryMember.membershipId) {
-          error(
-            400,
-            LL.admin.users.cannotMergeOverlapping({
-              type: secondaryMember.membership.membershipTypeId,
-              startDate: formatDate(new Date(secondaryMember.membership.startTime), event.locals.locale),
-              endDate: formatDate(new Date(secondaryMember.membership.endTime), event.locals.locale),
-            }),
-          );
-        }
-      }
+    const [conflict] = findBlockingMergeConflicts(primaryMembers, secondaryMembers);
+    if (conflict) {
+      const { membership } = conflict.secondary;
+      error(
+        400,
+        LL.admin.users.cannotMergeOverlapping({
+          type: membership.membershipTypeId,
+          startDate: formatDate(new Date(membership.startTime), event.locals.locale),
+          endDate: formatDate(new Date(membership.endTime), event.locals.locale),
+        }),
+      );
     }
 
     // Perform the merge in a transaction
@@ -295,4 +288,14 @@ export const mergeMeetingConflicts = query(mergeMeetingConflictsSchema, async ({
     .select({ id: table.meeting.id, title: table.meeting.title })
     .from(table.meeting)
     .where(inArray(table.meeting.id, shared));
+});
+
+/** Both accounts' memberships, for the year strip in the merge dialog. */
+export const mergeMembershipHistory = query(mergeMeetingConflictsSchema, async ({ primaryUserId, secondaryUserId }) => {
+  const event = getRequestEvent();
+  if (!event.locals.session || !userHasAdminWriteAccess(event.locals.user)) {
+    error(404, getLL(event.locals.locale).error.resourceNotFound());
+  }
+  const history = await getMembershipHistory([primaryUserId, secondaryUserId]);
+  return { primary: history.get(primaryUserId) ?? [], secondary: history.get(secondaryUserId) ?? [] };
 });
