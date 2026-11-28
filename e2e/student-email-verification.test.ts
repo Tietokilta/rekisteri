@@ -191,6 +191,48 @@ test.describe("Student email verification on the membership page", () => {
     }
   });
 
+  test("doesn't merge if the account became empty after the prompt said it stays separate", async ({
+    isolatedPage,
+    isolatedUser,
+    db,
+  }) => {
+    const membership = await getStudentMembership(db);
+    const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;
+    const ownerId = await createUser(db, email);
+    await db.insert(table.member).values({
+      id: crypto.randomUUID(),
+      userId: isolatedUser.id,
+      membershipId: membership.id,
+      status: "resigned",
+    });
+
+    try {
+      await openStudentVerification(isolatedPage, membership.id);
+      await sendAndEnterCode(isolatedPage, db, email);
+      const conflict = isolatedPage.getByTestId("email-account-conflict");
+      await expect(conflict).toContainText("säilyy erillisenä");
+
+      // E.g. removed in another tab while the prompt is open
+      await db.delete(table.member).where(eq(table.member.userId, isolatedUser.id));
+      await conflict.getByRole("button", { name: /siirry toiselle tilille/i }).click();
+
+      // Nothing happened; the prompt now says the accounts merge and asks again
+      await expect(isolatedPage.getByTestId("email-account-conflict-changed")).toBeVisible();
+      await expect(conflict).toContainText(`Voit yhdistää nykyisen tilisi osoitteen ${email} tiliin`);
+      const [stillThere] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
+      expect(stillThere).toBeDefined();
+
+      // The same code still works
+      await conflict.getByRole("button", { name: /yhdistä tilit/i }).click();
+      await expectSignedInAs(isolatedPage, email);
+      const [leftAccount] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
+      expect(leftAccount).toBeUndefined();
+    } finally {
+      await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
+      await deleteUser(db, ownerId);
+    }
+  });
+
   test("keeps the account that is left if it has signed in to an app", async ({ isolatedPage, isolatedUser, db }) => {
     const membership = await getStudentMembership(db);
     const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;

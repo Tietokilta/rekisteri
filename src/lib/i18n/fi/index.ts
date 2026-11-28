@@ -285,6 +285,7 @@ Terveisin,
       separate:
         "Voit siirtyä osoitteen {email} tilille. Nykyinen tilisi ({current}) säilyy erillisenä, eikä tilejä yhdistetä.",
       signIn: "Siirry toiselle tilille",
+      changed: "Tilisi tiedot muuttuivat sillä välin. Tarkista yllä oleva teksti ja vahvista uudelleen.",
       contactBoard: "Hallitus voi yhdistää tilit pyynnöstä: <>{email}<>.",
     },
     switched: {

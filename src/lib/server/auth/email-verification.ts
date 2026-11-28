@@ -179,7 +179,11 @@ async function isEmptyAccount(userId: string): Promise<boolean> {
   return [member, passkey, verifiedEmail, attendance, oidcConsent, oidcEntity].every((rows) => rows.length === 0);
 }
 
-export type SwitchResult = { status: "switched" } | Exclude<CodeCheck, { status: "ok" }>;
+export type SwitchResult =
+  | { status: "switched" }
+  // The account changed since the prompt was shown, so it no longer says what would happen
+  | { status: "changed"; merge: boolean }
+  | Exclude<CodeCheck, { status: "ok" }>;
 
 /**
  * Sign in to the account that owns the address the user just proved they control.
@@ -188,8 +192,15 @@ export type SwitchResult = { status: "switched" } | Exclude<CodeCheck, { status:
  * as signing in with that address. If the account being left is empty, it is
  * deleted: its audit history and the address it signed in with move to the other
  * account, so both addresses lead to the same account.
+ *
+ * `expectMerge` is what the prompt told the user. If that's no longer what would
+ * happen, nothing changes and the code stays valid, so the user can confirm again.
  */
-export async function switchToEmailOwner(event: RequestEvent, code: string): Promise<SwitchResult> {
+export async function switchToEmailOwner(
+  event: RequestEvent,
+  code: string,
+  expectMerge: boolean,
+): Promise<SwitchResult> {
   const LL = getLL(event.locals.locale);
   const currentUser = event.locals.user;
   const currentSession = event.locals.session;
@@ -209,6 +220,9 @@ export async function switchToEmailOwner(event: RequestEvent, code: string): Pro
   }
 
   const deleteCurrent = await isEmptyAccount(currentUser.id);
+  if (deleteCurrent !== expectMerge) {
+    return { status: "changed", merge: deleteCurrent };
+  }
 
   const token = generateSessionToken();
   const session = await db.transaction(async (tx) => {

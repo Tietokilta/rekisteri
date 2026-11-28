@@ -285,6 +285,7 @@ Best regards,
       separate:
         "You can switch to the account for {email}. Your current account ({current}) stays separate, and the accounts won't be merged.",
       signIn: "Switch to that account",
+      changed: "Your account changed in the meantime. Check the text above and confirm again.",
       contactBoard: "The board can merge the accounts on request: <>{email}<>.",
     },
     switched: {

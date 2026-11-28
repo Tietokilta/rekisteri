@@ -30,7 +30,8 @@
   let sentTo = $state("");
   let code = $state("");
   let codeResent = $state(false);
-  // Whether signing in to the account that owns the address merges this one into it
+  // The verified address that belongs to another account, and whether switching to it merges this one into it
+  let conflictEmail = $state("");
   let merge = $state(false);
   let verifyFormEl = $state<HTMLFormElement>();
 
@@ -61,7 +62,7 @@
   </div>
 {:else if step === "conflict"}
   <EmailAccountConflict
-    email={sentTo}
+    email={conflictEmail}
     {merge}
     {code}
     {next}
@@ -131,6 +132,7 @@
           if (result?.status === "verified") {
             await refreshAll();
           } else if (result?.status === "conflict") {
+            conflictEmail = result.email;
             merge = result.merge;
             step = "conflict";
           }

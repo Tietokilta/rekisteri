@@ -22,13 +22,16 @@
 
   const contactEmail = $derived(page.data.customizations?.overseerContact);
   const current = $derived(page.data.user?.email ?? "");
+  // Updated if the account changed after the prompt was shown, so the user confirms what will happen now
+  let willMerge = $derived(merge);
+  let changed = $state(false);
 </script>
 
 <div class="space-y-3 rounded-lg border p-4" data-testid="email-account-conflict">
   <div class="space-y-1">
     <p class="font-medium">{$LL.emailVerification.conflict.title()}</p>
     <p class="text-sm text-muted-foreground">
-      {merge
+      {willMerge
         ? $LL.emailVerification.conflict.merge({ email, current })
         : $LL.emailVerification.conflict.separate({ email, current })}
     </p>
@@ -38,22 +41,32 @@
     {...switchToEmailAccount.enhance(async ({ submit }) => {
       await submit();
       const result = switchToEmailAccount.result;
-      if (result?.expired) {
+      if (result?.changed) {
+        willMerge = !!result.merge;
+        changed = true;
+      } else if (result?.expired) {
         onCodeExpired(result.resent);
       }
     })}
   >
     <input {...switchToEmailAccount.fields.code.as("hidden", code)} />
+    <input {...switchToEmailAccount.fields.merge.as("hidden", String(willMerge))} />
     {#if next}<input {...switchToEmailAccount.fields.next.as("hidden", next)} />{/if}
     <Button type="submit" class="w-full" disabled={!!switchToEmailAccount.pending}>
-      {merge ? $LL.emailVerification.conflict.mergeButton() : $LL.emailVerification.conflict.signIn()}
+      {willMerge ? $LL.emailVerification.conflict.mergeButton() : $LL.emailVerification.conflict.signIn()}
     </Button>
   </form>
   {#each switchToEmailAccount.fields.allIssues() as issue, i (i)}
     <p class="text-sm text-destructive">{issue.message}</p>
   {/each}
 
-  {#if contactEmail && !merge}
+  {#if changed}
+    <p class="text-sm text-destructive" data-testid="email-account-conflict-changed">
+      {$LL.emailVerification.conflict.changed()}
+    </p>
+  {/if}
+
+  {#if contactEmail && !willMerge}
     <p class="text-xs text-muted-foreground">
       <WrapTranslation message={$LL.emailVerification.conflict.contactBoard({ email: contactEmail })}>
         {#snippet children(infix)}
