@@ -22,7 +22,6 @@ import { env } from "#lib/server/env.js";
 import { startSecondaryEmailVerification } from "#lib/server/auth/email-verification.js";
 import { getLL } from "#lib/server/i18n.js";
 import { dismissPersonalEmailPromptFor } from "#lib/server/auth/personal-email-prompt.js";
-import { invalidateOtherSessions } from "#lib/server/auth/session.js";
 import { auditFromEvent } from "#lib/server/audit.js";
 
 // Rate limit: 10 add attempts per user per hour in production, 1000 in test mode
@@ -64,21 +63,17 @@ export const deleteSecondaryEmailForm = form(
       throw error(401, LL.error.notAuthenticated());
     }
 
-    const email = await getSecondaryEmailById(emailId, locals.user.id);
-    const success = await deleteSecondaryEmail(emailId, locals.user.id);
+    const deleted = await deleteSecondaryEmail(emailId, locals.user.id, locals.session.id);
 
-    if (!success) {
+    if (!deleted) {
       throw error(404, LL.secondaryEmail.emailNotFound());
     }
 
-    // Sessions don't record which address started them, so if someone else signed in with this one,
-    // only ending every other session is sure to sign them out
-    if (email?.verifiedAt) {
-      const sessions = await invalidateOtherSessions(locals.user.id, locals.session.id);
+    if (deleted.sessionsEnded !== null) {
       await auditFromEvent(event, "auth.sign_out_other_devices", {
         targetType: "user",
         targetId: locals.user.id,
-        metadata: { reason: "email_removed", email: email.email, sessions },
+        metadata: { reason: "email_removed", email: deleted.email.email, sessions: deleted.sessionsEnded },
       });
     }
 

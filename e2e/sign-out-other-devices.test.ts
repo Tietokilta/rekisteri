@@ -58,12 +58,18 @@ test.describe("Signing out other devices", () => {
   });
 
   test("the old settings pages lead to their section of the account page", async ({ isolatedPage }) => {
-    // Links in sent emails point to the old pages
+    // Links in sent emails and bookmarks point to the old pages
     for (const section of ["emails", "passkeys"]) {
       await isolatedPage.goto(`/fi/settings/${section}`);
       await expect(isolatedPage).toHaveURL(new RegExp(`/fi/settings/account#${section}$`));
       await expect(isolatedPage.locator(`#${section}`)).toBeVisible();
     }
+    // The apps section only shows where apps are set up, but the old page still leads here
+    await isolatedPage.goto("/en/settings/applications");
+    await expect(isolatedPage).toHaveURL(/\/en\/settings\/account#applications$/);
+    // Where to continue after adding an email is kept
+    await isolatedPage.goto("/fi/settings/emails?next=%2Ffi%2Fnew");
+    await expect(isolatedPage).toHaveURL(/\/fi\/settings\/account\?next=%2Ffi%2Fnew#emails$/);
   });
 
   test("removing a verified email signs out every other session", async ({ isolatedPage, isolatedUser, db }) => {

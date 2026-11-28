@@ -76,13 +76,21 @@ export async function invalidateSession(sessionId: string) {
   await db.delete(table.session).where(eq(table.session.id, sessionId));
 }
 
-/** Ends every session of the user except `keepSessionId`, e.g. the one making the request. Returns how many ended. */
-export async function invalidateOtherSessions(userId: string, keepSessionId: string): Promise<number> {
-  const deleted = await db
+/**
+ * Ends every session of the user except `keepSessionId`, e.g. the one making the request.
+ * Returns how many of them could still sign in; expired ones awaiting cleanup go too but don't count.
+ */
+export async function invalidateOtherSessions(
+  userId: string,
+  keepSessionId: string,
+  executor: Pick<typeof db, "delete"> = db,
+): Promise<number> {
+  const deleted = await executor
     .delete(table.session)
     .where(and(eq(table.session.userId, userId), ne(table.session.id, keepSessionId)))
-    .returning({ id: table.session.id });
-  return deleted.length;
+    .returning({ expiresAt: table.session.expiresAt });
+  const now = Date.now();
+  return deleted.filter((row) => row.expiresAt.getTime() > now).length;
 }
 
 /** How many unexpired sessions the user has besides `keepSessionId`. */

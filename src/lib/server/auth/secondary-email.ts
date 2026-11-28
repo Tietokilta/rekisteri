@@ -5,6 +5,7 @@ import * as table from "../db/schema";
 import type { SecondaryEmail, User } from "../db/schema";
 import type { RequestEvent } from "@sveltejs/kit";
 import { auditEmailChange } from "../audit";
+import { invalidateOtherSessions } from "./session";
 
 /**
  * Domains that require periodic re-verification
@@ -349,18 +350,27 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
- * Delete a secondary email
- * Returns true if deleted, false if not found or doesn't belong to user
+ * Delete a secondary email. Returns null if it isn't found or doesn't belong to the user.
+ *
+ * Removing a verified address also ends every session except `keepSessionId`: sessions don't
+ * record which address started them, so if someone else signed in with this one, that's the
+ * only way to be sure they're signed out. Both happen in one transaction, so the address isn't
+ * gone while the sessions remain. `sessionsEnded` is null when the address wasn't verified.
  */
-export async function deleteSecondaryEmail(emailId: string, userId: string): Promise<boolean> {
-  const email = await getSecondaryEmailById(emailId, userId);
-  if (!email) {
-    return false;
-  }
-
-  await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.id, emailId));
-
-  return true;
+export async function deleteSecondaryEmail(
+  emailId: string,
+  userId: string,
+  keepSessionId: string,
+): Promise<{ email: SecondaryEmail; sessionsEnded: number | null } | null> {
+  return db.transaction(async (tx) => {
+    const [email] = await tx
+      .delete(table.secondaryEmail)
+      .where(and(eq(table.secondaryEmail.id, emailId), eq(table.secondaryEmail.userId, userId)))
+      .returning();
+    if (!email) return null;
+    const sessionsEnded = email.verifiedAt ? await invalidateOtherSessions(userId, keepSessionId, tx) : null;
+    return { email, sessionsEnded };
+  });
 }
 
 /**
