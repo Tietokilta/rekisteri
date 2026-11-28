@@ -83,7 +83,7 @@
             </InputOTP.Root>
           </div>
           {#each verifyCode.fields.allIssues() as issue, i (i)}
-            <p class="text-red-500" data-testid="otp-error">{issue.message}</p>
+            <p class="text-sm text-destructive" data-testid="otp-error">{issue.message}</p>
           {/each}
           <Button type="submit" data-testid="verify-otp" disabled={!!verifyCode.pending}>{$LL.auth.verify()}</Button>
         </form>
