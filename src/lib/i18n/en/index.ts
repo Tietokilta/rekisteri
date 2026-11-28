@@ -185,26 +185,32 @@ const en = {
   // Emails
   emails: {
     accountMergedOwner: {
-      subject: "{organizationName}: a sign-in address was added to your account",
-      body: `{movedEmail} was added as a sign-in address for your account ({accountEmail}) on {when}. It can now be used to sign in to your account.
+      subject: "{organizationName}: an email address was added to your account",
+      body: `{movedEmail} was added to your account ({accountEmail}) and can now be used to sign in.
+Time: {when}
 
 If this was you, you don't need to do anything.
 
-If you don't recognize the address, remove it from your account: {emailsUrl}
-Removing it also signs out every other device signed in to your account.
-While you're there, check your passkeys: {passkeysUrl}
+If you didn't do this, remove the address from your account:
+{emailsUrl}
+
+Removing it also signs out other devices. On the same page, check for any passkeys you don't recognize.
 
 Need help? Contact the board: {contactEmail}
 
 {organizationName}`,
     },
     accountMergedMoved: {
-      subject: "{organizationName}: your address was linked to another account",
-      body: `Your address {movedEmail} was linked to the account {accountEmail} on {when}. Your previous account was empty, so it was deleted, and this address now signs you in to that account.
+      subject: "{organizationName}: your email address was moved to another account",
+      body: `Your email address {movedEmail} was moved to the account {accountEmail} and now signs you in there. Your previous empty account was deleted.
+Time: {when}
 
 If this was you, you don't need to do anything.
 
-If you didn't do this, sign in and remove your address from the account: {emailsUrl}, or contact the board: {contactEmail}
+If you didn't do this, sign in and remove your address from the account:
+{emailsUrl}
+
+Or contact the board: {contactEmail}
 
 {organizationName}`,
     },
