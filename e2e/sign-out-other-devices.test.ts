@@ -98,6 +98,12 @@ test.describe("Signing out other devices", () => {
       const remaining = await sessionIds(db, isolatedUser.id);
       expect(remaining).toHaveLength(1);
       expect(remaining).not.toContain(other);
+
+      const [audit] = await db.select().from(table.auditLog).where(eq(table.auditLog.targetId, isolatedUser.id));
+      expect(audit).toMatchObject({
+        action: "auth.sign_out_other_devices",
+        metadata: { reason: "email_removed", email, sessions: 1 },
+      });
     } finally {
       await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, isolatedUser.id));
     }

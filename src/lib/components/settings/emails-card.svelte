@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { refreshAll } from "$app/navigation";
   import { page } from "$app/state";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { formatDate as formatDateUtil } from "#lib/utils.js";
@@ -199,9 +198,9 @@
       {@const deleteForm = deleteSecondaryEmailForm.for(deleteTarget.id)}
       <form
         {...deleteForm.enhance(async ({ submit }) => {
+          // The form refreshes the page data itself
           await submit();
           deleteOpen = false;
-          await refreshAll();
         })}
       >
         <input {...deleteForm.fields.emailId.as("hidden", deleteTarget.id)} />
@@ -225,7 +224,6 @@
         {...changePrimaryForm.enhance(async ({ submit }) => {
           await submit();
           primaryOpen = false;
-          await refreshAll();
         })}
       >
         <input {...changePrimaryForm.fields.emailId.as("hidden", primaryTarget.id)} />
