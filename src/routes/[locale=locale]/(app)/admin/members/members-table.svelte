@@ -340,9 +340,6 @@
   let selectedType = $state<string>(urlParams.get("type") ?? "all");
   let selectedStatus = $state<string>(urlParams.get("status") ?? "all");
 
-  // Debounce timer for URL updates
-  let updateTimer: ReturnType<typeof setTimeout> | null = null;
-
   // Sync state to URL with debouncing
   $effect(() => {
     // Track all reactive values
@@ -353,11 +350,8 @@
     void sorting;
     void pagination;
 
-    // Clear existing timer
-    if (updateTimer) clearTimeout(updateTimer);
-
     // Debounce URL updates to prevent flooding
-    updateTimer = setTimeout(() => {
+    const updateTimer = setTimeout(() => {
       // Clear all params first
       for (const key of Array.from(urlParams.keys())) {
         urlParams.delete(key);
@@ -383,8 +377,13 @@
 
       // Update URL without reloading
       const newUrl = `${page.url.pathname}${urlParams.toString() ? `?${urlParams.toString()}` : ""}`;
+      // Navigating to the same URL would cancel a navigation away that is still loading
+      if (newUrl === `${page.url.pathname}${page.url.search}`) return;
       goto(newUrl, { replace: true, reset: false });
     }, 300); // 300ms debounce
+
+    // Cancel on re-run and when leaving the page, or a pending update navigates back here
+    return () => clearTimeout(updateTimer);
   });
 
   // Copy to clipboard state
