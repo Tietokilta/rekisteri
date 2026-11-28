@@ -3,7 +3,7 @@ import { db } from "#lib/server/db/index.js";
 import { ExpiringTokenBucket } from "./rate-limit";
 import { encodeBase32LowerCaseNoPadding } from "@oslojs/encoding";
 import * as table from "#lib/server/db/schema.js";
-import { eq } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import { dev } from "$app/env";
 import { env } from "#lib/server/env.js";
 import { sendMemberEmail } from "#lib/server/emails/index.js";
@@ -39,9 +39,13 @@ export async function createEmailOTP(email: string): Promise<EmailOTP> {
   // Normalize email to lowercase for consistent storage and lookup
   const normalizedEmail = email.toLowerCase();
 
-  // Delete any existing OTPs for this email to prevent accumulation
-  // This ensures only one valid OTP exists at a time
-  await db.delete(table.emailOTP).where(eq(table.emailOTP.email, normalizedEmail));
+  // Delete only expired OTPs for this email to prevent accumulation.
+  // Pending codes must survive: each code is looked up by the id stored in
+  // its browser's cookie, so deleting all of them here would cancel a
+  // sign-in (or email verification) another browser is about to complete.
+  await db
+    .delete(table.emailOTP)
+    .where(and(eq(table.emailOTP.email, normalizedEmail), lt(table.emailOTP.expiresAt, new Date())));
 
   const idBytes = new Uint8Array(20);
   crypto.getRandomValues(idBytes);
