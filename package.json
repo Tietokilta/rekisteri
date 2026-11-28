@@ -83,7 +83,7 @@
     "nodemailer": "^10.6.1",
     "oidc-provider": "^9.15.1",
     "papaparse": "^5.7.1",
-    "postgres": "^3.4.9",
+    "postgres": "^4.1.1",
     "qr-scanner": "^1.4.2",
     "qrcode": "^1.5.4",
     "runed": "^0.38.0",

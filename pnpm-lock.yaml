@@ -183,7 +183,7 @@ importers:
         version: 14.1.0
       drizzle-orm:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@3.4.9)(valibot@1.5.0(typescript@6.0.3))
+        version: 1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@4.1.1)(valibot@1.5.0(typescript@6.0.3))
       marked:
         specifier: ^18.3.0
         version: 18.3.0
@@ -203,8 +203,8 @@ importers:
         specifier: ^5.7.1
         version: 5.7.1
       postgres:
-        specifier: ^3.4.9
-        version: 3.4.9
+        specifier: ^4.1.1
+        version: 4.1.1
       qr-scanner:
         specifier: ^1.4.2
         version: 1.4.2
@@ -292,10 +292,10 @@ importers:
         version: 10.0.7
       drizzle-kit:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@3.4.9)(valibot@1.5.0(typescript@6.0.3)))(oxc-parser@0.160.0)
+        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@4.1.1)(valibot@1.5.0(typescript@6.0.3)))(oxc-parser@0.160.0)
       drizzle-seed:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@3.4.9)(valibot@1.5.0(typescript@6.0.3)))
+        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@4.1.1)(valibot@1.5.0(typescript@6.0.3)))
       fallow:
         specifier: ^3.48.0
         version: 3.48.0
@@ -2621,9 +2621,9 @@ packages:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
-  postgres@3.4.9:
-    resolution: {integrity: sha512-GD3qdB0x1z9xgFI6cdRD6xu2Sp2WCOEoe3mtnyB5Ee0XrrL5Pe+e4CCnJrRMnL1zYtRDZmQQVbvOttLnKDLnaw==}
-    engines: {node: '>=12'}
+  postgres@4.1.1:
+    resolution: {integrity: sha512-1kJDojqNZC+iTHHXh6eif0J98LUtyLAePe/qkW1GK35eh2JixlsAiIKq3FGI+xqI+SUGTNodzf7TScVeIIyUug==}
+    engines: {node: '>=18'}
 
   prettier-plugin-svelte@4.1.1:
     resolution: {integrity: sha512-wXvbXMjSvb4C9ENWTHXyd+ihakKCsJ6rJhLP6/8HFNj4GkZr48jqL9PoKsl2sk7SyCZRTnJ7O2TTowUpOxP/KA==}
@@ -4728,22 +4728,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@3.4.9)(valibot@1.5.0(typescript@6.0.3)))(oxc-parser@0.160.0):
+  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@4.1.1)(valibot@1.5.0(typescript@6.0.3)))(oxc-parser@0.160.0):
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@3.4.9)(valibot@1.5.0(typescript@6.0.3))
+      drizzle-orm: 1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@4.1.1)(valibot@1.5.0(typescript@6.0.3))
       oxc-parser: 0.160.0
 
-  drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@3.4.9)(valibot@1.5.0(typescript@6.0.3)):
+  drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@4.1.1)(valibot@1.5.0(typescript@6.0.3)):
     optionalDependencies:
       mssql: 11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2)
-      postgres: 3.4.9
+      postgres: 4.1.1
       valibot: 1.5.0(typescript@6.0.3)
 
-  drizzle-seed@1.0.0-rc.5(drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@3.4.9)(valibot@1.5.0(typescript@6.0.3))):
+  drizzle-seed@1.0.0-rc.5(drizzle-orm@1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@4.1.1)(valibot@1.5.0(typescript@6.0.3))):
     dependencies:
       pure-rand: 6.1.0
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@3.4.9)(valibot@1.5.0(typescript@6.0.3))
+      drizzle-orm: 1.0.0-rc.6(mssql@11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2))(postgres@4.1.1)(valibot@1.5.0(typescript@6.0.3))
 
   eastasianwidth@0.2.0: {}
 
@@ -5321,7 +5321,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.4
 
-  postgres@3.4.9: {}
+  postgres@4.1.1: {}
 
   prettier-plugin-svelte@4.1.1(prettier@3.9.10)(svelte@5.59.1(@typescript-eslint/types@8.72.0)):
     dependencies:
