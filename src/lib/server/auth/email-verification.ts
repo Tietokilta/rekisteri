@@ -231,19 +231,23 @@ export async function switchToEmailOwner(event: RequestEvent, code: string): Pro
     await db.transaction(async (tx) => {
       await tx.delete(table.session).where(eq(table.session.userId, currentUser.id));
       await tx.update(table.auditLog).set({ userId: owner.id }).where(eq(table.auditLog.userId, currentUser.id));
-      // Keep the profile the user just filled in where the other account has none
+      // Keep the profile and settings the user just filled in where the other account has none
       await tx
         .update(table.user)
         .set({
           firstNames: owner.firstNames ?? currentUser.firstNames,
           lastName: owner.lastName ?? currentUser.lastName,
+          preferredName: owner.preferredName ?? currentUser.preferredName,
           homeMunicipality: owner.homeMunicipality ?? currentUser.homeMunicipality,
+          preferredLanguage:
+            owner.preferredLanguage === "unspecified" ? currentUser.preferredLanguage : owner.preferredLanguage,
+          isAllowedEmails: owner.isAllowedEmails || currentUser.isAllowedEmails,
         })
         .where(eq(table.user.id, owner.id));
       // Unverified secondary emails are removed by cascade
       await tx.delete(table.user).where(eq(table.user.id, currentUser.id));
-      // The user signed in with this address, so it's already verified
-      const movedEmail = verifiedSecondaryEmail(owner.id, currentUser.email);
+      // The user proved this address when they signed in, so it counts as verified from then
+      const movedEmail = verifiedSecondaryEmail(owner.id, currentUser.email, currentSession.createdAt);
       await tx
         .insert(table.secondaryEmail)
         .values(movedEmail)

@@ -75,7 +75,9 @@ test.describe("Student email verification on the membership page", () => {
       // Form state is kept because the page never changed
       await expect(isolatedPage.locator(`input[type="radio"][value="${membership.id}"]`)).toBeChecked();
       await expect(buyButton).toBeEnabled();
-      await expect(buyButton).toHaveAccessibleDescription(/ostamalla vahvistat, että opiskelet aalto-yliopistossa/i);
+      await expect(buyButton).toHaveAccessibleDescription(
+        /ostamalla tämän jäsenyyden vahvistat, että opiskelet aalto-yliopistossa/i,
+      );
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
       await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, isolatedUser.id));
@@ -88,7 +90,7 @@ test.describe("Student email verification on the membership page", () => {
 
     await isolatedPage.getByLabel(/aalto\.fi-sähköpostiosoite/i).fill("someone@example.com");
     await isolatedPage.getByRole("button", { name: /lähetä koodi/i }).click();
-    await expect(isolatedPage.getByText(/syötä aalto\.fi-sähköpostiosoite/i)).toBeVisible();
+    await expect(isolatedPage.getByText(/syötä aalto\.fi-sähköpostiosoitteesi/i)).toBeVisible();
   });
 
   test("offers to sign in to the account that already owns the address, and removes the empty account", async ({
@@ -107,13 +109,13 @@ test.describe("Student email verification on the membership page", () => {
       await sendAndEnterCode(isolatedPage, db, email);
 
       const conflict = isolatedPage.getByTestId("email-account-conflict");
-      await expect(conflict).toContainText(/tällä sähköpostiosoitteella on jo tili/i);
+      await expect(conflict).toContainText(/tämä sähköpostiosoite kuuluu jo toiselle tilille/i);
       await conflict.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
 
       await expectSignedInAs(isolatedPage, email);
       const notice = isolatedPage.getByTestId("account-switch-notice");
       await expect(notice).toContainText(email);
-      await expect(notice).toContainText(`Lisäsimme osoitteen ${isolatedUser.email} tähän tiliin`);
+      await expect(notice).toContainText(`Siirsimme osoitteen ${isolatedUser.email} tälle tilille`);
 
       // The address the empty account signed in with now leads to the other account
       const [movedEmail] = await db
@@ -239,11 +241,15 @@ test.describe("Student email verification on the membership page", () => {
     }
   });
 
-  test("the profile filled in on the removed account carries over", async ({ isolatedPage, db }) => {
+  test("the profile filled in on the removed account carries over", async ({ isolatedPage, isolatedUser, db }) => {
     const membership = await getStudentMembership(db);
     const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;
     const ownerId = generateUserId();
     await db.insert(table.user).values({ id: ownerId, email });
+    await db
+      .update(table.user)
+      .set({ preferredName: "Teme", preferredLanguage: "english", isAllowedEmails: true })
+      .where(eq(table.user.id, isolatedUser.id));
 
     try {
       await openStudentVerification(isolatedPage, membership.id);
@@ -256,6 +262,9 @@ test.describe("Student email verification on the membership page", () => {
         firstNames: "Test",
         lastName: "User",
         homeMunicipality: "Helsinki",
+        preferredName: "Teme",
+        preferredLanguage: "english",
+        isAllowedEmails: true,
       });
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));

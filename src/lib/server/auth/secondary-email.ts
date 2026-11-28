@@ -277,7 +277,7 @@ export async function createSecondaryEmail(userId: string, email: string): Promi
  * A verified secondary email row for an address the user has just proven they control,
  * e.g. by signing in with it.
  */
-export function verifiedSecondaryEmail(userId: string, email: string): SecondaryEmail {
+export function verifiedSecondaryEmail(userId: string, email: string, verifiedAt = new Date()): SecondaryEmail {
   const normalizedEmail = email.toLowerCase();
   const domain = extractDomain(normalizedEmail);
   const now = new Date();
@@ -286,8 +286,8 @@ export function verifiedSecondaryEmail(userId: string, email: string): Secondary
     userId,
     email: normalizedEmail,
     domain,
-    verifiedAt: now,
-    expiresAt: calculateExpiry(domain, now),
+    verifiedAt,
+    expiresAt: calculateExpiry(domain, verifiedAt),
     createdAt: now,
     updatedAt: now,
   };
