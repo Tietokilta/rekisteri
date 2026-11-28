@@ -1,13 +1,19 @@
 import { asc, eq, inArray } from "drizzle-orm";
-import { db } from "#lib/server/db/index.js";
+import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
+import type { Schema } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
 import type { MembershipHistoryEntry } from "#lib/shared/membership-years.js";
 
+type Executor = PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>;
+
 /** Every member row of the given users, oldest first, keyed by user ID. */
-export async function getMembershipHistory(userIds: string[]): Promise<Map<string, MembershipHistoryEntry[]>> {
+export async function getMembershipHistory(
+  executor: Executor,
+  userIds: string[],
+): Promise<Map<string, MembershipHistoryEntry[]>> {
   const history = new Map<string, MembershipHistoryEntry[]>(userIds.map((id) => [id, []]));
   if (!userIds.length) return history;
-  const rows = await db
+  const rows = await executor
     .select({
       userId: table.member.userId,
       memberId: table.member.id,

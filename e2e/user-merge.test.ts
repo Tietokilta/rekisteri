@@ -51,12 +51,8 @@ test.describe("User Merge Feature", () => {
       // Wait for page to load by checking for heading
       await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
 
-      // Find merge button in table body (skip header row)
-      const mergeButton = adminPage
-        .locator("tbody")
-        .getByRole("row")
-        .first()
-        .getByRole("button", { name: "Yhdistä käyttäjät" });
+      // Find merge button in the first user row
+      const mergeButton = adminPage.getByTestId("user-row").first().getByRole("button", { name: "Yhdistä käyttäjät" });
       await expect(mergeButton).toBeVisible();
     });
 
@@ -71,7 +67,7 @@ test.describe("User Merge Feature", () => {
       await searchInput.fill(testUser.email);
 
       // Wait for the specific user to appear in a table row
-      await expect(adminPage.getByRole("row").filter({ hasText: testUser.email })).toBeVisible();
+      await expect(adminPage.getByTestId("user-row").filter({ hasText: testUser.email })).toBeVisible();
 
       // Click the merge button for this user
       await adminPage
@@ -160,7 +156,7 @@ test.describe("User Merge Feature", () => {
       await searchInput.fill(primaryUser.email);
 
       // Wait for the user to appear in a table row
-      await expect(adminPage.getByRole("row").filter({ hasText: primaryUser.email })).toBeVisible();
+      await expect(adminPage.getByTestId("user-row").filter({ hasText: primaryUser.email })).toBeVisible();
 
       // Click merge button for primary user
       await adminPage
@@ -237,7 +233,7 @@ test.describe("User Merge Feature", () => {
       await searchInput.fill(primaryUser.email);
 
       // Wait for the user to appear in a table row
-      await expect(adminPage.getByRole("row").filter({ hasText: primaryUser.email })).toBeVisible();
+      await expect(adminPage.getByTestId("user-row").filter({ hasText: primaryUser.email })).toBeVisible();
 
       // Click merge button
       await adminPage
@@ -377,7 +373,7 @@ test.describe("User Merge Feature", () => {
       await searchInput.fill(primaryUser.email);
 
       // Wait for the user to appear in a table row
-      await expect(adminPage.getByRole("row").filter({ hasText: primaryUser.email })).toBeVisible();
+      await expect(adminPage.getByTestId("user-row").filter({ hasText: primaryUser.email })).toBeVisible();
 
       // Click merge button for this specific user
       await adminPage
@@ -536,7 +532,7 @@ test.describe("User Merge Feature", () => {
       // Search for our test user
       const searchInput = adminPage.getByPlaceholder("Hae käyttäjiä");
       await searchInput.fill(testUser.email);
-      await expect(adminPage.getByRole("row").filter({ hasText: testUser.email })).toBeVisible();
+      await expect(adminPage.getByTestId("user-row").filter({ hasText: testUser.email })).toBeVisible();
 
       // Open wizard
       await adminPage
@@ -576,7 +572,7 @@ test.describe("User Merge Feature", () => {
       // Search for our test user
       const searchInput = adminPage.getByPlaceholder("Hae käyttäjiä");
       await searchInput.fill(testUser.email);
-      await expect(adminPage.getByRole("row").filter({ hasText: testUser.email })).toBeVisible();
+      await expect(adminPage.getByTestId("user-row").filter({ hasText: testUser.email })).toBeVisible();
 
       // Open wizard
       await adminPage

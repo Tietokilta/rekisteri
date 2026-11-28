@@ -32,6 +32,12 @@
   import { formatFullName, matchesSearchTokens } from "#lib/utils.js";
   import LegalName from "#lib/components/legal-name.svelte";
   import { ADMIN_ROLE_VALUES, type AdminRole } from "#lib/shared/enums.js";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
+  import { tick } from "svelte";
+  import type { MergeSuggestion } from "#lib/server/merge-suggestions.js";
+  import { mergeSuggestions } from "./suggestions.remote";
+  import MergeSuggestions from "./merge-suggestions.svelte";
+  import SuggestionSignals from "./suggestion-signals.svelte";
 
   const { data }: PageProps = $props();
 
@@ -59,6 +65,50 @@
     confirmSecondaryEmail = "";
     mergeStep = 1;
     mergeModalOpen = true;
+  }
+
+  // Suggested merges (#314): only admins who can merge see them
+  const suggestionsQuery = $derived(data.canWrite ? mergeSuggestions() : undefined);
+  const usersById = $derived(new Map(data.users.map((u) => [u.id, u])));
+  const suggestions = $derived(
+    (suggestionsQuery?.current?.suggestions ?? []).filter(
+      (s) => usersById.has(s.primaryUserId) && usersById.has(s.secondaryUserId),
+    ),
+  );
+  const visibleSuggestions = $derived(
+    suggestions.filter((s) =>
+      [s.primaryUserId, s.secondaryUserId].some((id) => {
+        const user = usersById.get(id);
+        return user && matchesSearch(user);
+      }),
+    ),
+  );
+
+  /** Each user's suggested matches, as the other account of the pair. */
+  const matchesByUser = $derived(
+    Map.groupBy(
+      suggestions.flatMap((suggestion) =>
+        [
+          [suggestion.primaryUserId, suggestion.secondaryUserId],
+          [suggestion.secondaryUserId, suggestion.primaryUserId],
+        ].flatMap(([self, other]) => {
+          const user = usersById.get(other ?? "");
+          return user ? [{ self, user, suggestion }] : [];
+        }),
+      ),
+      (match) => match.self ?? "",
+    ),
+  );
+
+  async function openSuggestedMerge(suggestion: MergeSuggestion) {
+    const primary = usersById.get(suggestion.primaryUserId);
+    const secondary = usersById.get(suggestion.secondaryUserId);
+    if (!primary || !secondary) return;
+    openMergeModal(primary);
+    secondaryUser = secondary;
+    mergeStep = 2;
+    await tick();
+    document.querySelector('[data-testid="merge-wizard"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function closeMergeModal() {
@@ -226,6 +276,47 @@
   }
 </script>
 
+{#snippet mergeButton(user: (typeof data.users)[number])}
+  {@const matchCount = matchesByUser.get(user.id)?.length ?? 0}
+  {#if matchCount > 0}
+    {@const label = `${$LL.admin.users.table.merge()} (${$LL.admin.users.suggestions.badge({ count: matchCount })})`}
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            size="sm"
+            variant="ghost"
+            class="relative"
+            onclick={() => openMergeModal(user)}
+            aria-label={label}
+          >
+            <Merge class="size-4" />
+            <span
+              class="absolute top-0.5 right-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] leading-none font-semibold text-primary-foreground tabular-nums"
+              aria-hidden="true"
+              data-testid="merge-suggestion-badge"
+            >
+              {matchCount}
+            </span>
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content>{$LL.admin.users.suggestions.badge({ count: matchCount })}</Tooltip.Content>
+    </Tooltip.Root>
+  {:else}
+    <Button
+      size="sm"
+      variant="ghost"
+      onclick={() => openMergeModal(user)}
+      title={$LL.admin.users.table.merge()}
+      aria-label={$LL.admin.users.table.merge()}
+    >
+      <Merge class="size-4" />
+    </Button>
+  {/if}
+{/snippet}
+
 <main class="container mx-auto max-w-[1400px] px-4 py-6" data-testid="admin-users-page">
   <AdminPageHeader title={$LL.admin.users.title()} description={$LL.admin.users.description()} />
 
@@ -269,6 +360,33 @@
                 bind:value={secondarySearchQuery}
               />
             </div>
+
+            {#if !secondarySearchQuery && matchesByUser.get(primaryUser.id)?.length}
+              <div data-testid="merge-likely-matches">
+                <p class="mb-2 text-sm font-medium">{$LL.admin.users.suggestions.likelyMatches()}</p>
+                <div class="space-y-2">
+                  {#each matchesByUser.get(primaryUser.id) ?? [] as { user, suggestion } (user.id)}
+                    <button
+                      type="button"
+                      onclick={() => {
+                        secondaryUser = user;
+                        nextStep();
+                      }}
+                      class="flex w-full flex-col gap-2 rounded-md border p-3 text-left hover:bg-muted"
+                      data-testid="merge-likely-match"
+                    >
+                      <span>
+                        <span class="block font-mono text-sm">{user.email}</span>
+                        {#if user.firstNames || user.lastName}
+                          <span class="block text-sm text-muted-foreground"><LegalName {user} /></span>
+                        {/if}
+                      </span>
+                      <SuggestionSignals {suggestion} />
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
 
             {#if secondarySearchQuery}
               <div class="max-h-64 space-y-2 overflow-y-auto rounded-md border p-2">
@@ -488,6 +606,17 @@
     <Input placeholder={$LL.admin.users.table.search()} type="search" class="max-w-sm" bind:value={searchQuery} />
   </div>
 
+  {#if suggestionsQuery?.error}
+    <p class="mb-8 text-sm text-destructive">{$LL.admin.users.suggestions.loadFailed()}</p>
+  {:else if visibleSuggestions.length > 0 && suggestionsQuery?.current}
+    <MergeSuggestions
+      suggestions={visibleSuggestions}
+      history={suggestionsQuery.current.history}
+      users={usersById}
+      onreview={openSuggestedMerge}
+    />
+  {/if}
+
   <!-- Admins Section -->
   {#if filteredAdmins.length > 0}
     <div class="mb-8" data-testid="admins-section">
@@ -510,7 +639,7 @@
           </Table.Header>
           <Table.Body>
             {#each paginatedAdmins as user (user.id)}
-              <Table.Row>
+              <Table.Row data-testid="user-row">
                 <Table.Cell class="w-[200px] font-mono text-xs">{user.id}</Table.Cell>
                 <Table.Cell class="w-[250px]">{user.email}</Table.Cell>
                 <Table.Cell class="w-[200px]">
@@ -529,15 +658,7 @@
                 {#if data.canWrite}
                   <Table.Cell class="w-[220px] text-right">
                     <div class="flex items-center justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onclick={() => openMergeModal(user)}
-                        title={$LL.admin.users.table.merge()}
-                        aria-label={$LL.admin.users.table.merge()}
-                      >
-                        <Merge class="size-4" />
-                      </Button>
+                      {@render mergeButton(user)}
                       <Select.Root
                         type="single"
                         value={user.adminRole}
@@ -615,7 +736,7 @@
             </Table.Row>
           {:else}
             {#each paginatedRegularUsers as user (user.id)}
-              <Table.Row>
+              <Table.Row data-testid="user-row">
                 <Table.Cell class="w-[200px] font-mono text-xs">{user.id}</Table.Cell>
                 <Table.Cell class="w-[250px]">{user.email}</Table.Cell>
                 <Table.Cell class="w-[200px]">
@@ -630,15 +751,7 @@
                 {#if data.canWrite}
                   <Table.Cell class="w-[220px] text-right">
                     <div class="flex items-center justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onclick={() => openMergeModal(user)}
-                        title={$LL.admin.users.table.merge()}
-                        aria-label={$LL.admin.users.table.merge()}
-                      >
-                        <Merge class="size-4" />
-                      </Button>
+                      {@render mergeButton(user)}
                       <Select.Root
                         type="single"
                         value={user.adminRole}

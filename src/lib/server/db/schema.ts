@@ -8,6 +8,7 @@ import {
   json,
   jsonb,
   pgEnum,
+  primaryKey,
   snakeCase,
   text,
   timestamp,
@@ -127,6 +128,26 @@ export const secondaryEmail = snakeCase.table(
     uniqueIndex("unique_verified_secondary_email")
       .on(table.email)
       .where(sql`${table.verifiedAt} IS NOT NULL`),
+  ],
+);
+
+/** A suggested merge an admin marked as "not the same person", so it isn't suggested again. */
+export const userMergeDismissal = snakeCase.table(
+  "user_merge_dismissal",
+  {
+    // The pair in canonical order: userAId < userBId (see canonicalUserPair)
+    userAId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    userBId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dismissedBy: text().references(() => user.id, { onDelete: "set null" }),
+    dismissedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userAId, table.userBId] }),
+    index("idx_user_merge_dismissal_user_b").on(table.userBId),
   ],
 );
 

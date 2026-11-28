@@ -1,0 +1,200 @@
+import { eq, isNotNull } from "drizzle-orm";
+import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
+import type { Schema } from "#lib/server/db/index.js";
+import * as table from "#lib/server/db/schema.js";
+import { findBlockingMergeConflicts } from "#lib/shared/membership-years.js";
+import type { MemberStatus } from "#lib/shared/enums.js";
+
+type Executor = PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>;
+
+/** Two accounts that probably belong to the same person, with the evidence. */
+export type MergeSuggestion = {
+  /** The account to keep: the one holding this period's membership, else the more recently active one */
+  primaryUserId: string;
+  secondaryUserId: string;
+  /** Same first given name and last name, ignoring case and extra given names */
+  sameName: boolean;
+  /** Addresses both accounts have, primary or verified secondary: almost certainly the same person */
+  sharedAddresses: string[];
+  /** Local parts both accounts have, other than those of shared addresses */
+  sharedLocalParts: string[];
+  /** Accounts with this name, when the name matched; over 2 means a common name */
+  nameCount: number | null;
+  /** Both held the same membership as active or pending: likely two different people */
+  pastOverlap: boolean;
+  /** Only one account holds this period's membership, so the other one can't renew it */
+  blocksRenewal: boolean;
+  /** Matched only by the email local part, which addresses like info@ share by chance */
+  weak: boolean;
+};
+
+/** Statuses that count as holding the current period's membership. */
+const CURRENT_STATUSES: ReadonlySet<MemberStatus> = new Set(["active", "awaiting_approval"]);
+
+/** The pair in the order the dismissal table stores it. */
+export function canonicalUserPair(a: string, b: string): [string, string] {
+  return a < b ? [a, b] : [b, a];
+}
+
+function normalize(value: string | null) {
+  return (value ?? "").trim().replaceAll(/\s+/g, " ").toLowerCase();
+}
+
+/** "first-given-name last-name", or null when either is missing. */
+function nameKey(firstNames: string | null, lastName: string | null) {
+  const first = normalize(firstNames).split(" ", 1)[0];
+  const last = normalize(lastName);
+  return first && last ? `${first} ${last}` : null;
+}
+
+/**
+ * Pairs of accounts that likely belong to the same person, most urgent first, without dismissed pairs.
+ *
+ * Accounts match by the same first given name and last name, an address both have, or the same
+ * email local part, comparing each account's primary email and verified secondary emails.
+ * Pairs that block a renewal come first; within them, stronger evidence ranks higher, and a
+ * common name or a membership both accounts held ranks lower.
+ */
+export async function findMergeSuggestions(executor: Executor, now = new Date()): Promise<MergeSuggestion[]> {
+  const [users, secondaryEmails, members, dismissals] = await Promise.all([
+    executor
+      .select({
+        id: table.user.id,
+        email: table.user.email,
+        firstNames: table.user.firstNames,
+        lastName: table.user.lastName,
+        lastActiveAt: table.user.lastActiveAt,
+        createdAt: table.user.createdAt,
+      })
+      .from(table.user),
+    executor
+      .select({ userId: table.secondaryEmail.userId, email: table.secondaryEmail.email })
+      .from(table.secondaryEmail)
+      .where(isNotNull(table.secondaryEmail.verifiedAt)),
+    executor
+      .select({
+        userId: table.member.userId,
+        membershipId: table.member.membershipId,
+        status: table.member.status,
+        startTime: table.membership.startTime,
+        endTime: table.membership.endTime,
+      })
+      .from(table.member)
+      .innerJoin(table.membership, eq(table.member.membershipId, table.membership.id))
+      .where(isNotNull(table.member.userId)),
+    executor
+      .select({ userAId: table.userMergeDismissal.userAId, userBId: table.userMergeDismissal.userBId })
+      .from(table.userMergeDismissal),
+  ]);
+
+  const usersById = new Map(users.map((u) => [u.id, u]));
+  const membersByUser = Map.groupBy(members, (m) => m.userId ?? "");
+  const holdsCurrent = new Set(
+    members
+      .filter((m) => m.userId && CURRENT_STATUSES.has(m.status) && m.startTime <= now && m.endTime > now)
+      .map((m) => m.userId),
+  );
+  const dismissed = new Set(dismissals.map((d) => `${d.userAId}:${d.userBId}`));
+
+  // Group accounts by each kind of evidence, then pair up every group
+  const byName = new Map<string, Set<string>>();
+  const byAddress = new Map<string, Set<string>>();
+  const byLocalPart = new Map<string, Set<string>>();
+  const add = (groups: Map<string, Set<string>>, key: string, userId: string) => {
+    const group = groups.get(key) ?? new Set();
+    group.add(userId);
+    groups.set(key, group);
+  };
+  for (const u of users) {
+    const key = nameKey(u.firstNames, u.lastName);
+    if (key) add(byName, key, u.id);
+  }
+  for (const { userId, email } of [...users.map((u) => ({ userId: u.id, email: u.email })), ...secondaryEmails]) {
+    const address = normalize(email);
+    add(byAddress, address, userId);
+    add(byLocalPart, address.split("@", 1)[0] ?? address, userId);
+  }
+
+  type Evidence = { sameName: boolean; sharedAddresses: Set<string>; sharedLocalParts: Set<string> };
+  const pairs = new Map<string, Evidence>();
+  const collect = (groups: Map<string, Set<string>>, record: (evidence: Evidence, key: string) => void) => {
+    for (const [key, group] of groups) {
+      const ids = [...group];
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- indices are in range
+          const pairKey = canonicalUserPair(ids[i]!, ids[j]!).join(":");
+          if (dismissed.has(pairKey)) continue;
+          const evidence = pairs.get(pairKey) ?? {
+            sameName: false,
+            sharedAddresses: new Set(),
+            sharedLocalParts: new Set(),
+          };
+          record(evidence, key);
+          pairs.set(pairKey, evidence);
+        }
+      }
+    }
+  };
+  collect(byName, (e) => (e.sameName = true));
+  collect(byAddress, (e, address) => e.sharedAddresses.add(address));
+  collect(byLocalPart, (e, localPart) => e.sharedLocalParts.add(localPart));
+
+  const suggestions: (MergeSuggestion & { rank: number[]; sortName: string })[] = [];
+  for (const [pairKey, evidence] of pairs) {
+    const [aId, bId] = pairKey.split(":") as [string, string];
+    const a = usersById.get(aId);
+    const b = usersById.get(bId);
+    if (!a || !b) continue;
+
+    const key = nameKey(a.firstNames, a.lastName);
+    const nameCount = evidence.sameName && key ? (byName.get(key)?.size ?? null) : null;
+    const pastOverlap =
+      findBlockingMergeConflicts(membersByUser.get(aId) ?? [], membersByUser.get(bId) ?? []).length > 0;
+    const blocksRenewal = holdsCurrent.has(aId) !== holdsCurrent.has(bId);
+    const sharedAddresses = [...evidence.sharedAddresses].toSorted();
+    const coveredLocalParts = new Set(sharedAddresses.map((address) => address.split("@", 1)[0]));
+    const sharedLocalParts = [...evidence.sharedLocalParts].filter((l) => !coveredLocalParts.has(l)).toSorted();
+    const weak = !evidence.sameName && sharedAddresses.length === 0;
+    const localMatch = evidence.sharedLocalParts.size > 0;
+    // Shared address, then name and local part, then name only, then local part only
+    const strength = sharedAddresses.length > 0 ? 0 : evidence.sameName && localMatch ? 1 : evidence.sameName ? 2 : 3;
+
+    const [primary, secondary] = keepFirst(a, b, holdsCurrent);
+    suggestions.push({
+      primaryUserId: primary.id,
+      secondaryUserId: secondary.id,
+      sameName: evidence.sameName,
+      sharedAddresses,
+      sharedLocalParts,
+      nameCount,
+      pastOverlap,
+      blocksRenewal,
+      weak,
+      rank: [blocksRenewal ? 0 : 1, strength, pastOverlap ? 1 : 0, nameCount ?? 0],
+      sortName: `${normalize(primary.lastName)} ${normalize(primary.firstNames)} ${primary.email}`,
+    });
+  }
+
+  return suggestions
+    .toSorted((x, y) => compareRanks(x.rank, y.rank) || x.sortName.localeCompare(y.sortName, "fi"))
+    .map(({ rank: _rank, sortName: _sortName, ...suggestion }) => suggestion);
+}
+
+type Account = { id: string; lastActiveAt: Date | null; createdAt: Date };
+
+/** The account holding this period's membership, else the more recently active, else the older one. */
+function keepFirst<T extends Account>(a: T, b: T, holdsCurrent: Set<string | null>): [T, T] {
+  if (holdsCurrent.has(a.id) !== holdsCurrent.has(b.id)) return holdsCurrent.has(a.id) ? [a, b] : [b, a];
+  const activity = (b.lastActiveAt?.getTime() ?? 0) - (a.lastActiveAt?.getTime() ?? 0);
+  if (activity !== 0) return activity < 0 ? [a, b] : [b, a];
+  return a.createdAt <= b.createdAt ? [a, b] : [b, a];
+}
+
+function compareRanks(x: number[], y: number[]) {
+  for (let i = 0; i < x.length; i++) {
+    const diff = (x[i] ?? 0) - (y[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}

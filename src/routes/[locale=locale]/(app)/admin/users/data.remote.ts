@@ -175,6 +175,6 @@ export const mergeMembershipHistory = query(mergeMeetingConflictsSchema, async (
   if (!event.locals.session || !userHasAdminWriteAccess(event.locals.user)) {
     error(404, getLL(event.locals.locale).error.resourceNotFound());
   }
-  const history = await getMembershipHistory([primaryUserId, secondaryUserId]);
+  const history = await getMembershipHistory(db, [primaryUserId, secondaryUserId]);
   return { primary: history.get(primaryUserId) ?? [], secondary: history.get(secondaryUserId) ?? [] };
 });

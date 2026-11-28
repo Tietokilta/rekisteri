@@ -17,3 +17,11 @@ export const mergeMeetingConflictsSchema = v.object({
   primaryUserId: v.pipe(v.string(), v.minLength(1)),
   secondaryUserId: v.pipe(v.string(), v.minLength(1)),
 });
+
+export const dismissMergeSuggestionSchema = v.pipe(
+  v.object({
+    userAId: v.pipe(v.string(), v.minLength(1)),
+    userBId: v.pipe(v.string(), v.minLength(1)),
+  }),
+  v.check(({ userAId, userBId }) => userAId !== userBId),
+);
