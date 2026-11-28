@@ -902,6 +902,8 @@ Terveisin,
       secondaryEmailMismatch: "Toissijaisen sähköpostin vahvistus ei täsmää",
       cannotMergeOverlapping:
         'Yhdistäminen epäonnistui: Molemmilla käyttäjillä on jäsenyys "{type:string}" samalle ajanjaksolle ({startDate:string} - {endDate:string})',
+      cannotMergeBothUsedApps:
+        "Yhdistäminen estetty: molemmilla tileillä on kirjauduttu sovelluksiin (ensisijainen: {primaryApps:string}; toissijainen: {secondaryApps:string}). Sovellukset tuntevat tilit erikseen, joten yhdistäminen katkaisisi toisen tilin yhteyden niihin.",
 
       merge: {
         title: "Yhdistä käyttäjät",
@@ -912,21 +914,24 @@ Terveisin,
         step1Title: "Vaihe 1: Valitse yhdistettävä käyttäjä",
         step2Title: "Vaihe 2: Tarkista yhdistettävät tiedot",
         step3Title: "Vaihe 3: Vahvista yhdistäminen",
-        primaryUser: "Ensisijainen käyttäjä (säilyy)",
-        secondaryUser: "Toissijainen käyttäjä (poistetaan)",
+        primaryUser: "Ensisijainen käyttäjä (sähköposti säilyy)",
+        secondaryUser: "Toissijainen käyttäjä (yhdistetään ensisijaiseen)",
         willBeMerged: "Seuraavat siirretään ensisijaiselle käyttäjälle:",
         memberships: "Kaikki jäsenyydet",
         secondaryEmails: "Kaikki toissijaiset sähköpostit",
         passkeys: "Kaikki avainkoodit",
-        sessions: "Kaikki aktiiviset istunnot",
         meetingAttendance: "Kokousten läsnäolot",
         sharedMeetingsTitle: "Molemmat tilit osallistuivat samaan kokoukseen",
         sharedMeetingsDescription:
           "Läsnäolot yhdistetään yhdeksi osallistujaksi kokouksissa: {meetings}. Yleensä tämä tarkoittaa, että sama henkilö on merkitty kahdesti, joten tarkista läsnäolot yhdistämisen jälkeen.",
+        appsTitle: "Sovellukset, joihin on kirjauduttu",
+        appsNone: "ei yhtään",
+        appsKeepSecondary:
+          "Vain toissijaisella tilillä on kirjauduttu sovelluksiin, joten sen tilitietue säilytetään, jotta sovellukset tunnistavat käyttäjän. Se saa ensisijaisen sähköpostiosoitteen, ja ensisijainen tili yhdistetään siihen.",
         primaryEmailWillBecome: "Toissijaisen käyttäjän sähköposti muuttuu toissijaiseksi sähköpostiksi",
         confirmByTyping: "Vahvista kirjoittamalla molemmat sähköpostiosoitteet:",
         irreversibleWarning:
-          "Tätä toimintoa ei voi perua. Toissijainen käyttäjätili poistetaan pysyvästi ja kaikki tiedot siirretään ensisijaiselle käyttäjälle.",
+          "Tätä toimintoa ei voi perua. Tileistä tulee yksi tili, joka säilyttää ensisijaisen sähköpostiosoitteen, ja toissijaisesta sähköpostista tulee toissijainen sähköpostiosoite. Molemmat tilit kirjataan täältä ulos kaikilla laitteilla; sovellukset, joihin on jo kirjauduttu, pysyvät kirjautuneina.",
         typePrimaryEmail: "Kirjoita ensisijaisen käyttäjän sähköposti",
         typeSecondaryEmail: "Kirjoita toissijaisen käyttäjän sähköposti",
         cancel: "Peruuta",
