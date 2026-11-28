@@ -113,8 +113,9 @@ export const switchToEmailAccount = form(
       return invalid(issue.code(LL.error.tooManyRequests()));
     }
     if (result.status === "changed") {
+      // An issue rather than a result: issues don't reload the page, whose load could replace the code.
       // The caller shows the prompt for what would happen now
-      return { changed: true, merge: result.merge };
+      return invalid(issue.merge(LL.emailVerification.conflict.changed()));
     }
     if (result.status === "expired_resent" || result.status === "expired_missing") {
       // The caller asks for the new code, or starts over if none could be sent

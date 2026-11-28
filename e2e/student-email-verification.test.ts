@@ -217,7 +217,7 @@ test.describe("Student email verification on the membership page", () => {
       await conflict.getByRole("button", { name: /siirry toiselle tilille/i }).click();
 
       // Nothing happened; the prompt now says the accounts merge and asks again
-      await expect(isolatedPage.getByTestId("email-account-conflict-changed")).toBeVisible();
+      await expect(conflict).toContainText("Tilisi tiedot muuttuivat sillä välin");
       await expect(conflict).toContainText(`Voit yhdistää nykyisen tilisi osoitteen ${email} tiliin`);
       const [stillThere] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
       expect(stillThere).toBeDefined();

@@ -24,7 +24,6 @@
   const current = $derived(page.data.user?.email ?? "");
   // Updated if the account changed after the prompt was shown, so the user confirms what will happen now
   let willMerge = $derived(merge);
-  let changed = $state(false);
 </script>
 
 <div class="space-y-3 rounded-lg border p-4" data-testid="email-account-conflict">
@@ -39,14 +38,13 @@
 
   <form
     {...switchToEmailAccount.enhance(async ({ submit }) => {
-      // No refresh: a switch redirects, and the settings page's load would send a new code
-      // if this one expired meanwhile, leaving the prompt with a code that no longer works
-      await submit().updates();
+      await submit();
+      // The server only rejects `merge` when the opposite is now true; its message asks to confirm again
+      if (switchToEmailAccount.fields.merge.issues()?.length) {
+        willMerge = !willMerge;
+      }
       const result = switchToEmailAccount.result;
-      if (result?.changed) {
-        willMerge = !!result.merge;
-        changed = true;
-      } else if (result?.expired) {
+      if (result?.expired) {
         onCodeExpired(result.resent);
       }
     })}
@@ -61,12 +59,6 @@
   {#each switchToEmailAccount.fields.allIssues() as issue, i (i)}
     <p class="text-sm text-destructive">{issue.message}</p>
   {/each}
-
-  {#if changed}
-    <p class="text-sm text-destructive" data-testid="email-account-conflict-changed">
-      {$LL.emailVerification.conflict.changed()}
-    </p>
-  {/if}
 
   {#if contactEmail && !willMerge}
     <p class="text-xs text-muted-foreground">
