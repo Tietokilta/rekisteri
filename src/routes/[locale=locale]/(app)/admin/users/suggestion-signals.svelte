@@ -43,7 +43,12 @@
     </Badge>
   {/if}
   {#if suggestion.pastOverlap}
-    <Badge variant="outline" class="text-amber-800 dark:text-amber-300" data-signal="past-overlap">
+    <Badge
+      variant="outline"
+      class="text-amber-800 dark:text-amber-300"
+      title={t.pastOverlapHint()}
+      data-signal="past-overlap"
+    >
       <TriangleAlert aria-hidden="true" />
       {t.pastOverlap()}
     </Badge>

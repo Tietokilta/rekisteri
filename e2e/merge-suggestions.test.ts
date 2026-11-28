@@ -73,7 +73,7 @@ test.describe("Suggested merges", () => {
 
     const suggestion = adminPage.getByTestId("merge-suggestion");
     await expect(suggestion).toHaveCount(1);
-    await expect(suggestion.locator('[data-signal="blocks-renewal"]')).toHaveText("Estää uusimisen");
+    await expect(suggestion.locator('[data-signal="blocks-renewal"]')).toHaveText("Maksettu vain toisella tilillä");
     await expect(suggestion.locator('[data-signal="same-name"]')).toBeVisible();
     await suggestion.getByRole("button", { name: "Jäsenyysvuodet" }).click();
     await expect(suggestion.getByTestId("membership-year-strip")).toBeVisible();
@@ -99,7 +99,7 @@ test.describe("Suggested merges", () => {
 
     const row = adminPage.getByTestId("user-row").filter({ hasText: pair.unpaid.email });
     await expect(row.getByTestId("merge-suggestion-badge")).toHaveText("1");
-    await row.getByRole("button", { name: "Yhdistä käyttäjät (1 ehdotettu pari)" }).click();
+    await row.getByRole("button", { name: "Yhdistä käyttäjät (1 yhdistämisehdotus)" }).click();
 
     const wizard = adminPage.getByTestId("merge-wizard");
     const match = wizard.getByTestId("merge-likely-match");
