@@ -184,6 +184,29 @@ const fi = {
 
   // Emails
   emails: {
+    accountMergedOwner: {
+      subject: "{organizationName}: tiliisi lisättiin kirjautumisosoite",
+      body: `Osoite {movedEmail} lisättiin tilisi ({accountEmail}) kirjautumisosoitteeksi {when}. Sillä voi nyt kirjautua tilillesi.
+
+Jos se olit sinä, sinun ei tarvitse tehdä mitään.
+
+Jos et tunnista osoitetta, poista se tililtäsi: {emailsUrl}
+Tarkista samalla pääsyavaimesi: {passkeysUrl}
+
+Tarvitsetko apua? Ota yhteyttä hallitukseen: {contactEmail}
+
+{organizationName}`,
+    },
+    accountMergedMoved: {
+      subject: "{organizationName}: osoitteesi liitettiin toiseen tiliin",
+      body: `Osoitteesi {movedEmail} liitettiin tiliin {accountEmail} {when}. Aiempi tilisi oli tyhjä, joten se poistettiin, ja tällä osoitteella kirjaudut nyt tuolle tilille.
+
+Jos se olit sinä, sinun ei tarvitse tehdä mitään.
+
+Jos et tehnyt tätä, kirjaudu sisään ja poista osoitteesi tililtä: {emailsUrl}, tai ota yhteyttä hallitukseen: {contactEmail}
+
+{organizationName}`,
+    },
     otp: {
       subject: "{organizationName:string}: jäsenrekisterin sisäänkirjautumiskoodi",
       body: `Kirjautumiskoodisi on: {code:string}
