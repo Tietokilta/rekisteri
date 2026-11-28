@@ -56,23 +56,35 @@ export interface AuditLogParams {
   userAgent?: string;
 }
 
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 /**
- * Create an audit log entry
+ * Create an audit log entry.
+ *
+ * Without `tx` this is best-effort: a failed insert is logged and swallowed.
+ * With `tx` the entry is part of that transaction, and a failed insert rolls it back,
+ * for records that must not go missing, such as board decisions.
  */
-export async function createAuditLog(params: AuditLogParams): Promise<string> {
+export async function createAuditLog(params: AuditLogParams, tx?: Tx): Promise<string> {
   const id = encodeBase32LowerCase(crypto.getRandomValues(new Uint8Array(16)));
+  const values = {
+    id,
+    userId: params.userId || null,
+    action: params.action,
+    targetType: params.targetType || null,
+    targetId: params.targetId || null,
+    metadata: params.metadata || null,
+    ipAddress: params.ipAddress || null,
+    userAgent: params.userAgent || null,
+  };
+
+  if (tx) {
+    await tx.insert(table.auditLog).values(values);
+    return id;
+  }
 
   try {
-    await db.insert(table.auditLog).values({
-      id,
-      userId: params.userId || null,
-      action: params.action,
-      targetType: params.targetType || null,
-      targetId: params.targetId || null,
-      metadata: params.metadata || null,
-      ipAddress: params.ipAddress || null,
-      userAgent: params.userAgent || null,
-    });
+    await db.insert(table.auditLog).values(values);
     return id;
   } catch (error) {
     // Don't fail the operation if audit logging fails, but log the error
@@ -95,16 +107,20 @@ export async function auditFromEvent(
     targetId?: string;
     metadata?: Record<string, unknown>;
   },
+  tx?: Tx,
 ): Promise<string> {
-  return await createAuditLog({
-    userId: event.locals.user?.id,
-    action,
-    targetType: options?.targetType,
-    targetId: options?.targetId,
-    metadata: options?.metadata,
-    ipAddress: event.getClientAddress(),
-    userAgent: event.request.headers.get("user-agent") || undefined,
-  });
+  return await createAuditLog(
+    {
+      userId: event.locals.user?.id,
+      action,
+      targetType: options?.targetType,
+      targetId: options?.targetId,
+      metadata: options?.metadata,
+      ipAddress: event.getClientAddress(),
+      userAgent: event.request.headers.get("user-agent") || undefined,
+    },
+    tx,
+  );
 }
 
 /**
@@ -168,16 +184,22 @@ export async function auditBulkMemberAction(
   >,
   memberIds: string[],
   metadata?: Record<string, unknown>,
+  tx?: Tx,
 ): Promise<void> {
-  await auditFromEvent(event, action, {
-    targetType: "member",
-    targetId: memberIds.join(","),
-    metadata: {
-      ...metadata,
-      memberIds,
-      count: memberIds.length,
+  await auditFromEvent(
+    event,
+    action,
+    {
+      targetType: "member",
+      targetId: memberIds.join(","),
+      metadata: {
+        ...metadata,
+        memberIds,
+        count: memberIds.length,
+      },
     },
-  });
+    tx,
+  );
 }
 
 /**
