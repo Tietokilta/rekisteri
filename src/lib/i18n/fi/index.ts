@@ -563,7 +563,12 @@ Terveisin,
         customExport: "Mukautettu vienti...",
         googleGroupsSection: "Google Groups",
         stripEmailAliases: "Poista sähköpostialiakset",
-        exportGoogleGroup: "Vie {groupEmail:string}",
+        googleGroupsLanguageHint: "Jäsenet, joilla ei ole kieltä valittuna, menevät suomenkielisille listoille.",
+        exportGoogleGroup: "Vie {list:string} ({language:string})",
+        googleGroupLanguage: {
+          finnish: "suomi",
+          english: "englanti",
+        },
         exported: "Viety!",
         exportDialog: {
           title: "Vie jäseniä",

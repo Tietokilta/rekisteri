@@ -559,7 +559,12 @@ Best regards,
         customExport: "Custom Export...",
         googleGroupsSection: "Google Groups",
         stripEmailAliases: "Strip email aliases",
-        exportGoogleGroup: "Export {groupEmail}",
+        googleGroupsLanguageHint: "Members with no language set go to the Finnish lists.",
+        exportGoogleGroup: "Export {list} ({language})",
+        googleGroupLanguage: {
+          finnish: "Finnish",
+          english: "English",
+        },
         exported: "Exported!",
         exportDialog: {
           title: "Export Members",

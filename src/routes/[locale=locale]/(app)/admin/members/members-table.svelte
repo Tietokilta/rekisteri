@@ -42,6 +42,7 @@
   import ExportDialog from "./export-dialog.svelte";
   import {
     generateGoogleGroupsCSV,
+    selectGoogleGroupMembers,
     generateMembersCSV,
     downloadFile,
     createExportContext,
@@ -963,9 +964,23 @@
           <DropdownMenu.Label class="text-xs font-semibold text-muted-foreground">
             {$LL.admin.members.table.googleGroupsSection()}
           </DropdownMenu.Label>
+          <p class="px-2 pb-1 text-xs text-muted-foreground">
+            {$LL.admin.members.table.googleGroupsLanguageHint()}
+          </p>
           {#each Object.entries(MAILING_LISTS) as [id, list] (id)}
             <DropdownMenu.Item onclick={() => exportGoogleGroups(id, list)} data-testid={`export-${id}`}>
-              <span>{$LL.admin.members.table.exportGoogleGroup({ groupEmail: list.address })}</span>
+              <span>
+                {$LL.admin.members.table.exportGoogleGroup({
+                  list: `${list.address.split("@", 1)[0]}@`,
+                  language: $LL.admin.members.table.googleGroupLanguage[list.language](),
+                })}
+              </span>
+              <DropdownMenu.Shortcut class="tracking-normal tabular-nums">
+                {selectGoogleGroupMembers(
+                  table.getFilteredRowModel().rows.map((r) => r.original),
+                  list,
+                ).length}
+              </DropdownMenu.Shortcut>
             </DropdownMenu.Item>
           {/each}
 
