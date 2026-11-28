@@ -54,7 +54,7 @@ test.describe("Passkey Management", () => {
     await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
 
     // Wait for the page element to ensure page is ready
-    await adminPage.getByTestId("add-passkey-button-empty").waitFor({ state: "visible" });
+    await adminPage.getByTestId("add-passkey-button-header").waitFor({ state: "visible" });
 
     // NOW set up virtual authenticator after page is stable
     webauthn = new WebAuthnHelper(adminPage);
@@ -69,7 +69,7 @@ test.describe("Passkey Management", () => {
 
   test("should register passkey with default name", async ({ adminPage }) => {
     // Click add passkey button in empty state
-    await adminPage.getByTestId("add-passkey-button-empty").click();
+    await adminPage.getByTestId("add-passkey-button-header").click();
 
     // Wait for WebAuthn ceremony to complete (save button appears)
     const saveButton = adminPage.getByRole("button", { name: /tallenna/i });
@@ -85,7 +85,7 @@ test.describe("Passkey Management", () => {
   test("should register passkey with custom name", async ({ adminPage }) => {
     const customName = "Testitunniste";
 
-    await adminPage.getByTestId("add-passkey-button-empty").click();
+    await adminPage.getByTestId("add-passkey-button-header").click();
 
     // Wait for the name input to appear (after WebAuthn ceremony completes)
     const nameInput = adminPage.getByPlaceholder(/passkey/i);
@@ -104,7 +104,7 @@ test.describe("Passkey Management", () => {
     const newName = "Uudelleennimetty";
 
     // Register passkey
-    await adminPage.getByTestId("add-passkey-button-empty").click();
+    await adminPage.getByTestId("add-passkey-button-header").click();
     const nameInput = adminPage.getByPlaceholder(/passkey/i);
     await nameInput.waitFor({ state: "visible" });
     await nameInput.fill(originalName);
@@ -125,7 +125,7 @@ test.describe("Passkey Management", () => {
     const passkeyName = "Poistettava";
 
     // Register passkey
-    await adminPage.getByTestId("add-passkey-button-empty").click();
+    await adminPage.getByTestId("add-passkey-button-header").click();
     const nameInput = adminPage.getByPlaceholder(/passkey/i);
     await nameInput.waitFor({ state: "visible" });
     await nameInput.fill(passkeyName);
@@ -136,11 +136,9 @@ test.describe("Passkey Management", () => {
     adminPage.once("dialog", (dialog) => dialog.accept());
     await adminPage.getByRole("button", { name: /poista/i }).click();
 
-    // Verify removed - should show empty state with add button
+    // Verify removed - should show the empty state
     await expect(adminPage.getByText(passkeyName)).not.toBeVisible();
-    await expect(adminPage.getByTestId("add-passkey-button-empty")).toBeVisible();
-    // Empty.Title is a div, not a heading - use getByText
-    await expect(adminPage.getByText(/ei avainkoodeja/i)).toBeVisible();
+    await expect(adminPage.getByTestId("no-passkeys")).toHaveText(/ei avainkoodeja/i);
   });
 });
 
@@ -174,14 +172,14 @@ test.describe("Passkey Authentication", () => {
 
     // Navigate and wait for page to be ready
     await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
-    await adminPage.getByTestId("add-passkey-button-empty").waitFor({ state: "visible" });
+    await adminPage.getByTestId("add-passkey-button-header").waitFor({ state: "visible" });
 
     // Set up virtual authenticator
     webauthn = new WebAuthnHelper(adminPage);
     await webauthn.enable();
 
     // Register passkey for admin user
-    await adminPage.getByTestId("add-passkey-button-empty").click();
+    await adminPage.getByTestId("add-passkey-button-header").click();
     const nameInput = adminPage.getByPlaceholder(/passkey/i);
     await nameInput.waitFor({ state: "visible" });
     await nameInput.fill("Testilaite");

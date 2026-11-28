@@ -13,7 +13,7 @@
   const hasApps = $derived(Boolean(page.data.hasOidcClients));
 </script>
 
-<div class="space-y-6">
+<div class="space-y-8">
   <div class="space-y-1">
     <h1 class="text-2xl font-semibold">{$LL.settings.account.title()}</h1>
     <p class="text-sm text-muted-foreground">
@@ -21,10 +21,12 @@
     </p>
   </div>
 
-  <EmailsCard {data} />
-  <PasskeysCard {data} />
-  <SignOutOtherDevices count={data.otherSessions} {hasApps} />
-  {#if hasApps}
-    <ApplicationsCard {data} />
-  {/if}
+  <div class="divide-y">
+    <EmailsCard {data} />
+    <PasskeysCard {data} />
+    <SignOutOtherDevices count={data.otherSessions} {hasApps} />
+    {#if hasApps}
+      <ApplicationsCard {data} />
+    {/if}
+  </div>
 </div>

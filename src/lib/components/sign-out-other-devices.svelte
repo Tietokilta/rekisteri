@@ -1,5 +1,5 @@
 <script lang="ts">
-  import * as Card from "#lib/components/ui/card/index.js";
+  import SettingsSection from "#lib/components/settings/settings-section.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LL } from "#lib/i18n/i18n-svelte.js";
   import { toast } from "svelte-sonner";
@@ -15,14 +15,13 @@
   let { count, hasApps }: Props = $props();
 </script>
 
-<Card.Root id="devices" class="scroll-mt-6" data-testid="sign-out-other-devices">
-  <Card.Header>
-    <Card.Title>{$LL.signOutOtherDevices.title()}</Card.Title>
-    <Card.Description>
-      {hasApps ? $LL.signOutOtherDevices.descriptionWithApps() : $LL.signOutOtherDevices.description()}
-    </Card.Description>
-  </Card.Header>
-  <Card.Content class="space-y-3">
+<SettingsSection
+  id="devices"
+  title={$LL.signOutOtherDevices.title()}
+  description={hasApps ? $LL.signOutOtherDevices.descriptionWithApps() : $LL.signOutOtherDevices.description()}
+  data-testid="sign-out-other-devices"
+>
+  <div class="flex flex-wrap items-center justify-between gap-3">
     <p class="text-sm" data-testid="other-sessions-count">
       {count === 0 ? $LL.signOutOtherDevices.none() : $LL.signOutOtherDevices.count({ count })}
     </p>
@@ -39,5 +38,5 @@
         {$LL.signOutOtherDevices.button()}
       </Button>
     </form>
-  </Card.Content>
-</Card.Root>
+  </div>
+</SettingsSection>

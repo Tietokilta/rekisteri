@@ -6,7 +6,7 @@
   import { route } from "#lib/ROUTES.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Item from "#lib/components/ui/item/index.js";
-  import * as Card from "#lib/components/ui/card/index.js";
+  import SettingsSection from "#lib/components/settings/settings-section.svelte";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import Mail from "@lucide/svelte/icons/mail";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
@@ -40,20 +40,17 @@
   }
 </script>
 
-<Card.Root id="emails" class="scroll-mt-6">
-  <Card.Header>
-    <Card.Title>{$LL.settings.emails.title()}</Card.Title>
-    <Card.Description>{$LL.secondaryEmail.manageDescription()}</Card.Description>
-    <Card.Action>
-      <Button
-        href={`${route("/[locale=locale]/settings/emails/add", { locale: $locale })}${next ? `?next=${encodeURIComponent(next)}` : ""}`}
-        data-testid="add-secondary-email"
-      >
-        + {$LL.secondaryEmail.addEmail()}
-      </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content class="space-y-3">
+<SettingsSection id="emails" title={$LL.settings.emails.title()} description={$LL.secondaryEmail.manageDescription()}>
+  {#snippet action()}
+    <Button
+      variant="outline"
+      href={`${route("/[locale=locale]/settings/emails/add", { locale: $locale })}${next ? `?next=${encodeURIComponent(next)}` : ""}`}
+      data-testid="add-secondary-email"
+    >
+      + {$LL.secondaryEmail.addEmail()}
+    </Button>
+  {/snippet}
+  <div class="space-y-3">
     <!-- Primary Email -->
     <Item.Root variant="muted" size="sm">
       <Item.Media variant="icon">
@@ -206,5 +203,5 @@
         </Item.Root>
       {/each}
     {/if}
-  </Card.Content>
-</Card.Root>
+  </div>
+</SettingsSection>

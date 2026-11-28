@@ -93,8 +93,8 @@ const fi = {
     },
     applications: {
       title: "Liitetyt sovellukset",
-      description: "Hallinnoi sovelluksia, joille olet myöntänyt pääsyn tilitietoihisi.",
-      noGrants: "Et ole myöntänyt pääsyä millekään ulkoiselle sovellukselle.",
+      description: "Sovellukset, joihin olet kirjautunut jäsenrekisterillä.",
+      noGrants: "Et ole liittänyt sovelluksia.",
       revoke: "Peru pääsy",
       revokedSuccess: "Pääsy peruttu",
       grantedOn: "Myönnetty",
@@ -162,7 +162,7 @@ const fi = {
       manageDescription: "Hallinnoi avainkoodeja nopeampaa kirjautumista varten",
       addPasskey: "Lisää avainkoodi",
       adding: "Lisätään...",
-      noPasskeys: "Ei avainkoodeja",
+      noPasskeys: "Ei avainkoodeja.",
       createdAt: "Luotu",
       lastUsedAt: "Viimeksi käytetty",
       never: "Ei koskaan",
@@ -320,7 +320,7 @@ Terveisin,
   secondaryEmail: {
     // Page titles
     title: "Sähköpostit",
-    manageDescription: "Hallinnoi sähköposteja kirjautumista ja jäsenyyden vahvistamista varten",
+    manageDescription: "Kirjautumista ja opiskelijavahvistusta varten.",
 
     // Primary email
     primary: "Ensisijainen",

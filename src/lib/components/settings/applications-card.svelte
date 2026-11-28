@@ -3,9 +3,8 @@
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { refreshAll } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.js";
-  import * as Card from "#lib/components/ui/card/index.js";
+  import SettingsSection from "#lib/components/settings/settings-section.svelte";
   import * as Item from "#lib/components/ui/item/index.js";
-  import * as Empty from "#lib/components/ui/empty/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { toast } from "svelte-sonner";
   import AppWindow from "@lucide/svelte/icons/app-window";
@@ -35,21 +34,14 @@
   }
 </script>
 
-<Card.Root id="applications" class="scroll-mt-6">
-  <Card.Header>
-    <Card.Title>{$LL.settings.applications.title()}</Card.Title>
-    <Card.Description>{$LL.settings.applications.description()}</Card.Description>
-  </Card.Header>
-  <Card.Content class="space-y-3">
+<SettingsSection
+  id="applications"
+  title={$LL.settings.applications.title()}
+  description={$LL.settings.applications.description()}
+>
+  <div class="space-y-3">
     {#if data.grants.length === 0}
-      <Empty.Root class="border">
-        <Empty.Header>
-          <Empty.Media variant="icon">
-            <AppWindow />
-          </Empty.Media>
-        </Empty.Header>
-        <Empty.Description>{$LL.settings.applications.noGrants()}</Empty.Description>
-      </Empty.Root>
+      <p class="text-sm text-muted-foreground">{$LL.settings.applications.noGrants()}</p>
     {:else}
       {#each data.grants as grant (grant.id)}
         {@const revokeForm = revokeGrant.for(grant.clientId)}
@@ -114,5 +106,5 @@
         </Item.Root>
       {/each}
     {/if}
-  </Card.Content>
-</Card.Root>
+  </div>
+</SettingsSection>

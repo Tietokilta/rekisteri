@@ -2,7 +2,7 @@
   import type { Passkey } from "#lib/server/db/schema.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Item from "#lib/components/ui/item/index.js";
-  import * as Card from "#lib/components/ui/card/index.js";
+  import SettingsSection from "#lib/components/settings/settings-section.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { startRegistration } from "@simplewebauthn/browser";
@@ -18,7 +18,6 @@
   import { refreshAll } from "$app/navigation";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { formatDate as formatDateUtil } from "#lib/utils.js";
-  import * as Empty from "#lib/components/ui/empty/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import {
@@ -112,21 +111,22 @@
   }
 </script>
 
-<Card.Root id="passkeys" class="scroll-mt-6">
-  <Card.Header>
-    <Card.Title>{$LL.settings.passkeys.title()}</Card.Title>
-    <Card.Description>{$LL.settings.passkeys.description()}</Card.Description>
-    <Card.Action>
-      <Button data-testid="add-passkey-button-header" onclick={startPasskeyRegistration} disabled={isRegistering}>
-        {#if isRegistering}
-          {$LL.auth.passkey.adding()}
-        {:else}
-          + {$LL.auth.passkey.addPasskey()}
-        {/if}
-      </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content class="space-y-4">
+<SettingsSection id="passkeys" title={$LL.settings.passkeys.title()} description={$LL.settings.passkeys.description()}>
+  {#snippet action()}
+    <Button
+      variant="outline"
+      data-testid="add-passkey-button-header"
+      onclick={startPasskeyRegistration}
+      disabled={isRegistering}
+    >
+      {#if isRegistering}
+        {$LL.auth.passkey.adding()}
+      {:else}
+        + {$LL.auth.passkey.addPasskey()}
+      {/if}
+    </Button>
+  {/snippet}
+  <div class="space-y-4">
     {#if showNameInput}
       <Item.Root variant="outline">
         <Item.Media variant="icon">
@@ -163,24 +163,9 @@
     {/if}
 
     {#if data.passkeys.length === 0}
-      <Empty.Root class="border">
-        <Empty.Header>
-          <Empty.Media variant="icon">
-            <Key />
-          </Empty.Media>
-        </Empty.Header>
-        <Empty.Title>{$LL.auth.passkey.noPasskeys()}</Empty.Title>
-        <Empty.Content>
-          <Button
-            data-testid="add-passkey-button-empty"
-            onclick={startPasskeyRegistration}
-            disabled={isRegistering}
-            class="mt-4"
-          >
-            {isRegistering ? $LL.auth.passkey.adding() : $LL.auth.passkey.addPasskey()}
-          </Button>
-        </Empty.Content>
-      </Empty.Root>
+      {#if !showNameInput}
+        <p class="text-sm text-muted-foreground" data-testid="no-passkeys">{$LL.auth.passkey.noPasskeys()}</p>
+      {/if}
     {:else}
       <div class="space-y-4">
         {#each data.passkeys as passkey (passkey.id)}
@@ -290,5 +275,5 @@
         {/each}
       </div>
     {/if}
-  </Card.Content>
-</Card.Root>
+  </div>
+</SettingsSection>

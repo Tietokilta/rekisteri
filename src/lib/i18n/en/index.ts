@@ -93,8 +93,8 @@ const en = {
     },
     applications: {
       title: "Connected Applications",
-      description: "Manage applications that have been granted access to your account data.",
-      noGrants: "You haven't granted access to any third-party applications.",
+      description: "Apps you've signed in to with the Membership Registry.",
+      noGrants: "You haven't connected any apps.",
       revoke: "Revoke Access",
       revokedSuccess: "Access revoked successfully",
       grantedOn: "Granted on",
@@ -162,7 +162,7 @@ const en = {
       manageDescription: "Manage your passkeys for faster sign-in",
       addPasskey: "Add passkey",
       adding: "Adding...",
-      noPasskeys: "No passkeys",
+      noPasskeys: "No passkeys.",
       createdAt: "Created",
       lastUsedAt: "Last used",
       never: "Never",
@@ -320,7 +320,7 @@ Best regards,
   secondaryEmail: {
     // Page titles
     title: "Emails",
-    manageDescription: "Manage emails for signing in and verifying membership",
+    manageDescription: "For signing in and verifying student status.",
 
     // Primary email
     primary: "Primary",
