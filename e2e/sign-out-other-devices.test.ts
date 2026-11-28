@@ -40,7 +40,7 @@ test.describe("Signing out other devices", () => {
     const confirm = isolatedPage.getByRole("alertdialog");
     await expect(confirm).toContainText("Tämä laite pysyy kirjautuneena.");
     await confirm.getByRole("button", { name: "Kirjaudu ulos" }).click();
-    await expect(card.getByTestId("other-sessions-count")).toHaveText("Tämä on ainoa kirjautunut laitteesi.");
+    await expect(card.getByTestId("other-sessions-count")).toHaveText("Olet kirjautuneena vain tällä laitteella.");
 
     const remaining = await sessionIds(db, isolatedUser.id);
     expect(remaining).toHaveLength(1);

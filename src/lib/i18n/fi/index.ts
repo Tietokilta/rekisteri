@@ -85,10 +85,10 @@ const fi = {
     },
     passkeys: {
       title: "Avainkoodit",
-      description: "Kirjaudu laitteen lukituksella ilman sähköpostikoodia.",
+      description: "Kirjaudu laitteen näytön lukituksella ilman sähköpostikoodia.",
     },
     emails: {
-      title: "Sähköpostit",
+      title: "Sähköpostiosoitteet",
       description: "Hallinnoi toissijaisia sähköposteja",
     },
     applications: {
@@ -308,11 +308,11 @@ Terveisin,
 
   signOutOtherDevices: {
     title: "Muut laitteet",
-    description: "Päättää jäsenrekisterin kirjautumiset muilla laitteilla ja selaimilla.",
+    description: "Kirjaudu ulos jäsenrekisteristä muilla laitteilla ja selaimilla.",
     descriptionWithApps:
-      "Päättää jäsenrekisterin kirjautumiset muilla laitteilla ja selaimilla. Liitetyt sovellukset pysyvät kirjautuneina, kunnes perut niiden pääsyn alla.",
+      "Kirjaudu ulos jäsenrekisteristä muilla laitteilla ja selaimilla. Liitettyjen sovellusten pääsy pysyy voimassa, kunnes perut sen alla.",
     count: "Olet kirjautuneena {count} muulla laitteella.",
-    none: "Tämä on ainoa kirjautunut laitteesi.",
+    none: "Olet kirjautuneena vain tällä laitteella.",
     button: "Kirjaudu ulos muilta laitteilta",
     confirmTitle: "Kirjaudutaanko ulos muilta laitteilta?",
     confirmDescription: "Tämä laite pysyy kirjautuneena.",
@@ -365,9 +365,9 @@ Terveisin,
     reverify: "Vahvista uudelleen",
     verifyNow: "Vahvista nyt",
     makePrimary: "Vaihda ensisijaiseksi",
-    makePrimaryTitle: "Vaihdetaanko ensisijainen osoite?",
+    makePrimaryTitle: "Vaihdetaanko ensisijainen sähköpostiosoite?",
     makePrimaryDescription:
-      "{email} tulee ensisijaiseksi osoitteeksesi, ja nykyinen ensisijainen osoitteesi siirtyy muihin osoitteisiin.",
+      "{email} asetetaan ensisijaiseksi sähköpostiosoitteeksesi, ja nykyinen siirtyy muihin osoitteisiin.",
 
     // Messages
     addSuccess: "Vahvistuskoodi lähetetty osoitteeseen {email}",

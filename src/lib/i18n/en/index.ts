@@ -88,14 +88,14 @@ const en = {
       description: "Sign in with your device's screen lock instead of an email code.",
     },
     emails: {
-      title: "Emails",
+      title: "Email addresses",
       description: "Manage secondary emails",
     },
     applications: {
-      title: "Connected Applications",
+      title: "Connected apps",
       description: "Apps you've signed in to with the Membership Registry.",
       noGrants: "You haven't connected any apps.",
-      revoke: "Revoke Access",
+      revoke: "Revoke access",
       revokedSuccess: "Access revoked successfully",
       grantedOn: "Granted on",
       scopes: "Granted Permissions",
@@ -308,9 +308,9 @@ Best regards,
 
   signOutOtherDevices: {
     title: "Other devices",
-    description: "Ends your Membership Registry sign-ins on other devices and browsers.",
+    description: "Sign out of the Membership Registry on other devices and browsers.",
     descriptionWithApps:
-      "Ends your Membership Registry sign-ins on other devices and browsers. Connected apps stay signed in until you revoke their access below.",
+      "Sign out of the Membership Registry on other devices and browsers. Connected apps keep access until you revoke it below.",
     count: "Signed in on {count} other {{device|devices}}.",
     none: "This is your only signed-in device.",
     button: "Sign out of other devices",
@@ -365,9 +365,9 @@ Best regards,
     reverify: "Re-verify",
     verifyNow: "Verify now",
     makePrimary: "Make primary",
-    makePrimaryTitle: "Change your primary email?",
+    makePrimaryTitle: "Change primary email address?",
     makePrimaryDescription:
-      "{email} becomes your primary email, and your current primary email moves to your other addresses.",
+      "{email} becomes your primary email address, and your current one moves to your other addresses.",
 
     // Messages
     addSuccess: "Verification code sent to {email}",
