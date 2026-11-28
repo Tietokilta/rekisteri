@@ -406,7 +406,8 @@ Best regards,
     autoApprovalAdminNote:
       "Members who had an approved membership of the same type in the immediately preceding period will be automatically approved upon renewal. For student memberships, a valid aalto.fi email is also required.",
     studentVerificationRequired: "Student verification required. Please add and verify your Aalto email address.",
-    paymentSessionFailed: "Could not create payment session",
+    paymentSessionFailed:
+      "Couldn't start the payment. Try again in a moment. If it keeps happening, contact the board.",
 
     // Status (aligned with bylaws / säännöt)
     status: {

@@ -39,7 +39,9 @@ test.describe("Membership purchase errors", () => {
     await db.update(table.membership).set({ stripePriceId: null }).where(eq(table.membership.id, membershipId));
     await isolatedPage.getByRole("button", { name: /osta jäsenyys/i }).click();
 
-    await expect(isolatedPage.getByTestId("pay-membership-error")).toHaveText("Maksuistunnon luominen epäonnistui");
+    await expect(isolatedPage.getByTestId("pay-membership-error")).toHaveText(
+      "Maksun aloittaminen epäonnistui. Yritä hetken päästä uudelleen. Jos ongelma jatkuu, ota yhteyttä hallitukseen.",
+    );
     await expect(isolatedPage).toHaveURL(/\/fi\/new/);
     await expect(isolatedPage.getByLabel("Perustelut jäsenhakemukselle")).toHaveValue("Haluan liittyä");
   });

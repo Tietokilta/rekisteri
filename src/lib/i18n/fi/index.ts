@@ -409,7 +409,8 @@ Terveisin,
       "Jäsenet, joilla on hyväksytty jäsenyys samaa tyyppiä edellisellä kaudella, hyväksytään automaattisesti uusiessaan jäsenyytensä. Opiskelijajäsenyyksien automaattinen hyväksyntä edellyttää myös voimassa olevaa aalto.fi-sähköpostia.",
     studentVerificationRequired:
       "Opiskelijastatuksen vahvistus vaaditaan. Lisää ja vahvista Aalto-sähköpostiosoitteesi.",
-    paymentSessionFailed: "Maksuistunnon luominen epäonnistui",
+    paymentSessionFailed:
+      "Maksun aloittaminen epäonnistui. Yritä hetken päästä uudelleen. Jos ongelma jatkuu, ota yhteyttä hallitukseen.",
 
     // Status (aligned with bylaws / säännöt)
     status: {
