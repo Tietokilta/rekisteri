@@ -638,9 +638,9 @@ test.describe("User Merge Feature", () => {
       years = memberships.map((m) => academicYearOf(m.startTime));
       await db.insert(table.member).values([
         { id: crypto.randomUUID(), userId: primaryUser.id, membershipId: first.id, status: "active" },
-        // Same membership on both accounts in blocking statuses: the merge is rejected
+        // Both accounts paid for the same year: the merge is rejected
         { id: crypto.randomUUID(), userId: primaryUser.id, membershipId: second.id, status: "active" },
-        { id: crypto.randomUUID(), userId: secondaryUser.id, membershipId: second.id, status: "awaiting_payment" },
+        { id: crypto.randomUUID(), userId: secondaryUser.id, membershipId: second.id, status: "active" },
         // Resigned doesn't block, even though primary holds nothing that year
         { id: crypto.randomUUID(), userId: secondaryUser.id, membershipId: third.id, status: "resigned" },
       ]);
@@ -673,7 +673,7 @@ test.describe("User Merge Feature", () => {
 
       await expect(cell("primary", firstYear).locator("li")).toHaveAttribute("data-status", "active");
       await expect(cell("secondary", firstYear).locator("li")).toHaveCount(0);
-      await expect(cell("secondary", secondYear).locator("li")).toHaveAttribute("data-status", "awaiting_payment");
+      await expect(cell("secondary", secondYear).locator("li")).toHaveAttribute("data-status", "active");
 
       // The merged row holds everything; only the duplicated blocking membership is highlighted
       await expect(cell("merged", firstYear).locator("li")).toHaveCount(1);
@@ -689,8 +689,8 @@ test.describe("User Merge Feature", () => {
     test("shows no conflict when the shared membership no longer blocks", async ({ adminPage }) => {
       await db
         .update(table.member)
-        .set({ status: "rejected" })
-        .where(and(eq(table.member.userId, secondaryUser.id), eq(table.member.status, "awaiting_payment")));
+        .set({ status: "resigned" })
+        .where(and(eq(table.member.userId, secondaryUser.id), eq(table.member.status, "active")));
 
       await adminPage.goto("/fi/admin/users");
       await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
