@@ -39,7 +39,9 @@
 
   <form
     {...switchToEmailAccount.enhance(async ({ submit }) => {
-      await submit();
+      // No refresh: a switch redirects, and the settings page's load would send a new code
+      // if this one expired meanwhile, leaving the prompt with a code that no longer works
+      await submit().updates();
       const result = switchToEmailAccount.result;
       if (result?.changed) {
         willMerge = !!result.merge;
