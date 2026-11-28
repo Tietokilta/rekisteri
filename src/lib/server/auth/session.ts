@@ -1,5 +1,5 @@
 import type { RequestEvent } from "@sveltejs/kit";
-import { eq } from "drizzle-orm";
+import { and, count, eq, gt, ne } from "drizzle-orm";
 import { encodeBase64url } from "@oslojs/encoding";
 import { dev } from "$app/env";
 import { env } from "#lib/server/env.js";
@@ -74,6 +74,30 @@ export type SessionValidationResult = Awaited<ReturnType<typeof validateSessionT
 
 export async function invalidateSession(sessionId: string) {
   await db.delete(table.session).where(eq(table.session.id, sessionId));
+}
+
+/** Ends every session of the user except `keepSessionId`, e.g. the one making the request. Returns how many ended. */
+export async function invalidateOtherSessions(userId: string, keepSessionId: string): Promise<number> {
+  const deleted = await db
+    .delete(table.session)
+    .where(and(eq(table.session.userId, userId), ne(table.session.id, keepSessionId)))
+    .returning({ id: table.session.id });
+  return deleted.length;
+}
+
+/** How many unexpired sessions the user has besides `keepSessionId`. */
+export async function countOtherSessions(userId: string, keepSessionId: string): Promise<number> {
+  const [row] = await db
+    .select({ count: count() })
+    .from(table.session)
+    .where(
+      and(
+        eq(table.session.userId, userId),
+        ne(table.session.id, keepSessionId),
+        gt(table.session.expiresAt, new Date()),
+      ),
+    );
+  return row?.count ?? 0;
 }
 
 export function setSessionTokenCookie(event: RequestEvent, token: string, expiresAt: Date) {

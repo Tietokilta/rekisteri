@@ -10,6 +10,7 @@ export type AuditAction =
   | "auth.passkey_registered"
   | "auth.passkey_deleted"
   | "auth.account_switch"
+  | "auth.sign_out_other_devices"
   | "member.approve"
   | "member.auto_approve"
   | "member.reject"

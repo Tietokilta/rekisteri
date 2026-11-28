@@ -303,6 +303,17 @@ Terveisin,
     },
   },
 
+  signOutOtherDevices: {
+    title: "Muut laitteet",
+    description:
+      "Kirjaudu ulos kaikilta muilta laitteilta, jos olet kadottanut laitteen tai epäilet, että joku muu on kirjautunut tilillesi. Sovelluksiin kirjautumiset hallitaan <>sovellussivulla<>.",
+    count: "Olet kirjautuneena {count} muulla laitteella.",
+    none: "Et ole kirjautuneena muilla laitteilla.",
+    button: "Kirjaudu ulos kaikilta muilta laitteilta",
+    confirm: "Haluatko kirjautua ulos kaikilta muilta laitteilta? Tämä laite pysyy kirjautuneena.",
+    done: "Kirjauduit ulos kaikilta muilta laitteilta.",
+  },
+
   secondaryEmail: {
     // Page titles
     title: "Sähköpostit",
@@ -343,6 +354,8 @@ Terveisin,
     // Actions
     delete: "Poista sähköposti",
     deleteConfirm: "Haluatko varmasti poistaa tämän sähköpostin?",
+    deleteVerifiedConfirm:
+      "Haluatko varmasti poistaa tämän sähköpostin? Samalla sinut kirjataan ulos kaikilta muilta laitteilta, jotta kukaan ei jää kirjautuneeksi sillä.",
     reverify: "Vahvista uudelleen",
     verifyNow: "Vahvista nyt",
     makePrimary: "Vaihda ensisijaiseksi",

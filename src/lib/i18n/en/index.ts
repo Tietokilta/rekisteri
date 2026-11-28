@@ -303,6 +303,17 @@ Best regards,
     },
   },
 
+  signOutOtherDevices: {
+    title: "Other devices",
+    description:
+      "Sign out of all other devices if you've lost one or think someone else has signed in to your account. Apps you've signed in to are managed on the <>applications page<>.",
+    count: "You're signed in on {count} other {{device|devices}}.",
+    none: "You're not signed in on any other devices.",
+    button: "Sign out of all other devices",
+    confirm: "Sign out of all other devices? This device stays signed in.",
+    done: "Signed out of all other devices.",
+  },
+
   secondaryEmail: {
     // Page titles
     title: "Emails",
@@ -343,6 +354,8 @@ Best regards,
     // Actions
     delete: "Delete email",
     deleteConfirm: "Are you sure you want to delete this email?",
+    deleteVerifiedConfirm:
+      "Are you sure you want to delete this email? You'll also be signed out of all other devices, so no one stays signed in with it.",
     reverify: "Re-verify",
     verifyNow: "Verify now",
     makePrimary: "Make primary",

@@ -189,7 +189,10 @@
                     disabled={!!deleteForm.pending}
                     onclick={(e) => {
                       e.preventDefault();
-                      if (!confirm($LL.secondaryEmail.deleteConfirm())) return;
+                      const message = email.verifiedAt
+                        ? $LL.secondaryEmail.deleteVerifiedConfirm()
+                        : $LL.secondaryEmail.deleteConfirm();
+                      if (!confirm(message)) return;
                       const form = e.currentTarget.closest("form");
                       if (form) form.requestSubmit();
                     }}
