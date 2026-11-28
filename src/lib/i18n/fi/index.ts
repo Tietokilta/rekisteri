@@ -191,7 +191,8 @@ const fi = {
 Jos se olit sinä, sinun ei tarvitse tehdä mitään.
 
 Jos et tunnista osoitetta, poista se tililtäsi: {emailsUrl}
-Tarkista samalla pääsyavaimesi: {passkeysUrl}
+Poistaminen kirjaa ulos myös muut laitteet, joilla tilillesi on kirjauduttu.
+Tarkista samalla avainkoodisi: {passkeysUrl}
 
 Tarvitsetko apua? Ota yhteyttä hallitukseen: {contactEmail}
 

@@ -150,8 +150,9 @@ test.describe("Student email verification on the membership page", () => {
         ),
       );
       expect(ownerText).toContain("Jos se olit sinä, sinun ei tarvitse tehdä mitään.");
-      expect(ownerText).toMatch(/poista se tililtäsi: https?:\/\/\S+\/fi\/settings\/emails$/m);
-      expect(ownerText).toMatch(/pääsyavaimesi: https?:\/\/\S+\/fi\/settings\/passkeys$/m);
+      expect(ownerText).toMatch(/poista se tililtäsi: https?:\/\/\S+\/fi\/settings\/account#emails$/m);
+      expect(ownerText).toContain("Poistaminen kirjaa ulos myös muut laitteet");
+      expect(ownerText).toMatch(/avainkoodisi: https?:\/\/\S+\/fi\/settings\/account#passkeys$/m);
       expect(ownerText).toMatch(contact);
 
       const movedEmails = sentWith(isolatedUser.email, "osoitteesi liitettiin toiseen tiliin");
@@ -163,7 +164,7 @@ test.describe("Student email verification on the membership page", () => {
         ),
       );
       expect(movedText).toContain("Jos se olit sinä, sinun ei tarvitse tehdä mitään.");
-      expect(movedText).toMatch(/poista osoitteesi tililtä: https?:\/\/\S+\/fi\/settings\/emails,/);
+      expect(movedText).toMatch(/poista osoitteesi tililtä: https?:\/\/\S+\/fi\/settings\/account#emails,/);
       expect(movedText).toMatch(contact);
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
