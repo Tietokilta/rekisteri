@@ -26,7 +26,7 @@ describe("createAuditLog inside a transaction", () => {
   });
 
   afterAll(async () => {
-    await stopTestDatabase(testDb);
+    if (testDb) await stopTestDatabase(testDb);
   });
 
   async function insertActiveMember(id: string) {
@@ -63,12 +63,21 @@ describe("createAuditLog inside a transaction", () => {
     await insertActiveMember("audit-member-fail");
 
     // A user id that doesn't exist violates audit_log's foreign key
+    let auditError: unknown;
     await expect(
       testDb.db.transaction(async (tx) => {
         await tx.update(table.member).set({ status: "resigned" }).where(eq(table.member.id, "audit-member-fail"));
-        await createAuditLog({ userId: "missing-user", action: "member.bulk_deem_resigned" }, tx);
+        try {
+          await createAuditLog({ userId: "missing-user", action: "member.bulk_deem_resigned" }, tx);
+        } catch (error) {
+          auditError = error;
+          throw error;
+        }
       }),
     ).rejects.toThrow();
+
+    // createAuditLog itself must surface the failure, not swallow it
+    expect(auditError).toBeDefined();
 
     expect(await statusOf("audit-member-fail")).toBe("active");
   });
