@@ -16,7 +16,7 @@ export function generateSessionToken() {
   return token;
 }
 
-export async function createSession(token: string, userId: string) {
+export async function createSession(token: string, userId: string, executor: Pick<typeof db, "insert"> = db) {
   const sessionId = hashSessionToken(token);
   const session: table.Session = {
     id: sessionId,
@@ -24,7 +24,7 @@ export async function createSession(token: string, userId: string) {
     expiresAt: new Date(Date.now() + DAY_IN_MS * 30),
     createdAt: new Date(),
   };
-  await db.insert(table.session).values(session);
+  await executor.insert(table.session).values(session);
   return session;
 }
 
