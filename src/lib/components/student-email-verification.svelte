@@ -30,6 +30,9 @@
   let sentTo = $state("");
   let code = $state("");
   let codeResent = $state(false);
+  // The verified address that belongs to another account, and whether switching to it merges this one into it
+  let conflictEmail = $state("");
+  let merge = $state(false);
   let verifyFormEl = $state<HTMLFormElement>();
 
   function restart() {
@@ -59,6 +62,8 @@
   </div>
 {:else if step === "conflict"}
   <EmailAccountConflict
+    email={conflictEmail}
+    {merge}
     {code}
     {next}
     onCodeExpired={(resent) => {
@@ -127,6 +132,8 @@
           if (result?.status === "verified") {
             await refreshAll();
           } else if (result?.status === "conflict") {
+            conflictEmail = result.email;
+            merge = result.merge;
             step = "conflict";
           }
         })}

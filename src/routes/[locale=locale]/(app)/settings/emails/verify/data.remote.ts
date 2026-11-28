@@ -43,7 +43,7 @@ export const verifyCode = form(verifyCodeSchema, async ({ code, next }, issue) =
   }
   if (result.status === "conflict") {
     // Shown only now that the user has proven they control the address
-    return { conflict: result.email };
+    return { conflict: result.email, merge: result.merge };
   }
 
   // If the user was redirected here from another page (e.g. purchase flow),

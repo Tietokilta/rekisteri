@@ -6,6 +6,10 @@
   import { switchToEmailAccount } from "#lib/api/email-verification.remote.js";
 
   interface Props {
+    // The address the user verified, which belongs to the other account
+    email: string;
+    // Switching deletes the current (empty) account and moves its address to the other one
+    merge: boolean;
     // The code the user just entered; proves they control the address
     code: string;
     // Where to continue after signing in to the other account
@@ -14,20 +18,31 @@
     onCodeExpired: (resent: boolean) => void;
   }
 
-  let { code, next, onCodeExpired }: Props = $props();
+  let { email, merge, code, next, onCodeExpired }: Props = $props();
 
   const contactEmail = $derived(page.data.customizations?.overseerContact);
+  const current = $derived(page.data.user?.email ?? "");
+  // Updated if the account changed after the prompt was shown, so the user confirms what will happen now
+  let willMerge = $derived(merge);
 </script>
 
 <div class="space-y-3 rounded-lg border p-4" data-testid="email-account-conflict">
   <div class="space-y-1">
     <p class="font-medium">{$LL.emailVerification.conflict.title()}</p>
-    <p class="text-sm text-muted-foreground">{$LL.emailVerification.conflict.description()}</p>
+    <p class="text-sm text-muted-foreground">
+      {willMerge
+        ? $LL.emailVerification.conflict.merge({ email, current })
+        : $LL.emailVerification.conflict.separate({ email, current })}
+    </p>
   </div>
 
   <form
     {...switchToEmailAccount.enhance(async ({ submit }) => {
       await submit();
+      // The server only rejects `merge` when the opposite is now true; its message asks to confirm again
+      if (switchToEmailAccount.fields.merge.issues()?.length) {
+        willMerge = !willMerge;
+      }
       const result = switchToEmailAccount.result;
       if (result?.expired) {
         onCodeExpired(result.resent);
@@ -35,16 +50,17 @@
     })}
   >
     <input {...switchToEmailAccount.fields.code.as("hidden", code)} />
+    <input {...switchToEmailAccount.fields.merge.as("hidden", String(willMerge))} />
     {#if next}<input {...switchToEmailAccount.fields.next.as("hidden", next)} />{/if}
     <Button type="submit" class="w-full" disabled={!!switchToEmailAccount.pending}>
-      {$LL.emailVerification.conflict.signIn()}
+      {willMerge ? $LL.emailVerification.conflict.mergeButton() : $LL.emailVerification.conflict.signIn()}
     </Button>
   </form>
   {#each switchToEmailAccount.fields.allIssues() as issue, i (i)}
     <p class="text-sm text-destructive">{issue.message}</p>
   {/each}
 
-  {#if contactEmail}
+  {#if contactEmail && !willMerge}
     <p class="text-xs text-muted-foreground">
       <WrapTranslation message={$LL.emailVerification.conflict.contactBoard({ email: contactEmail })}>
         {#snippet children(infix)}

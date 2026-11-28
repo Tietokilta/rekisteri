@@ -26,7 +26,7 @@
       verifyCode.result !== expiredResult &&
       "conflict" in verifyCode.result &&
       verifyCode.result.conflict === data.email
-      ? verifyCode.result.conflict
+      ? { email: verifyCode.result.conflict, merge: verifyCode.result.merge }
       : null,
   );
 
@@ -48,6 +48,8 @@
   <Card.Content>
     {#if conflict}
       <EmailAccountConflict
+        email={conflict.email}
+        merge={conflict.merge}
         code={verifyCode.fields.code.value() ?? ""}
         next={next || undefined}
         onCodeExpired={(resent) => {

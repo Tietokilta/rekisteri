@@ -95,17 +95,27 @@ export const verifyStudentEmailCode = form(
  * Sign in to the account that owns the address, using the code the user just entered.
  */
 export const switchToEmailAccount = form(
-  v.object({ code: v.pipe(v.string(), v.trim(), v.minLength(1)), next: v.optional(v.string()) }),
-  async ({ code, next }, issue) => {
+  v.object({
+    code: v.pipe(v.string(), v.trim(), v.minLength(1)),
+    // Whether the prompt said the accounts would merge
+    merge: v.picklist(["true", "false"]),
+    next: v.optional(v.string()),
+  }),
+  async ({ code, merge, next }, issue) => {
     const event = getRequestEvent();
     const LL = getLL(event.locals.locale);
 
-    const result = await switchToEmailOwner(event, code);
+    const result = await switchToEmailOwner(event, code, merge === "true");
     if (result.status === "invalid") {
       return invalid(issue.code(LL.auth.incorrectCode()));
     }
     if (result.status === "rate_limited") {
       return invalid(issue.code(LL.error.tooManyRequests()));
+    }
+    if (result.status === "changed") {
+      // An issue rather than a result: issues don't reload the page, whose load could replace the code.
+      // The caller shows the prompt for what would happen now
+      return invalid(issue.merge(LL.emailVerification.conflict.changed()));
     }
     if (result.status === "expired_resent" || result.status === "expired_missing") {
       // The caller asks for the new code, or starts over if none could be sent
