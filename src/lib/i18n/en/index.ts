@@ -916,13 +916,12 @@ Best regards,
       },
       yearStrip: {
         caption: "Memberships by academic year",
-        account: "Account",
-        merged: "Merged",
+        merged: "After merging",
         empty: "Neither account has any memberships.",
         blocksMerge: "Blocks the merge",
-        conflictTitle: "The merge will fail",
+        conflictTitle: "These accounts can't be merged yet",
         conflictDescription:
-          "Both accounts hold the same membership as active or pending: {memberships}. Reject or resign one of them in Members before merging.",
+          "Both hold the same membership as active or pending: {memberships}. Mark one as resigned or rejected in the member registry, then try again.",
       },
     },
 

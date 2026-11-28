@@ -922,13 +922,12 @@ Terveisin,
       },
       yearStrip: {
         caption: "Jäsenyydet lukuvuosittain",
-        account: "Tili",
-        merged: "Yhdistetty",
+        merged: "Yhdistämisen jälkeen",
         empty: "Kummallakaan tilillä ei ole jäsenyyksiä.",
         blocksMerge: "Estää yhdistämisen",
-        conflictTitle: "Yhdistäminen epäonnistuu",
+        conflictTitle: "Tilejä ei voi vielä yhdistää",
         conflictDescription:
-          "Molemmilla tileillä on sama jäsenyys voimassa tai odottamassa: {memberships}. Hylkää tai merkitse eronneeksi toinen niistä jäsenissä ennen yhdistämistä.",
+          "Molemmilla on sama jäsenyys voimassa tai kesken: {memberships}. Merkitse toinen eronneeksi tai hylätyksi jäsenrekisterissä ja yritä sitten uudelleen.",
       },
     },
 
