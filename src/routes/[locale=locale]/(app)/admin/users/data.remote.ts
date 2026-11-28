@@ -5,8 +5,8 @@ import * as table from "#lib/server/db/schema.js";
 import { eq, inArray, sql } from "drizzle-orm";
 import { isNonEmpty, formatDate } from "#lib/utils.js";
 import { updateUserRoleSchema, mergeUsersSchema, mergeMeetingConflictsSchema } from "./schema";
-import { findBlockingMergeConflicts } from "#lib/shared/membership-years.js";
 import { getMembershipHistory } from "#lib/server/membership/history.js";
+import { appsUsedBy, mergeUsers as mergeUserAccounts, UserMergeBlockedError } from "#lib/server/user-merge.js";
 import { auditUserAdminAction } from "#lib/server/audit.js";
 import { getLL } from "#lib/server/i18n.js";
 import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
@@ -82,190 +82,69 @@ export const mergeUsers = command(
       error(400, LL.admin.users.cannotMergeSelf());
     }
 
-    // Fetch both users
-    const [primaryUser, secondaryUser] = await Promise.all([
-      db.query.user.findFirst({ where: { id: primaryUserId } }),
-
-      db.query.user.findFirst({ where: { id: secondaryUserId } }),
-    ]);
-
-    if (!primaryUser) {
-      error(404, LL.admin.users.primaryUserNotFound());
-    }
-
-    if (!secondaryUser) {
-      error(404, LL.admin.users.secondaryUserNotFound());
-    }
-
-    // Validate email confirmations
-    if (primaryUser.email.toLowerCase() !== confirmPrimaryEmail.toLowerCase()) {
-      error(400, LL.admin.users.primaryEmailMismatch());
-    }
-
-    if (secondaryUser.email.toLowerCase() !== confirmSecondaryEmail.toLowerCase()) {
-      error(400, LL.admin.users.secondaryEmailMismatch());
-    }
-
-    // Check for overlapping memberships
-    const [primaryMembers, secondaryMembers] = await Promise.all([
-      db.query.member.findMany({
-        where: { userId: primaryUserId },
-        with: { membership: true },
-      }),
-
-      db.query.member.findMany({
-        where: { userId: secondaryUserId },
-        with: { membership: true },
-      }),
-    ]);
-
-    const [conflict] = findBlockingMergeConflicts(primaryMembers, secondaryMembers);
-    if (conflict) {
-      const { membership } = conflict.secondary;
+    // The merge checks both accounts exist and that the typed emails match, once it has locked them
+    try {
+      await mergeUserAccounts(db, {
+        primaryUserId,
+        secondaryUserId,
+        confirmedEmails: { primary: confirmPrimaryEmail, secondary: confirmSecondaryEmail },
+        actor: {
+          userId: adminUser.id,
+          ipAddress: event.getClientAddress(),
+          userAgent: event.request.headers.get("user-agent") ?? undefined,
+        },
+      });
+    } catch (err) {
+      if (!(err instanceof UserMergeBlockedError)) throw err;
+      const { block } = err;
+      if (block.kind === "not-found") {
+        error(
+          404,
+          block.account === "primary" ? LL.admin.users.primaryUserNotFound() : LL.admin.users.secondaryUserNotFound(),
+        );
+      }
+      if (block.kind === "email-mismatch") {
+        error(
+          400,
+          block.account === "primary" ? LL.admin.users.primaryEmailMismatch() : LL.admin.users.secondaryEmailMismatch(),
+        );
+      }
+      if (block.kind === "last-admin") error(400, LL.admin.users.cannotDemoteLastAdmin());
+      if (block.kind === "overlapping-membership") {
+        error(
+          400,
+          LL.admin.users.cannotMergeOverlapping({
+            type: block.membershipTypeId,
+            startDate: formatDate(block.startTime, event.locals.locale),
+            endDate: formatDate(block.endTime, event.locals.locale),
+          }),
+        );
+      }
       error(
         400,
-        LL.admin.users.cannotMergeOverlapping({
-          type: membership.membershipTypeId,
-          startDate: formatDate(new Date(membership.startTime), event.locals.locale),
-          endDate: formatDate(new Date(membership.endTime), event.locals.locale),
+        LL.admin.users.cannotMergeBothUsedApps({
+          primaryApps: block.primaryApps.join(", "),
+          secondaryApps: block.secondaryApps.join(", "),
         }),
       );
     }
 
-    // Perform the merge in a transaction
-    await db.transaction(async (tx) => {
-      // 1. Add the secondary user's primary email as a verified secondary email on the primary user
-      await tx.insert(table.secondaryEmail).values({
-        id: crypto.randomUUID(),
-        userId: primaryUserId,
-        email: secondaryUser.email,
-        domain: secondaryUser.email.split("@", 2)[1] ?? "",
-        verifiedAt: new Date(),
-        expiresAt: null, // Was the secondary user's primary email, so it doesn't expire
-      });
-
-      // 2. Move all members from secondary to primary
-      if (secondaryMembers.length > 0) {
-        await tx.update(table.member).set({ userId: primaryUserId }).where(eq(table.member.userId, secondaryUserId));
-      }
-
-      // 3. Move all secondary emails from secondary to primary
-
-      const secondaryUserSecondaryEmails = await tx.query.secondaryEmail.findMany({
-        where: { userId: secondaryUserId },
-      });
-
-      if (secondaryUserSecondaryEmails.length > 0) {
-        await tx
-          .update(table.secondaryEmail)
-          .set({ userId: primaryUserId })
-          .where(eq(table.secondaryEmail.userId, secondaryUserId));
-      }
-
-      // 4. Move all passkeys from secondary to primary
-
-      const secondaryUserPasskeys = await tx.query.passkey.findMany({
-        where: { userId: secondaryUserId },
-      });
-
-      if (secondaryUserPasskeys.length > 0) {
-        await tx.update(table.passkey).set({ userId: primaryUserId }).where(eq(table.passkey.userId, secondaryUserId));
-      }
-
-      // 5. Move all sessions from secondary to primary
-      await tx.update(table.session).set({ userId: primaryUserId }).where(eq(table.session.userId, secondaryUserId));
-
-      // 6. Update audit logs to reference primary user (optional, for history tracking)
-      await tx.update(table.auditLog).set({ userId: primaryUserId }).where(eq(table.auditLog.userId, secondaryUserId));
-
-      // 7. Move meeting attendance, consolidating meetings both accounts attended into the primary attendee
-      const consolidatedMeetingAttendees = await mergeMeetingAttendance(tx, primaryUserId, secondaryUserId);
-
-      // 8. Delete the secondary user (cascades will clean up any remaining references)
-      await tx.delete(table.user).where(eq(table.user.id, secondaryUserId));
-
-      // 9. Log the merge action within the transaction
-      // We need to use tx.insert directly here since we're inside a transaction
-      // and auditUserAdminAction would use the outer db instance
-      const auditId = crypto.randomUUID();
-      await tx.insert(table.auditLog).values({
-        id: auditId,
-        userId: adminUser.id,
-        action: "user.merge",
-        targetType: "user",
-        targetId: primaryUserId,
-        metadata: {
-          primaryUserEmail: primaryUser.email,
-          secondaryUserEmail: secondaryUser.email,
-          secondaryUserId: secondaryUserId,
-          movedMembersCount: secondaryMembers.length,
-          movedSecondaryEmailsCount: secondaryUserSecondaryEmails.length,
-          movedPasskeysCount: secondaryUserPasskeys.length,
-          consolidatedMeetingAttendees,
-        },
-        ipAddress: event.getClientAddress(),
-        userAgent: event.request.headers.get("user-agent") ?? undefined,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-    });
-
     return {
       success: true,
-      message: `Successfully merged ${secondaryUser.email} into ${primaryUser.email}`,
+      message: `Successfully merged ${confirmSecondaryEmail} into ${confirmPrimaryEmail}`,
     };
   },
 );
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/** Returns the IDs of secondary attendee rows that were folded into an existing primary attendee. */
-async function mergeMeetingAttendance(tx: Tx, primaryUserId: string, secondaryUserId: string) {
-  const [secondaryAttendees, primaryAttendees] = await Promise.all([
-    tx.query.meetingAttendee.findMany({ where: { userId: secondaryUserId } }),
-    tx.query.meetingAttendee.findMany({ where: { userId: primaryUserId } }),
-  ]);
-  const primaryByMeeting = new Map(primaryAttendees.map((attendee) => [attendee.meetingId, attendee.id]));
-  const consolidated: string[] = [];
-  for (const attendee of secondaryAttendees) {
-    const primaryAttendeeId = primaryByMeeting.get(attendee.meetingId);
-    if (!primaryAttendeeId) {
-      await tx
-        .update(table.meetingAttendee)
-        .set({ userId: primaryUserId })
-        .where(eq(table.meetingAttendee.id, attendee.id));
-      continue;
-    }
-    await tx
-      .update(table.meetingAttendanceEvent)
-      .set({ attendeeId: primaryAttendeeId })
-      .where(eq(table.meetingAttendanceEvent.attendeeId, attendee.id));
-    await tx
-      .update(table.meetingAttendanceEventCorrection)
-      .set({ attendeeId: primaryAttendeeId })
-      .where(eq(table.meetingAttendanceEventCorrection.attendeeId, attendee.id));
-    await tx.delete(table.meetingAttendee).where(eq(table.meetingAttendee.id, attendee.id));
-    consolidated.push(attendee.id);
+/** Apps each account has signed in to: the account with apps keeps its row, and both having apps blocks the merge. */
+export const mergeAppUsage = query(mergeMeetingConflictsSchema, async ({ primaryUserId, secondaryUserId }) => {
+  const event = getRequestEvent();
+  if (!event.locals.session || !userHasAdminWriteAccess(event.locals.user)) {
+    error(404, getLL(event.locals.locale).error.resourceNotFound());
   }
-
-  // Keep operator attribution on actions the secondary account performed as an admin
-  await tx.update(table.meeting).set({ createdBy: primaryUserId }).where(eq(table.meeting.createdBy, secondaryUserId));
-  for (const column of ["startedBy", "endedBy", "cancelledBy"] as const) {
-    await tx
-      .update(table.meetingRecess)
-      .set({ [column]: primaryUserId })
-      .where(eq(table.meetingRecess[column], secondaryUserId));
-  }
-  await tx
-    .update(table.meetingAttendanceEvent)
-    .set({ actorId: primaryUserId })
-    .where(eq(table.meetingAttendanceEvent.actorId, secondaryUserId));
-  await tx
-    .update(table.meetingAttendanceEventCorrection)
-    .set({ actorId: primaryUserId })
-    .where(eq(table.meetingAttendanceEventCorrection.actorId, secondaryUserId));
-  return consolidated;
-}
+  const apps = await appsUsedBy(db, [primaryUserId, secondaryUserId]);
+  return { primary: apps.get(primaryUserId) ?? [], secondary: apps.get(secondaryUserId) ?? [] };
+});
 
 /** Meetings both accounts attended; merging them is allowed but usually means the accounts were used wrongly. */
 export const mergeMeetingConflicts = query(mergeMeetingConflictsSchema, async ({ primaryUserId, secondaryUserId }) => {

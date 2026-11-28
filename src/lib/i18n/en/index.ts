@@ -897,6 +897,8 @@ Best regards,
       secondaryEmailMismatch: "Secondary email confirmation does not match",
       cannotMergeOverlapping:
         'Cannot merge: Both users have membership "{type}" for the same period ({startDate} - {endDate})',
+      cannotMergeBothUsedApps:
+        "Cannot merge: both accounts have signed in to apps (primary: {primaryApps}; secondary: {secondaryApps}). Apps know each account separately, so merging would disconnect one of them.",
 
       merge: {
         title: "Merge users",
@@ -907,21 +909,24 @@ Best regards,
         step1Title: "Step 1: Select user to merge",
         step2Title: "Step 2: Review data to merge",
         step3Title: "Step 3: Confirm merge",
-        primaryUser: "Primary user (will be kept)",
-        secondaryUser: "Secondary user (will be deleted)",
+        primaryUser: "Primary user (keeps their email)",
+        secondaryUser: "Secondary user (merged into the primary)",
         willBeMerged: "The following will be transferred to the primary user:",
         memberships: "All memberships",
         secondaryEmails: "All secondary emails",
         passkeys: "All passkeys",
-        sessions: "All active sessions",
         meetingAttendance: "Meeting attendance",
         sharedMeetingsTitle: "Both accounts attended the same meeting",
         sharedMeetingsDescription:
           "Their attendance will be combined into one attendee for: {meetings}. This usually means one person was checked in twice, so check the attendance after merging.",
+        appsTitle: "Apps signed in to",
+        appsNone: "none",
+        appsKeepSecondary:
+          "Only the secondary account has signed in to apps, so its account record is kept for the apps to recognise. It gets the primary email address and the primary account is merged into it.",
         primaryEmailWillBecome: "Secondary user's email will become a secondary email",
         confirmByTyping: "Confirm by typing both email addresses:",
         irreversibleWarning:
-          "This action cannot be undone. The secondary user account will be permanently deleted and all data will be transferred to the primary user.",
+          "This action cannot be undone. The two accounts become one account that keeps the primary email address, and the secondary email becomes a secondary email address. Both accounts are signed out here on every device; apps they are already signed in to stay signed in.",
         typePrimaryEmail: "Type primary user's email",
         typeSecondaryEmail: "Type secondary user's email",
         cancel: "Cancel",

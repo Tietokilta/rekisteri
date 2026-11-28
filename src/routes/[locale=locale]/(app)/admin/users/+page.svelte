@@ -14,7 +14,13 @@
   import X from "@lucide/svelte/icons/x";
   import AlertCircle from "@lucide/svelte/icons/alert-circle";
   import CheckCircle from "@lucide/svelte/icons/check-circle-2";
-  import { updateUserRole, mergeUsers, mergeMeetingConflicts, mergeMembershipHistory } from "./data.remote";
+  import {
+    updateUserRole,
+    mergeUsers,
+    mergeMeetingConflicts,
+    mergeMembershipHistory,
+    mergeAppUsage,
+  } from "./data.remote";
   import MembershipYearStrip from "#lib/components/membership-year-strip.svelte";
   import {
     academicYearsCovered,
@@ -91,12 +97,20 @@
       ? mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })
       : undefined,
   );
-  // Wait for the strip before letting the admin on. If it fails to load, the server check still applies.
+  const mergeApps = $derived(
+    primaryUser && secondaryUser
+      ? mergeAppUsage({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })
+      : undefined,
+  );
+  // Wait for the strip and the app list before letting the admin on. If they fail to load, the server check still applies.
   const mergeBlocked = $derived(
     !mergeHistory ||
       mergeHistory.loading ||
       (!!mergeHistory.current &&
-        findBlockingMergeConflicts(mergeHistory.current.primary, mergeHistory.current.secondary).length > 0),
+        findBlockingMergeConflicts(mergeHistory.current.primary, mergeHistory.current.secondary).length > 0) ||
+      !mergeApps ||
+      mergeApps.loading ||
+      (!!mergeApps.current && mergeApps.current.primary.length > 0 && mergeApps.current.secondary.length > 0),
   );
 
   async function handleMerge() {
@@ -366,7 +380,6 @@
                   <li>{$LL.admin.users.merge.memberships()}</li>
                   <li>{$LL.admin.users.merge.secondaryEmails()}</li>
                   <li>{$LL.admin.users.merge.passkeys()}</li>
-                  <li>{$LL.admin.users.merge.sessions()}</li>
                   <li>{$LL.admin.users.merge.meetingAttendance()}</li>
                 </ul>
               </Alert.Description>
@@ -381,6 +394,32 @@
                     {$LL.admin.users.merge.sharedMeetingsDescription({
                       meetings: meetings.map((meeting) => meeting.title).join(", "),
                     })}
+                  </Alert.Description>
+                </Alert.Root>
+              {/if}
+            {/await}
+
+            {#await mergeAppUsage({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id }) then apps}
+              {@const blocked = apps.primary.length > 0 && apps.secondary.length > 0}
+              {#if apps.primary.length > 0 || apps.secondary.length > 0}
+                <Alert.Root variant={blocked ? "destructive" : "default"} data-testid="merge-apps">
+                  <AlertCircle class="size-4" />
+                  <Alert.Title>{$LL.admin.users.merge.appsTitle()}</Alert.Title>
+                  <Alert.Description>
+                    <ul class="mt-2 list-inside list-disc space-y-1 text-sm">
+                      <li>{primaryUser.email}: {apps.primary.join(", ") || $LL.admin.users.merge.appsNone()}</li>
+                      <li>{secondaryUser.email}: {apps.secondary.join(", ") || $LL.admin.users.merge.appsNone()}</li>
+                    </ul>
+                    {#if blocked}
+                      <p class="mt-2">
+                        {$LL.admin.users.cannotMergeBothUsedApps({
+                          primaryApps: apps.primary.join(", "),
+                          secondaryApps: apps.secondary.join(", "),
+                        })}
+                      </p>
+                    {:else if apps.secondary.length > 0}
+                      <p class="mt-2">{$LL.admin.users.merge.appsKeepSecondary()}</p>
+                    {/if}
                   </Alert.Description>
                 </Alert.Root>
               {/if}
