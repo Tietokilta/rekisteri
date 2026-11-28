@@ -137,6 +137,8 @@ test.describe("Passkey Management", () => {
     const confirm = adminPage.getByRole("alertdialog");
     await expect(confirm).toContainText(passkeyName);
     await confirm.getByRole("button", { name: "Poista" }).click();
+    // The dialog names the passkey too, so wait for it to close before checking the list
+    await expect(confirm).toBeHidden();
 
     // Verify removed - should show the empty state
     await expect(adminPage.getByText(passkeyName)).not.toBeVisible();
