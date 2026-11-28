@@ -132,10 +132,6 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
   // Was a member before now: held a membership that had started, whether still active or resigned
   const wasMember = (userId: string) =>
     membersByUser.get(userId)?.some((m) => PAST_MEMBER_STATUSES.has(m.status) && m.startTime <= now) ?? false;
-  // Every secondary email row counts for the merge direction, since the merge fails on any duplicate row
-  const secondaryAddresses = Map.groupBy(secondaryEmails, (e) => e.userId);
-  const holdsAddress = (userId: string, email: string) =>
-    secondaryAddresses.get(userId)?.some((e) => normalize(e.email) === normalize(email)) ?? false;
   // Only verified, unexpired addresses are evidence: an expired one may belong to someone else by now
   const evidenceEmails = secondaryEmails.filter((e) => e.verifiedAt && (!e.expiresAt || e.expiresAt > now));
   const dismissed = new Set(dismissals.map((d) => `${d.userAId}:${d.userBId}`));
@@ -211,7 +207,7 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     // Shared address, then name and local part, then name only, then local part only
     const strength = sharedAddresses.length > 0 ? 0 : sameName && localMatch ? 1 : sameName ? 2 : 3;
 
-    const [primary, secondary] = keepFirst(a, b, holdsCurrent, holdsAddress);
+    const [primary, secondary] = keepFirst(a, b, holdsCurrent);
     suggestions.push({
       primaryUserId: primary.id,
       secondaryUserId: secondary.id,
@@ -232,24 +228,16 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     .map(({ rank: _rank, sortName: _sortName, ...suggestion }) => suggestion);
 }
 
-type Account = { id: string; email: string; adminRole: AdminRole; lastActiveAt: Date | null; createdAt: Date };
+type Account = { id: string; adminRole: AdminRole; lastActiveAt: Date | null; createdAt: Date };
 
 const ROLE_RANK: Record<AdminRole, number> = { admin: 2, readonly: 1, none: 0 };
 
 /**
- * The account to keep, first in the pair. When one account already lists the other's email as a
- * secondary email, merging into it would add that address twice and fail, so the other one is kept.
- * Then the account with the higher admin role, since the merge keeps only the kept account's role.
- * Otherwise the account holding this period's membership, else the more recently active, else the older one.
+ * The account to keep, first in the pair: the one with the higher admin role, since the merge keeps
+ * only the kept account's role. Otherwise the account holding this period's membership, else the more
+ * recently active, else the older one.
  */
-function keepFirst<T extends Account>(
-  a: T,
-  b: T,
-  holdsCurrent: Set<string | null>,
-  holdsAddress: (userId: string, email: string) => boolean,
-): [T, T] {
-  const aHoldsB = holdsAddress(a.id, b.email);
-  if (aHoldsB !== holdsAddress(b.id, a.email)) return aHoldsB ? [b, a] : [a, b];
+function keepFirst<T extends Account>(a: T, b: T, holdsCurrent: Set<string | null>): [T, T] {
   const role = ROLE_RANK[b.adminRole] - ROLE_RANK[a.adminRole];
   if (role !== 0) return role < 0 ? [a, b] : [b, a];
   if (holdsCurrent.has(a.id) !== holdsCurrent.has(b.id)) return holdsCurrent.has(a.id) ? [a, b] : [b, a];

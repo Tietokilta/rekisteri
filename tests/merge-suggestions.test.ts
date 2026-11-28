@@ -9,6 +9,7 @@ import {
   recordMergeDismissal,
   type MergeSuggestion,
 } from "../src/lib/server/merge-suggestions";
+import { mergeUsers } from "../src/lib/server/user-merge";
 
 const now = new Date("2026-11-28T12:00:00Z");
 const lastPeriod = { startTime: new Date("2025-08-01"), endTime: new Date("2026-07-31") };
@@ -223,16 +224,32 @@ describe("merge suggestions", () => {
     expect(suggestions[1]).toMatchObject({ blocksRenewal: false });
   });
 
-  it("keeps the account whose email the other lists, so merging doesn't add that address twice", async () => {
+  it("keeps the paid account even when it lists the other's email, which the merge drops", async () => {
     const old = `${unique()}@iki.fi`;
     const unpaid = await createUser({ email: old, memberships: [{ period: "last", status: "active" }] });
     const paid = await createUser({
       secondaryEmails: [{ email: old, verified: true }],
       memberships: [{ period: "this", status: "active" }],
     });
-    expect(await suggestionsAmong(unpaid, paid)).toMatchObject([
-      { primaryUserId: unpaid, secondaryUserId: paid, blocksRenewal: true },
-    ]);
+    const [suggestion] = await suggestionsAmong(unpaid, paid);
+    expect(suggestion).toMatchObject({
+      primaryUserId: paid,
+      secondaryUserId: unpaid,
+      sharedAddresses: [old],
+      blocksRenewal: true,
+    });
+
+    // The merge in the suggested direction goes through
+    const admin = await createUser({ adminRole: "admin" });
+    const paidEmail = (await db.query.user.findFirst({ where: { id: paid } }))?.email ?? "";
+    await expect(
+      mergeUsers(db, {
+        primaryUserId: paid,
+        secondaryUserId: unpaid,
+        confirmedEmails: { primary: paidEmail, secondary: old },
+        actor: { userId: admin },
+      }),
+    ).resolves.toMatchObject({ survivingUserId: paid, removedUserId: unpaid });
   });
 
   it("doesn't mark renewal for an account that was never a member", async () => {
@@ -282,20 +299,6 @@ describe("merge suggestions", () => {
       memberships: [{ period: "this", status: "active" }],
     });
     expect(await suggestionsAmong(admin, paid)).toMatchObject([{ primaryUserId: admin, secondaryUserId: paid }]);
-  });
-
-  it("counts an unverified secondary email when choosing which account to keep", async () => {
-    const last = unique();
-    const unpaid = await createUser({ firstNames: "Heikki", lastName: last });
-    const unpaidEmail = (await db.query.user.findFirst({ where: { id: unpaid } }))?.email ?? "";
-    const paid = await createUser({
-      firstNames: "Heikki",
-      lastName: last,
-      secondaryEmails: [{ email: unpaidEmail, verified: false }],
-      memberships: [{ period: "this", status: "active" }],
-    });
-    const [suggestion] = await suggestionsAmong(unpaid, paid);
-    expect(suggestion).toMatchObject({ primaryUserId: unpaid, sharedAddresses: [] });
   });
 
   it("doesn't treat an expired secondary email as a shared address", async () => {

@@ -121,6 +121,23 @@ export const USER_REFERENCE_RULES: ReferenceRule[] = [
     reason:
       "The removed account has no app consents, so its rows are only sign-in interactions and provider sessions; they cascade",
   },
+  {
+    kind: "ignore",
+    column: table.userMergeDismissal.userAId,
+    reason:
+      "Dismissed merge suggestions of the removed account cascade; the pair can be dismissed again for the survivor",
+  },
+  {
+    kind: "ignore",
+    column: table.userMergeDismissal.userBId,
+    reason:
+      "Dismissed merge suggestions of the removed account cascade; the pair can be dismissed again for the survivor",
+  },
+  {
+    kind: "ignore",
+    column: table.userMergeDismissal.dismissedBy,
+    reason: "Set to null with the removed account; it only records which admin dismissed a suggestion",
+  },
 ];
 
 export type UserMergeBlock =
