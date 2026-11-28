@@ -23,14 +23,14 @@
     type RowSelectionState,
     type SortingState,
   } from "@tanstack/svelte-table";
-  import * as Table from "$lib/components/ui/table";
-  import * as AlertDialog from "$lib/components/ui/alert-dialog";
-  import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
-  import { Badge } from "$lib/components/ui/badge";
-  import { Button } from "$lib/components/ui/button";
-  import { Input } from "$lib/components/ui/input";
-  import { Checkbox } from "$lib/components/ui/checkbox";
-  import * as NativeSelect from "$lib/components/ui/native-select";
+  import * as Table from "#lib/components/ui/table/index.js";
+  import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import * as NativeSelect from "#lib/components/ui/native-select/index.js";
   import { toast } from "svelte-sonner";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -46,15 +46,16 @@
     downloadFile,
     createExportContext,
     DEFAULT_EXPORT_COLUMNS,
-  } from "$lib/utils/export";
-  import { MAILING_LISTS, type MailingList } from "$lib/shared/mailing-lists";
+  } from "#lib/utils/export.js";
+  import { MAILING_LISTS, type MailingList } from "#lib/shared/mailing-lists.js";
   import { untrack } from "svelte";
-  import { goto, invalidateAll } from "$app/navigation";
+  import { goto, refreshAll } from "$app/navigation";
   import { page } from "$app/state";
   import { SvelteURLSearchParams } from "svelte/reactivity";
-  import { LL, locale } from "$lib/i18n/i18n-svelte";
-  import { isNonEmpty, formatDate, matchesSearchTokens } from "$lib/utils";
-  import { getStripePriceMetadata } from "$lib/api/stripe.remote";
+  import { LL, locale } from "#lib/i18n/i18n-svelte.js";
+  import { isNonEmpty, formatDate, matchesSearchTokens } from "#lib/utils.js";
+  import LegalName from "#lib/components/legal-name.svelte";
+  import { getStripePriceMetadata } from "#lib/api/stripe.remote.js";
   import {
     approveMember,
     rejectMember,
@@ -67,7 +68,7 @@
     logMemberExport,
   } from "./data.remote";
 
-  import type { LocalizedString, MembershipType } from "$lib/server/db/schema";
+  import type { LocalizedString, MembershipType } from "#lib/server/db/schema.js";
 
   type MembershipData = {
     id: string;
@@ -96,6 +97,7 @@
     email: string | null;
     firstNames: string | null;
     lastName: string | null;
+    preferredName: string | null;
     homeMunicipality: string | null;
     preferredLanguage: "unspecified" | "finnish" | "english" | null;
     isAllowedEmails: boolean | null;
@@ -107,6 +109,7 @@
     email: null;
     firstNames: null;
     lastName: null;
+    preferredName: null;
     homeMunicipality: null;
     preferredLanguage: null;
     isAllowedEmails: null;
@@ -140,6 +143,7 @@
     email: string | null;
     firstNames: string | null;
     lastName: string | null;
+    preferredName: string | null;
     homeMunicipality: string | null;
     preferredLanguage: "unspecified" | "finnish" | "english" | null;
     isAllowedEmails: boolean | null;
@@ -187,7 +191,7 @@
   }
 
   // Reactive URL search params
-  const urlParams = new SvelteURLSearchParams(page.url.searchParams);
+  const urlParams = new SvelteURLSearchParams(page.url.search);
 
   // Table state - synced with URL
   let sorting = $state<SortingState>(
@@ -322,7 +326,7 @@
       typeChangeAction = null;
       targetMembershipId = "";
       toast.success($LL.admin.members.table.membershipTypeChanged());
-      await invalidateAll();
+      await refreshAll();
     } catch (error) {
       const message =
         error instanceof Error
@@ -341,9 +345,6 @@
   let selectedType = $state<string>(urlParams.get("type") ?? "all");
   let selectedStatus = $state<string>(urlParams.get("status") ?? "all");
 
-  // Debounce timer for URL updates
-  let updateTimer: ReturnType<typeof setTimeout> | null = null;
-
   // Sync state to URL with debouncing
   $effect(() => {
     // Track all reactive values
@@ -354,11 +355,8 @@
     void sorting;
     void pagination;
 
-    // Clear existing timer
-    if (updateTimer) clearTimeout(updateTimer);
-
     // Debounce URL updates to prevent flooding
-    updateTimer = setTimeout(() => {
+    const updateTimer = setTimeout(() => {
       // Clear all params first
       for (const key of Array.from(urlParams.keys())) {
         urlParams.delete(key);
@@ -384,8 +382,13 @@
 
       // Update URL without reloading
       const newUrl = `${page.url.pathname}${urlParams.toString() ? `?${urlParams.toString()}` : ""}`;
-      goto(newUrl, { replaceState: true, noScroll: true, keepFocus: true });
+      // Navigating to the same URL would cancel a navigation away that is still loading
+      if (newUrl === `${page.url.pathname}${page.url.search}`) return;
+      goto(newUrl, { replace: true, reset: false });
     }, 300); // 300ms debounce
+
+    // Cancel on re-run and when leaving the page, or a pending update navigates back here
+    return () => clearTimeout(updateTimer);
   });
 
   // Copy to clipboard state
@@ -713,11 +716,13 @@
     enableRowSelection: true,
     getRowId: (row) => row.id,
     globalFilterFn: (row, columnId, filterValue) => {
-      const { organizationName, firstNames, lastName, email, homeMunicipality, secondaryEmails } = row.original;
+      const { organizationName, firstNames, preferredName, lastName, email, homeMunicipality, secondaryEmails } =
+        row.original;
 
       return matchesSearchTokens(filterValue, [
         organizationName,
         firstNames,
+        preferredName,
         lastName,
         email,
         homeMunicipality,
@@ -836,7 +841,7 @@
       await bulkApproveMembers({ memberIds });
       rowSelection = {};
       showApproveDialog = false;
-      await invalidateAll();
+      await refreshAll();
     } finally {
       bulkActionLoading = false;
     }
@@ -854,7 +859,7 @@
       });
       rowSelection = {};
       showDeemResignedDialog = false;
-      await invalidateAll();
+      await refreshAll();
     } finally {
       bulkActionLoading = false;
     }
@@ -892,7 +897,7 @@
           break;
       }
       individualAction = null;
-      await invalidateAll();
+      await refreshAll();
     } finally {
       individualActionLoading = false;
     }
@@ -1174,6 +1179,8 @@
                       <ChevronRight class="size-4" />
                     {/if}
                   </Button>
+                {:else if cell.column.id === "name" && isPersonMember(row.original) && (row.original.firstNames || row.original.lastName)}
+                  <LegalName user={row.original} />
                 {:else if cell.column.id === "status"}
                   <Badge variant={getStatusColor(row.original.status)}>
                     {formatStatus(row.original.status)}

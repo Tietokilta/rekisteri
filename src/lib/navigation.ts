@@ -1,11 +1,12 @@
-import { route } from "$lib/ROUTES";
-import type { TranslationFunctions } from "$lib/i18n/i18n-types";
-import type { Locale } from "$lib/i18n/routing";
+import { route } from "#lib/ROUTES.js";
+import type { TranslationFunctions } from "#lib/i18n/i18n-types.js";
+import type { Locale } from "#lib/i18n/routing.js";
 import type { Component } from "svelte";
 
 // Icons from @lucide/svelte
 import IdCard from "@lucide/svelte/icons/id-card";
 import History from "@lucide/svelte/icons/history";
+import CreditCard from "@lucide/svelte/icons/credit-card";
 import User from "@lucide/svelte/icons/user";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
@@ -16,6 +17,7 @@ import Tag from "@lucide/svelte/icons/tag";
 import UserCog from "@lucide/svelte/icons/user-cog";
 import QrCode from "@lucide/svelte/icons/qr-code";
 import Settings from "@lucide/svelte/icons/settings";
+import AppWindow from "@lucide/svelte/icons/app-window";
 
 export interface NavItem {
   title: string;
@@ -35,11 +37,20 @@ export function getMainNavItems(locale: Locale, LL: TranslationFunctions): NavIt
       href: route("/[locale=locale]/membership", { locale }),
       icon: History,
     },
+    {
+      title: LL.nav.buyMembership(),
+      href: route("/[locale=locale]/new", { locale }),
+      icon: CreditCard,
+    },
   ];
 }
 
-export function getSettingsNavItems(locale: Locale, LL: TranslationFunctions): NavItem[] {
-  return [
+export function getSettingsNavItems(
+  locale: Locale,
+  LL: TranslationFunctions,
+  options: { hasOidcClients?: boolean } = {},
+): NavItem[] {
+  const items: NavItem[] = [
     {
       title: LL.nav.profile(),
       href: route("/[locale=locale]/settings/profile", { locale }),
@@ -56,6 +67,16 @@ export function getSettingsNavItems(locale: Locale, LL: TranslationFunctions): N
       icon: Mail,
     },
   ];
+
+  if (options.hasOidcClients === true) {
+    items.push({
+      title: LL.nav.applications(),
+      href: route("/[locale=locale]/settings/applications", { locale }),
+      icon: AppWindow,
+    });
+  }
+
+  return items;
 }
 
 export function getAdminNavItems(locale: Locale, LL: TranslationFunctions): NavItem[] {

@@ -11,17 +11,17 @@ import {
   sendOTPEmail,
   sendOTPBucket,
   setEmailOTPCookie,
-} from "$lib/server/auth/email";
-import { ExpiringTokenBucket } from "$lib/server/auth/rate-limit";
-import { createSession, generateSessionToken, setSessionTokenCookie } from "$lib/server/auth/session";
-import { getUserByEmail, deleteUnverifiedSecondaryEmailClaims } from "$lib/server/auth/secondary-email";
-import { generateUserId } from "$lib/server/auth/utils";
-import * as table from "$lib/server/db/schema";
-import { db } from "$lib/server/db";
-import { route } from "$lib/ROUTES";
-import { auditLogin, auditLoginFailed } from "$lib/server/audit";
+} from "#lib/server/auth/email.js";
+import { ExpiringTokenBucket } from "#lib/server/auth/rate-limit.js";
+import { createSession, generateSessionToken, setSessionTokenCookie } from "#lib/server/auth/session.js";
+import { getUserByEmail, deleteUnverifiedSecondaryEmailClaims } from "#lib/server/auth/secondary-email.js";
+import { generateUserId } from "#lib/server/auth/utils.js";
+import * as table from "#lib/server/db/schema.js";
+import { db } from "#lib/server/db/index.js";
+import { consumeSignInNext, signInRestartHref } from "#lib/server/auth/sign-in-next.js";
+import { auditLogin, auditLoginFailed } from "#lib/server/audit.js";
 import { verifyCodeSchema } from "./schema";
-import { getLL } from "$lib/server/i18n";
+import { getLL } from "#lib/server/i18n.js";
 
 const otpVerifyBucket = new ExpiringTokenBucket<string>(5, 60 * 30);
 
@@ -110,7 +110,7 @@ export const verifyCode = form(verifyCodeSchema, async ({ code }, issue) => {
   deleteEmailOTP(otp.id);
   deleteEmailOTPCookie(event);
 
-  redirect(302, route("/[locale=locale]", { locale: event.locals.locale }));
+  redirect(302, consumeSignInNext(event));
 });
 
 export const resendEmail = form(async () => {
@@ -157,5 +157,5 @@ export const changeEmail = form(async () => {
   deleteEmailOTPCookie(event);
 
   // Redirect back to sign-in page
-  redirect(303, route("/[locale=locale]/sign-in", { locale: event.locals.locale }));
+  redirect(303, signInRestartHref(event));
 });

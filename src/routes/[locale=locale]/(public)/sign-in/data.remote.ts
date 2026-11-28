@@ -1,10 +1,11 @@
 import { error, redirect } from "@sveltejs/kit";
 import { form, getRequestEvent } from "$app/server";
-import { RefillingTokenBucket } from "$lib/server/auth/rate-limit";
-import { setEmailCookie } from "$lib/server/auth/email";
-import { route } from "$lib/ROUTES";
+import { RefillingTokenBucket } from "#lib/server/auth/rate-limit.js";
+import { setEmailCookie } from "#lib/server/auth/email.js";
+import { route } from "#lib/ROUTES.js";
 import { signInSchema } from "./schema";
-import { getLL } from "$lib/server/i18n";
+import { getLL } from "#lib/server/i18n.js";
+import { rememberReturnTo } from "#lib/server/oidc/return-to.js";
 
 // Rate limit: 100 sign-in attempts per minute per IP (generous for shared networks)
 const ipBucket = new RefillingTokenBucket<string>(100, 60);
@@ -43,6 +44,9 @@ export const signIn = form(signInSchema, async ({ email: rawEmail }) => {
   }
 
   setEmailCookie(event, email, new Date(Date.now() + 1000 * 60 * 10));
+
+  // Coming from an app's OIDC login page? Return there after signing in
+  rememberReturnTo(event.cookies, event.request.headers.get("referer"), event.url.origin);
 
   // Always redirect to method selection page (prevents user enumeration)
   redirect(303, route("/[locale=locale]/sign-in/method", { locale: event.locals.locale }));

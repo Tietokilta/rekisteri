@@ -1,12 +1,13 @@
 <script lang="ts">
   import CheckIcon from "@lucide/svelte/icons/check";
   import { Select as SelectPrimitive } from "bits-ui";
-  import { cn, type WithoutChild } from "$lib/utils.js";
+  import { cn, type WithoutChild } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),
     class: className,
     value,
+    // eslint-disable-next-line unicorn/prefer-default-parameters -- an empty label should also fall back to value
     label,
     children: childrenProp,
     ...restProps

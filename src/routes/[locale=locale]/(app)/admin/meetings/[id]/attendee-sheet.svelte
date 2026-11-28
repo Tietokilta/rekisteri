@@ -1,14 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
   import { toast } from "svelte-sonner";
-  import { LL } from "$lib/i18n/i18n-svelte";
-  import { matchesSearchTokens } from "$lib/utils";
-  import { singleLine } from "$lib/shared/name";
-  import { Button } from "$lib/components/ui/button";
-  import { Input } from "$lib/components/ui/input";
-  import { Label } from "$lib/components/ui/label";
-  import * as Sheet from "$lib/components/ui/sheet";
+  import { LL } from "#lib/i18n/i18n-svelte.js";
+  import { formatDisplayName, matchesSearchTokens } from "#lib/utils.js";
+  import { singleLine } from "#lib/shared/name.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import * as Sheet from "#lib/components/ui/sheet/index.js";
   import { updateAttendee } from "../data.remote";
   import type { Registry } from "./registry.svelte";
   import { remoteErrorMessage, type AttendeeRow } from "./types";
@@ -40,7 +40,9 @@
     trimmed.length < 2
       ? []
       : registry.users
-          .filter((user) => matchesSearchTokens(trimmed, [user.firstNames, user.lastName, user.email]))
+          .filter((user) =>
+            matchesSearchTokens(trimmed, [user.firstNames, user.preferredName, user.lastName, user.email]),
+          )
           .slice(0, 8),
   );
   const selectedUser = $derived(registry.users.find((user) => user.id === selectedUserId));
@@ -53,10 +55,6 @@
       (selectedUserId ? selectedUserId === attendee.userId : !attendee.userId && guestName === attendee.displayName),
   );
   const canSave = $derived((selectedUserId || (guestName && !guestName.includes("@"))) && !unchanged && reason.trim());
-
-  function fullName(user: { firstNames: string | null; lastName: string | null; email: string }) {
-    return [user.firstNames, user.lastName].filter(Boolean).join(" ") || user.email;
-  }
 </script>
 
 <Sheet.Root bind:open>
@@ -81,7 +79,7 @@
           }
           toast.success($LL.admin.meetings.attendeeUpdated());
           open = false;
-          await invalidateAll();
+          await refreshAll();
         })}
         class="space-y-4 px-4"
         data-testid="attendee-sheet"
@@ -129,7 +127,7 @@
                   data-testid="attendee-member-option"
                 >
                   <span class="min-w-0 flex-1">
-                    <span class="block truncate font-medium">{fullName(user)}</span>
+                    <span class="block truncate font-medium">{formatDisplayName(user)}</span>
                     <span class="block truncate text-xs text-muted-foreground">
                       {user.email} · {typeName(user.membershipTypeId)}
                     </span>

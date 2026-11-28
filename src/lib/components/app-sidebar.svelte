@@ -1,13 +1,13 @@
 <script lang="ts">
-  import * as Sidebar from "$lib/components/ui/sidebar/index.js";
+  import * as Sidebar from "#lib/components/ui/sidebar/index.js";
   import { page } from "$app/state";
-  import LanguageToggle from "$lib/components/language-toggle.svelte";
-  import { LL, locale } from "$lib/i18n/i18n-svelte";
-  import { route } from "$lib/ROUTES";
-  import { signOut } from "$lib/api/auth.remote";
-  import { getMainNavItems, getSettingsNavItems, getAdminNavItems, type NavItem } from "$lib/navigation";
-  import { formatFullName } from "$lib/utils";
-  import { hasAdminAccess, type AdminRole } from "$lib/shared/enums";
+  import LanguageToggle from "#lib/components/language-toggle.svelte";
+  import { LL, locale } from "#lib/i18n/i18n-svelte.js";
+  import { route } from "#lib/ROUTES.js";
+  import { signOut } from "#lib/api/auth.remote.js";
+  import { getMainNavItems, getSettingsNavItems, getAdminNavItems, type NavItem } from "#lib/navigation.js";
+  import { formatDisplayName } from "#lib/utils.js";
+  import { hasAdminAccess, type AdminRole } from "#lib/shared/enums.js";
 
   // Icons from @lucide/svelte
   import User from "@lucide/svelte/icons/user";
@@ -19,6 +19,7 @@
       email: string;
       firstNames?: string | null;
       lastName?: string | null;
+      preferredName?: string | null;
       adminRole: AdminRole;
     };
   }
@@ -27,7 +28,7 @@
 
   // Navigation items from shared module
   const mainNavItems = $derived(getMainNavItems($locale, $LL));
-  const settingsNavItems = $derived(getSettingsNavItems($locale, $LL));
+  const settingsNavItems = $derived(getSettingsNavItems($locale, $LL, { hasOidcClients: page.data.hasOidcClients }));
   const adminNavItems = $derived(getAdminNavItems($locale, $LL));
 
   function isActive(href: string): boolean {
@@ -35,7 +36,7 @@
   }
 
   // Get user display name
-  const displayName = $derived(formatFullName(user, user.email));
+  const displayName = $derived(formatDisplayName(user, user.email));
 
   const logoUrl = $derived(page.data.customizations.logoUrl ?? page.data.customizations.logoDarkUrl);
   const logoDarkUrl = $derived(page.data.customizations.logoDarkUrl ?? page.data.customizations.logoUrl);

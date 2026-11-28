@@ -11,6 +11,7 @@ const fi = {
     title: "Navigaatio",
     dashboard: "Jäsenkortti",
     membership: "Jäsenhistoria",
+    buyMembership: "Osta jäsenyys",
     settings: "Asetukset",
     profile: "Profiili",
     passkeys: "Avaimet",
@@ -26,6 +27,7 @@ const fi = {
       settings: "Asetukset",
     },
     signOut: "Kirjaudu ulos",
+    applications: "Liitetyt sovellukset",
   },
 
   // Dashboard
@@ -43,6 +45,20 @@ const fi = {
     completeProfile: "Siirry profiiliin",
     paymentSuccess: "Maksu onnistui!",
     paymentSuccessDescription: "Jäsenyytesi päivittyy hetken kuluttua.",
+    onboarding: {
+      title: "Hae jäsenyyttä",
+      done: "Valmis",
+      detailsTitle: "Omat tiedot",
+      detailsDescription: "Nimi ja kotikunta",
+      detailsAction: "Täytä tiedot",
+      detailsEdit: "Muokkaa",
+      membershipTitle: "Valitse jäsenyystyyppi",
+      membershipDescription: "Jos opiskelet Aallossa, vahvista myös aalto.fi-sähköpostiosoitteesi.",
+      membershipAction: "Valitse jäsenyys",
+      paymentTitle: "Maksa jäsenmaksu",
+      decisionTitle: "Hallituksen hyväksyntä",
+      decisionDescription: "Saat sähköpostin, kun jäsenyytesi on hyväksytty.",
+    },
   },
 
   // Member Card
@@ -71,6 +87,15 @@ const fi = {
     emails: {
       title: "Sähköpostit",
       description: "Hallinnoi toissijaisia sähköposteja",
+    },
+    applications: {
+      title: "Liitetyt sovellukset",
+      description: "Hallinnoi sovelluksia, joille olet myöntänyt pääsyn tilitietoihisi.",
+      noGrants: "Et ole myöntänyt pääsyä millekään ulkoiselle sovellukselle.",
+      revoke: "Murra pääsy",
+      revokedSuccess: "Pääsy murrettu onnistuneesti",
+      grantedOn: "Myönnetty",
+      scopes: "Myönnetyt oikeudet",
     },
   },
 
@@ -215,6 +240,8 @@ Terveisin,
     editInfo: "Muokkaa tietojasi",
     email: "Sähköposti",
     firstNames: "Etunimet",
+    preferredName: "Kutsumanimi (valinnainen)",
+    preferredNameDescription: "Etunimi, jolla sinua kutsutaan. Jos jätät tyhjäksi, käytämme etunimiäsi.",
     lastName: "Sukunimi",
     homeMunicipality: "Kotikunta",
     preferredLanguage: "Ensisijainen kieli (valinnainen)",
@@ -416,6 +443,7 @@ Terveisin,
         organization: "Organisaatio",
         resignation: "Erottaminen & säännöt",
         privacyPolicy: "Tietosuojaseloste",
+        oidcClients: "OpenID Connect",
       },
       brandingDefaults: {
         title: "Yleisilme",
@@ -459,6 +487,59 @@ Terveisin,
         current: "Nykyinen:",
       },
       save: "Tallenna",
+
+      oidc: {
+        title: "OIDC-sovellukset",
+        description:
+          "Salli tunnistautuminen kolmannen osapuolen palveluun käyttäen jäsenrekisterin käyttäjätunnuksia ja muita tietoja.",
+        newClient: "Uusi sovellus",
+        emptyState: "Yhtään OIDC-asiakassovellusta ei ole vielä rekisteröity.",
+        clientId: "Asiakastunnus (Client ID)",
+        claims: "Väitteet (Claims)",
+        redirectUris: "Uudelleenohjaus-URIt",
+        endpoints: {
+          button: "Päätepisteet",
+          title: "OIDC-päätepisteet",
+          description: "Tämän tunnistautumispalvelun julkiset OIDC-päätepisteet.",
+        },
+        form: {
+          createTitle: "Luo uusi sovellus",
+          editTitle: "Muokkaa: {name}",
+          applicationName: "Sovelluksen nimi",
+          applicationNamePlaceholder: "esim. Killan foorumi",
+          redirectUrisPlaceholder: "esim. https://example.com/oauth/callback",
+          openidClaims: "OpenID-väitteet",
+          membersOnly: "Vain jäsenille",
+          membersOnlyDescription:
+            "Vain käyttäjät, joilla on voimassa oleva jäsenyys, voivat kirjautua tähän sovellukseen.",
+        },
+        secret: {
+          newTitle: "Uusi asiakassalaisuus luotu",
+          newDescription: "Kopioi tämä salaisuus talteen nyt. Sitä ei näytetä enää uudelleen:",
+          regenerate: "Uusi salaisuus",
+          regenerateTitle: "Uusitaanko asiakassalaisuus?",
+          regenerateWarning:
+            "Uuden salaisuuden luominen mitätöi nykyisen asiakassalaisuuden ja peruu kaikki sovelluksen voimassa olevat poletit välittömästi. Tätä toimintoa ei voi peruuttaa.",
+        },
+        delete: {
+          title: "Poistetaanko sovellus?",
+          description:
+            "Oletko varma, että haluat poistaa tämän OIDC-sovelluksen? Kaikki sovelluksen uudelleenohjausosoitteet, luvat ja aktiiviset poletit poistetaan lopullisesti. Tätä toimintoa ei voi peruuttaa.",
+        },
+        toast: {
+          copiedToClipboard: "Kopioitu leikepöydälle!",
+          createSuccess: "OIDC-asiakas luotu!",
+          updateSuccess: "OIDC-asiakas päivitetty!",
+          deleteSuccess: "OIDC-asiakas poistettu!",
+          newSecret: "Uusi asiakassalaisuus luotu!",
+        },
+        error: {
+          clientNotFound: "Asiakassovellusta ei löytynyt.",
+          unauthorized: "Ei valtuuksia",
+          interactionNotFound: "Suostumusistuntoa ei löytynyt tai se on vanhentunut.",
+          interactionExpired: "Suostumusistunto on vanhentunut.",
+        },
+      },
     },
 
     members: {
@@ -835,8 +916,8 @@ Terveisin,
       shortRecess: "Lyhyt tauko",
       longRecess: "Pitkä tauko",
       startRecess: "Aloita tauko",
-      startShortRecess: "Lyhyt tauko: merkitse vain poistujat ulos",
-      startLongRecess: "Pitkä tauko: merkitse kaikki ulos nyt",
+      shortRecessHint: "Merkitse ulos vain poistujat",
+      longRecessHint: "Merkitse kaikki ulos nyt ja palaajat takaisin sisään",
       endRecess: "Jatka kokousta",
       recessMode: "Tila",
       recessStart: "Tauon alku",
@@ -957,7 +1038,31 @@ Terveisin,
     },
   },
 
-  // Common
+  // OIDC
+  oidc: {
+    consent: {
+      title: "OIDC-suostumus",
+      introduction: "Tämä sovellus pyytää lupaa käyttää tietojasi.",
+      signInPrompt: "Ole hyvä ja kirjaudu sisään jatkaaksesi.",
+      signInAction: "Siirry kirjautumiseen",
+      requestedPermissions: "Pyydetyt oikeudet",
+      readOnly: "Luku",
+      readWrite: "Luku ja kirjoitus",
+      proceedNotice: "Jatkamalla sallit sovelluksen käyttää yllä lueteltuja tietoja.",
+      allowAccess: "Salli pääsy",
+      deny: "Hylkää",
+      membersOnly: "Tämä sovellus on vain jäsenille, joilla on voimassa oleva jäsenyys.",
+      getMembership: "Hanki jäsenyys",
+      reauthRequired: "Sovellus pyytää sinua kirjautumaan uudelleen ennen jatkamista.",
+      signInAgain: "Kirjaudu uudelleen",
+    },
+    error: {
+      title: "Tunnistautumisvirhe",
+      genericDescription:
+        "Tunnistautumisessa tapahtui virhe. Sovelluksen ylläpitäjät voivat tutkia asiaa virhetunnisteen avulla.",
+      errorCode: "Virhetunniste",
+    },
+  }, // Common
   common: {
     save: "Tallenna",
     delete: "Poista",
@@ -969,6 +1074,11 @@ Terveisin,
     select: "Valitse",
     loading: "Ladataan...",
     optional: "valinnainen",
+    onePerLine: "(yksi per rivi)",
+    copyUri: "Kopioi URI",
+    required: "Pakollinen",
+    close: "Sulje",
+    done: "Valmis",
   },
 
   // Error page

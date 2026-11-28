@@ -1,10 +1,10 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 import { encodeBase64url } from "@oslojs/encoding";
-import { dev } from "$app/environment";
-import { env } from "$lib/server/env";
-import { db } from "$lib/server/db";
-import * as table from "$lib/server/db/schema";
+import { dev } from "$app/env";
+import { env } from "#lib/server/env.js";
+import { db } from "#lib/server/db/index.js";
+import * as table from "#lib/server/db/schema.js";
 import { hashSessionToken } from "./utils";
 const DAY_IN_MS = 1000 * 60 * 60 * 24;
 
@@ -22,6 +22,7 @@ export async function createSession(token: string, userId: string) {
     id: sessionId,
     userId,
     expiresAt: new Date(Date.now() + DAY_IN_MS * 30),
+    createdAt: new Date(),
   };
   await db.insert(table.session).values(session);
   return session;
@@ -37,6 +38,7 @@ export async function validateSessionToken(token: string) {
         email: table.user.email,
         firstNames: table.user.firstNames,
         lastName: table.user.lastName,
+        preferredName: table.user.preferredName,
         homeMunicipality: table.user.homeMunicipality,
         preferredLanguage: table.user.preferredLanguage,
         isAllowedEmails: table.user.isAllowedEmails,

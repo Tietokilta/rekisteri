@@ -20,8 +20,8 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          nodejs = pkgs.nodejs_24;
-          pnpm = pkgs.pnpm_11;
+          nodejs = pkgs.nodejs_26;
+          pnpm = pkgs.pnpm_12.override { nodejs-slim = pkgs.nodejs-slim_26; };
 
           default = pkgs.stdenv.mkDerivation (finalAttrs: {
             pname = "rekisteri";
@@ -54,7 +54,7 @@
               inherit (finalAttrs) pname version src;
               inherit pnpm;
               fetcherVersion = 4;
-              hash = "sha256-2w09isponqlclTH1O9j2eqGQyOxj5r9Ydy+3ymQDN/Y=";
+              hash = "sha256-2jqedahQrxw0Sko4LJEJDVJofukAgTMW22KUD6vQZh4=";
             };
 
             installPhase = ''
@@ -66,7 +66,9 @@
               cp -r build $out/lib/server
               cp -r drizzle $out/lib/drizzle
               cp src/start-with-migrations.ts $out/lib/start.ts
-              pnpm prune --prod
+              cp src/oidc-mount.ts $out/lib/oidc-mount.ts
+              rm -rf node_modules
+              pnpm install --prod --offline --frozen-lockfile --ignore-scripts
               cp -r node_modules $out/lib
 
 
@@ -106,8 +108,8 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          nodejs = pkgs.nodejs_24;
-          pnpm = pkgs.pnpm_11;
+          nodejs = pkgs.nodejs_26;
+          pnpm = pkgs.pnpm_12.override { nodejs-slim = pkgs.nodejs-slim_26; };
         in
         {
           default = pkgs.mkShell {

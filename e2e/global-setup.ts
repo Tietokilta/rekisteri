@@ -1,9 +1,9 @@
 import { chromium, type FullConfig } from "@playwright/test";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
-import * as table from "$lib/server/db/schema";
-import { relations } from "$lib/server/db/relations";
-import { hashSessionToken } from "$lib/server/auth/utils";
+import * as table from "#lib/server/db/schema.js";
+import { relations } from "#lib/server/db/relations.js";
+import { hashSessionToken } from "#lib/server/auth/utils.js";
 import { encodeBase64url } from "@oslojs/encoding";
 import { eq } from "drizzle-orm";
 import { execSync, spawn } from "node:child_process";
@@ -208,10 +208,12 @@ async function setUp(cleanups: Cleanup[]) {
       STRIPE_API_KEY: "sk_test_mock",
       UNSAFE_DISABLE_RATE_LIMITS: "true",
       TEST: "true",
+      PUBLIC_URL: baseURL,
       // WebAuthn/Passkey configuration for test environment
       RP_ORIGIN: baseURL,
       RP_ID: "localhost",
       RP_NAME: "Tietokilta Rekisteri",
+      OIDC_ENABLED: "true",
     },
   });
   cleanups.push(() => server.kill());

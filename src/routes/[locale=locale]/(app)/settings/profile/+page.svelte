@@ -1,20 +1,26 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { Input } from "$lib/components/ui/input/index.js";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import { Input } from "#lib/components/ui/input/index.js";
   import type { PageServerData } from "./$types";
-  import { LL, locale } from "$lib/i18n/i18n-svelte";
-  import { Switch } from "$lib/components/ui/switch";
+  import { LL, locale } from "#lib/i18n/i18n-svelte.js";
+  import { Switch } from "#lib/components/ui/switch/index.js";
   import { saveUserInfo } from "../../data.remote";
   import { userInfoSchema } from "../../schema";
-  import { Button } from "$lib/components/ui/button";
-  import { Label } from "$lib/components/ui/label";
-  import * as Card from "$lib/components/ui/card/index.js";
-  import * as NativeSelect from "$lib/components/ui/native-select";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import * as Card from "#lib/components/ui/card/index.js";
+  import * as NativeSelect from "#lib/components/ui/native-select/index.js";
   import { toast } from "svelte-sonner";
-  import { route } from "$lib/ROUTES";
-  import WrapTranslation from "$lib/components/wrap-translation.svelte";
+  import { route } from "#lib/ROUTES.js";
+  import WrapTranslation from "#lib/components/wrap-translation.svelte";
+  import { resolveNext } from "#lib/utils/next.js";
 
   let { data }: { data: PageServerData } = $props();
+
+  // Set when the user came here from another task, e.g. buying a membership
+  const next = $derived(resolveNext(page.url.searchParams.get("next"), $locale));
 
   // Initialize form fields once when component mounts
   // Using untrack to prevent re-running when form fields change
@@ -23,6 +29,7 @@
       saveUserInfo.fields.set({
         firstNames: data.user.firstNames ?? "",
         lastName: data.user.lastName ?? "",
+        preferredName: data.user.preferredName ?? "",
         homeMunicipality: data.user.homeMunicipality ?? "",
         preferredLanguage: data.user.preferredLanguage ?? "unspecified",
         isAllowedEmails: data.user.isAllowedEmails,
@@ -58,6 +65,9 @@
         try {
           await submit();
           toast.success($LL.user.saveSuccess());
+          if (next) {
+            await goto(next);
+          }
         } catch {
           toast.error($LL.user.saveError());
         }
@@ -94,6 +104,23 @@
         />
         {#each saveUserInfo.fields.firstNames.issues() as issue, i (i)}
           <p class="text-sm text-destructive" data-testid="firstNames-error">{issue.message}</p>
+        {/each}
+      </div>
+
+      <div class="space-y-2">
+        <Label for="preferredName">{$LL.user.preferredName()}</Label>
+        <p class="text-sm text-muted-foreground">{$LL.user.preferredNameDescription()}</p>
+        <Input
+          {...saveUserInfo.fields.preferredName.as("text")}
+          id="preferredName"
+          autocomplete="nickname"
+          placeholder={data.user.firstNames ?? ""}
+          onblur={handleBlur}
+          oninput={handleInput}
+          data-testid="preferredName-input"
+        />
+        {#each saveUserInfo.fields.preferredName.issues() as issue, i (i)}
+          <p class="text-sm text-destructive" data-testid="preferredName-error">{issue.message}</p>
         {/each}
       </div>
 

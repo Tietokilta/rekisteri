@@ -1,3 +1,4 @@
+import { OIDC_SCOPES, ALL_CLAIMS } from "#lib/shared/oidc.js";
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -32,11 +33,26 @@ export function formatFullName(
 }
 
 /**
- * Get a display-friendly first name for a user.
+ * Format the name a user goes by: their preferred name, or their first names if none is set, and last name.
+ * Returns the email as fallback if no name parts are available.
+ */
+export function formatDisplayName(
+  user: { firstNames?: string | null; lastName?: string | null; preferredName?: string | null; email?: string | null },
+  fallback?: string,
+): string {
+  return formatFullName({ ...user, firstNames: user.preferredName || user.firstNames }, fallback);
+}
+
+/**
+ * Get a display-friendly first name for a user: their preferred name, or their first given name.
  * Falls back to the email prefix (part before @) if no first name is set.
  */
-export function getDisplayFirstName(user: { firstNames?: string | null; email: string }): string {
-  const firstName = user.firstNames?.split(" ", 1)[0];
+export function getDisplayFirstName(user: {
+  firstNames?: string | null;
+  preferredName?: string | null;
+  email: string;
+}): string {
+  const firstName = user.preferredName || user.firstNames?.split(" ", 1)[0];
   return firstName || user.email.split("@", 1)[0] || user.email;
 }
 
@@ -114,4 +130,24 @@ export function matchesSearchTokens(query: string, fields: (string | null | unde
 
   const haystack = fields.filter(Boolean).join(" ").toLowerCase();
   return tokens.every((token) => haystack.includes(token));
+}
+
+/**
+ * Returns all claim keys associated with the provided OIDC scopes or claim names.
+ */
+export function getClaimsForScopes(scopes: readonly string[] | string[] | undefined | null): string[] {
+  if (!scopes || !Array.isArray(scopes)) return [];
+  const claims = new Set<string>();
+  for (const scope of scopes) {
+    const scopeDef = OIDC_SCOPES.find((s) => s.key === scope);
+    if (scopeDef) {
+      for (const c of scopeDef.claims) {
+        claims.add(c);
+      }
+    } else {
+      const claimDef = ALL_CLAIMS.find((c) => c.key === scope);
+      claims.add(claimDef ? claimDef.key : scope);
+    }
+  }
+  return Array.from(claims);
 }

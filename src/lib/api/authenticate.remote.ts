@@ -1,14 +1,15 @@
 import { error } from "@sveltejs/kit";
 import { getRequestEvent, command } from "$app/server";
-import { createAuthenticationOptions, verifyAuthenticationAndGetUser } from "$lib/server/auth/passkey";
-import { createSession, generateSessionToken, sessionCookieName } from "$lib/server/auth/session";
-import { createAuditLog } from "$lib/server/audit";
-import { emailCookieName as signInEmailCookieName } from "$lib/server/auth/email";
-import { RefillingTokenBucket } from "$lib/server/auth/rate-limit";
+import { createAuthenticationOptions, verifyAuthenticationAndGetUser } from "#lib/server/auth/passkey.js";
+import { createSession, generateSessionToken, sessionCookieName } from "#lib/server/auth/session.js";
+import { createAuditLog } from "#lib/server/audit.js";
+import { emailCookieName as signInEmailCookieName } from "#lib/server/auth/email.js";
+import { RefillingTokenBucket } from "#lib/server/auth/rate-limit.js";
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server";
-import { dev } from "$app/environment";
+import { dev } from "$app/env";
 import * as v from "valibot";
-import { getLL } from "$lib/server/i18n";
+import { getLL } from "#lib/server/i18n.js";
+import { consumeSignInNext } from "#lib/server/auth/sign-in-next.js";
 
 // Rate limit: 10 authentication attempts per hour per email
 const authBucket = new RefillingTokenBucket<string>(10, 60 * 60);
@@ -65,8 +66,13 @@ export const verifyAuthentication = command(
   v.any(), // AuthenticationResponseJSON from SimpleWebAuthn
   async (
     response,
-  ): Promise<{ success: boolean; user: { id: string; email: string; adminRole: "none" | "readonly" | "admin" } }> => {
-    const { cookies, request, getClientAddress, locals } = getRequestEvent();
+  ): Promise<{
+    success: boolean;
+    redirectTo: string;
+    user: { id: string; email: string; adminRole: "none" | "readonly" | "admin" };
+  }> => {
+    const event = getRequestEvent();
+    const { cookies, request, getClientAddress, locals } = event;
     const LL = getLL(locals.locale);
 
     const challenge = cookies.get(challengeCookieName);
@@ -124,6 +130,7 @@ export const verifyAuthentication = command(
 
       return {
         success: true,
+        redirectTo: consumeSignInNext(event),
         user: {
           id: user.id,
           email: user.email,

@@ -1,16 +1,16 @@
 import { redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
-import { route } from "$lib/ROUTES";
-import { db } from "$lib/server/db";
-import * as table from "$lib/server/db/schema";
+import { signInHref } from "#lib/server/auth/sign-in-next.js";
+import { db } from "#lib/server/db/index.js";
+import * as table from "#lib/server/db/schema.js";
 import { eq, desc, gt, gte, and, isNotNull } from "drizzle-orm";
-import { getUserSecondaryEmails, isSecondaryEmailValid } from "$lib/server/auth/secondary-email";
-import { BLOCKING_MEMBER_STATUSES } from "$lib/shared/enums";
-import { checkAutoApprovalEligibility } from "$lib/server/payment/auto-approval";
+import { getUserSecondaryEmails, isSecondaryEmailValid } from "#lib/server/auth/secondary-email.js";
+import { BLOCKING_MEMBER_STATUSES } from "#lib/shared/enums.js";
+import { checkAutoApprovalEligibility } from "#lib/server/payment/auto-approval.js";
 
 export const load: PageServerLoad = async (event) => {
   if (!event.locals.user) {
-    return redirect(302, route("/[locale=locale]/sign-in", { locale: event.locals.locale }));
+    return redirect(302, signInHref(event));
   }
 
   const user = event.locals.user;
@@ -71,7 +71,7 @@ export const load: PageServerLoad = async (event) => {
 
   const secondaryEmails = await getUserSecondaryEmails(user.id);
   const aaltoSecondaryEmail = secondaryEmails.find((e) => e.domain === "aalto.fi");
-  const hasValidSecondaryAalto = aaltoSecondaryEmail ? isSecondaryEmailValid(aaltoSecondaryEmail) : false;
+  const hasValidSecondaryAalto = !!aaltoSecondaryEmail && isSecondaryEmailValid(aaltoSecondaryEmail);
   const hasExpiredSecondaryAalto = aaltoSecondaryEmail && !isSecondaryEmailValid(aaltoSecondaryEmail);
 
   // Primary email is always considered valid (no expiration tracking for primary)

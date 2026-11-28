@@ -1,7 +1,7 @@
 import { test, expect } from "./fixtures/db";
 import type { Page } from "@playwright/test";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import * as table from "$lib/server/db/schema";
+import * as table from "#lib/server/db/schema.js";
 import { eq, inArray } from "drizzle-orm";
 import QRCode from "qrcode";
 import { route } from "../src/lib/ROUTES";
@@ -989,6 +989,25 @@ test.describe("Meeting attendance", () => {
     await expect(attendeeRow(adminPage, user.displayName)).toBeVisible();
     const attendees = await db.select().from(table.meetingAttendee).where(eq(table.meetingAttendee.meetingId, id));
     expect(attendees.map((attendee) => attendee.userId)).toEqual([user.id]);
+  });
+
+  test("finds a person by preferred name and logs them under it", async ({ adminPage, db }) => {
+    const id = await createMeeting(db, { started: true });
+    meetingIds.push(id);
+    const user = await createUser(db);
+    userIds.push(user.id);
+    await db.update(table.user).set({ preferredName: "Mitti" }).where(eq(table.user.id, user.id));
+    const displayName = `Mitti ${user.lastName}`;
+    await adminPage.goto(meetingUrl(id));
+
+    const search = adminPage.getByTestId("meeting-search");
+    await search.fill(displayName);
+    await expect(adminPage.getByTestId("search-result").first()).toContainText(displayName);
+    await search.press("Enter");
+
+    await expect(attendeeRow(adminPage, displayName)).toBeVisible();
+    const attendees = await db.select().from(table.meetingAttendee).where(eq(table.meetingAttendee.meetingId, id));
+    expect(attendees.map((attendee) => attendee.displayName)).toEqual([displayName]);
   });
 
   test("keeps the first match selected when the pointer rests over the results", async ({ adminPage, db }) => {

@@ -61,43 +61,43 @@ export default ts.config(
       // Will be replaced by SvelteKit's native solution once it covers same patterns
       "svelte/no-navigation-without-resolve": "off",
 
-      // Prevent direct imports of SvelteKit env - use $lib/server/env instead
+      // Prevent direct imports of SvelteKit env - use #lib/server/env instead
       "no-restricted-imports": [
         "error",
         {
           patterns: [
             {
-              group: ["$env/dynamic/private"],
-              message: "Import from '$lib/server/env' instead to use validated environment variables.",
+              group: ["$app/env/private", "$env/dynamic/private"],
+              message: "Import from '#lib/server/env' instead to use validated environment variables.",
             },
             {
-              group: ["$env/dynamic/public"],
-              message: "Import from '$lib/server/env' instead to use validated environment variables.",
+              group: ["$app/env/public", "$env/dynamic/public"],
+              message: "Import from '#lib/server/env' instead to use validated environment variables.",
             },
           ],
         },
       ],
 
-      // Prevent direct access to process.env - use $lib/server/env instead
+      // Prevent direct access to process.env - use #lib/server/env instead
       "no-restricted-syntax": [
         "error",
         {
           selector: "MemberExpression[object.name='process'][property.name='env']",
           message:
-            "Direct access to process.env is not allowed. Import from '$lib/server/env' instead for type-safe, validated environment variables.",
+            "Direct access to process.env is not allowed. Import from '#lib/server/env' instead for type-safe, validated environment variables.",
         },
         {
           selector: "CallExpression[callee.property.name='toLocaleDateString']",
           message:
-            "Use formatDate() or formatDateRange() from '$lib/utils' instead to ensure consistent locale-FI formatting.",
+            "Use formatDate() or formatDateRange() from '#lib/utils' instead to ensure consistent locale-FI formatting.",
         },
         {
           selector: "CallExpression[callee.property.name='toLocaleString']",
-          message: "Use formatDateTime() from '$lib/utils' instead to ensure consistent locale-FI formatting.",
+          message: "Use formatDateTime() from '#lib/utils' instead to ensure consistent locale-FI formatting.",
         },
         {
           selector: "CallExpression[callee.property.name='toLocaleTimeString']",
-          message: "Use a date formatting helper from '$lib/utils' instead to ensure consistent locale-FI formatting.",
+          message: "Use a date formatting helper from '#lib/utils' instead to ensure consistent locale-FI formatting.",
         },
       ],
     },
@@ -134,6 +134,7 @@ export default ts.config(
       "src/lib/server/db/seed.ts",
       "*.config.{js,ts}",
       "e2e/**/*.ts",
+      "tests/**/*.ts",
       "src/start-with-migrations.ts",
     ],
     rules: {
@@ -145,13 +146,6 @@ export default ts.config(
     files: ["src/lib/ROUTES.ts"],
     rules: {
       "unicorn/no-abusive-eslint-disable": "off",
-    },
-  },
-  // These modules intentionally perform one-time initialization when imported.
-  {
-    files: ["playwright.config.ts", "src/lib/server/i18n.ts"],
-    rules: {
-      "unicorn/no-top-level-side-effects": "off",
     },
   },
 );

@@ -1,14 +1,15 @@
-import { sequence } from "@sveltejs/kit/hooks";
-import type { Handle, ServerInit } from "@sveltejs/kit";
 import { redirect } from "@sveltejs/kit";
-import * as auth from "$lib/server/auth/session.js";
-import { userHasAdminAccess } from "$lib/server/auth/admin";
-import { baseLocale, locales, preferredLanguageToLocale, type Locale } from "$lib/i18n/routing";
-import { dev } from "$app/environment";
+import { sequence, type Handle, type ServerInit } from "@sveltejs/kit/hooks";
+import * as auth from "#lib/server/auth/session.js";
+import { userHasAdminAccess } from "#lib/server/auth/admin.js";
+import { baseLocale, locales, preferredLanguageToLocale, type Locale } from "#lib/i18n/routing.js";
+import { dev } from "$app/env";
 import cron from "node-cron";
-import { cleanupExpiredTokens, cleanupInactiveUsers, cleanupOldAuditLogs } from "$lib/server/db/cleanup";
+import { cleanupExpiredTokens, cleanupInactiveUsers, cleanupOldAuditLogs } from "#lib/server/db/cleanup.js";
 import { createInitialModeExpression } from "mode-watcher";
-import { getCustomizations } from "$lib/server/customization/cache";
+import { getCustomizations } from "#lib/server/customization/cache.js";
+import { getOidcProvider } from "#lib/server/oidc/provider.js";
+import { env } from "#lib/server/env.js";
 
 const handleCustomizations: Handle = async ({ event, resolve }) => {
   event.locals.customizations = await getCustomizations();
@@ -49,9 +50,11 @@ const handleLocaleRedirect: Handle = ({ event, resolve }) => {
 
   const pathname = event.url.pathname;
 
-  // Skip redirect for API routes, static assets, and SvelteKit internals
+  // Skip redirect for API routes, OIDC protocol endpoints, static assets, and SvelteKit internals
   if (
     pathname.startsWith("/api/") ||
+    pathname.startsWith("/oidc/") ||
+    pathname.startsWith("/.well-known/") ||
     pathname.startsWith("/_app/") ||
     /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot)$/.test(pathname)
   ) {
@@ -80,9 +83,18 @@ const handleLocaleRedirect: Handle = ({ event, resolve }) => {
   redirect(302, `/${targetLocale}${pathname}${event.url.search}`);
 };
 
+/** Locale for pages outside /{locale} (the OIDC pages): the user's preference, then the browser's. */
+function localeFromRequest(event: Parameters<Handle>[0]["event"]): Locale {
+  const preferred = event.locals.user ? preferredLanguageToLocale(event.locals.user.preferredLanguage) : null;
+  if (preferred) return preferred;
+  const accepted = (event.request.headers.get("accept-language") ?? "")
+    .split(",")
+    .map((part) => part.split(";", 1)[0]?.trim().slice(0, 2).toLowerCase());
+  return accepted.find((lang): lang is Locale => locales.includes(lang as Locale)) ?? baseLocale;
+}
+
 const handleI18n: Handle = ({ event, resolve }) => {
-  const locale = (event.params.locale as string) || baseLocale;
-  event.locals.locale = locale as typeof baseLocale;
+  event.locals.locale = (event.params.locale as Locale | undefined) ?? localeFromRequest(event);
 
   return resolve(event, {
     transformPageChunk: ({ html }) => {
@@ -96,7 +108,18 @@ const handleI18n: Handle = ({ event, resolve }) => {
 const handleSecurityHeaders: Handle = async ({ event, resolve }) => {
   const response = await resolve(event);
 
-  // Set additional security headers not covered by CSP config in `svelte.config.js`
+  // The consent forms post to this site, which then redirects to the client app. CSP form-action also
+  // applies to those redirects, so allow the client's registered redirect origins on that page.
+  const redirectOrigins = event.locals.oidcRedirectOrigins;
+  const csp = response.headers.get("content-security-policy");
+  if (redirectOrigins?.length && csp) {
+    response.headers.set(
+      "content-security-policy",
+      csp.replace(/form-action [^;]+/, `form-action 'self' ${redirectOrigins.join(" ")}`),
+    );
+  }
+
+  // Set additional security headers not covered by CSP config in `vite.config.ts`
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -130,6 +153,9 @@ export const handle: Handle = sequence(
 );
 
 export const init: ServerInit = () => {
+  // Create the OIDC provider up front; src/oidc-mount.ts serves its endpoints outside SvelteKit
+  if (env.OIDC_ENABLED) getOidcProvider();
+
   // Warm up customization cache
   void getCustomizations().catch((err) => console.error("[Init] Failed to warm Customization cache:", err));
 

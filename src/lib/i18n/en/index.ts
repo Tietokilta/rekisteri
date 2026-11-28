@@ -11,6 +11,7 @@ const en = {
     title: "Navigation",
     dashboard: "Member card",
     membership: "Membership history",
+    buyMembership: "Buy membership",
     settings: "Settings",
     profile: "Profile",
     passkeys: "Passkeys",
@@ -26,6 +27,7 @@ const en = {
       settings: "Settings",
     },
     signOut: "Sign out",
+    applications: "Connected Apps",
   },
 
   // Dashboard
@@ -43,6 +45,20 @@ const en = {
     completeProfile: "Go to profile",
     paymentSuccess: "Payment successful!",
     paymentSuccessDescription: "Your membership will be updated shortly.",
+    onboarding: {
+      title: "Apply for membership",
+      done: "Done",
+      detailsTitle: "Your details",
+      detailsDescription: "Name and home municipality",
+      detailsAction: "Fill in your details",
+      detailsEdit: "Edit",
+      membershipTitle: "Choose a membership type",
+      membershipDescription: "If you study at Aalto, also verify your aalto.fi email address.",
+      membershipAction: "Choose membership",
+      paymentTitle: "Pay the membership fee",
+      decisionTitle: "Board approval",
+      decisionDescription: "You'll get an email once your membership is approved.",
+    },
   },
 
   // Member Card
@@ -71,6 +87,15 @@ const en = {
     emails: {
       title: "Emails",
       description: "Manage secondary emails",
+    },
+    applications: {
+      title: "Connected Applications",
+      description: "Manage applications that have been granted access to your account data.",
+      noGrants: "You haven't granted access to any third-party applications.",
+      revoke: "Revoke Access",
+      revokedSuccess: "Access revoked successfully",
+      grantedOn: "Granted on",
+      scopes: "Granted Permissions",
     },
   },
 
@@ -215,6 +240,8 @@ Best regards,
     editInfo: "Edit your information",
     email: "Email",
     firstNames: "First names",
+    preferredName: "Preferred name (optional)",
+    preferredNameDescription: "The first name you go by. If left empty, we use your first names.",
     lastName: "Last name",
     homeMunicipality: "Municipality of residence",
     preferredLanguage: "Preferred language (optional)",
@@ -414,6 +441,7 @@ Best regards,
         organization: "Organization",
         resignation: "Resignation & Rules",
         privacyPolicy: "Privacy Policy",
+        oidcClients: "OpenID Connect",
       },
       brandingDefaults: {
         title: "General Branding",
@@ -457,6 +485,57 @@ Best regards,
         current: "Current:",
       },
       save: "Save customizations",
+
+      oidc: {
+        title: "OIDC Applications",
+        description: "Allow authentication to a third party app with the member registry user account.",
+        newClient: "New application",
+        emptyState: "No OIDC client applications registered yet.",
+        clientId: "Client ID",
+        claims: "Claims",
+        redirectUris: "Redirect URIs",
+        endpoints: {
+          button: "Endpoints",
+          title: "OIDC Endpoints",
+          description: "Public OIDC endpoints for this identity provider.",
+        },
+        form: {
+          createTitle: "Create new application",
+          editTitle: "Edit: {name}",
+          applicationName: "Application name",
+          applicationNamePlaceholder: "e.g. Guild Forum",
+          redirectUrisPlaceholder: "e.g. https://example.com/oauth/callback",
+          openidClaims: "OpenID claims",
+          membersOnly: "Members only",
+          membersOnlyDescription: "Only users with an active membership can sign in to this application.",
+        },
+        secret: {
+          newTitle: "New client secret generated",
+          newDescription: "Please copy this secret now. It will not be shown again:",
+          regenerate: "Regenerate secret",
+          regenerateTitle: "Regenerate client secret?",
+          regenerateWarning:
+            "Regenerating the secret will invalidate the current client secret and immediately revoke all active tokens for this application. This action cannot be undone.",
+        },
+        delete: {
+          title: "Delete application?",
+          description:
+            "Are you sure you want to delete this OIDC application? All registered redirect URIs, grants, and active tokens associated with this application will be permanently removed. This action cannot be undone.",
+        },
+        toast: {
+          copiedToClipboard: "Copied to clipboard",
+          createSuccess: "OIDC client created",
+          updateSuccess: "OIDC client updated",
+          deleteSuccess: "OIDC client deleted",
+          newSecret: "New client secret generated!",
+        },
+        error: {
+          clientNotFound: "Client application not found.",
+          unauthorized: "Unauthorized",
+          interactionNotFound: "Consent session not found or expired.",
+          interactionExpired: "Consent session has expired.",
+        },
+      },
     },
 
     members: {
@@ -831,8 +910,8 @@ Best regards,
       shortRecess: "Short recess",
       longRecess: "Long recess",
       startRecess: "Start recess",
-      startShortRecess: "Short recess: check out only those who leave",
-      startLongRecess: "Long recess: check everyone out now",
+      shortRecessHint: "Check out only those who leave",
+      longRecessHint: "Check everyone out now; check returning people back in",
       endRecess: "Resume meeting",
       recessMode: "Mode",
       recessStart: "Recess start",
@@ -952,7 +1031,31 @@ Best regards,
     },
   },
 
-  // Common
+  // OIDC
+  oidc: {
+    consent: {
+      title: "OIDC Authorization",
+      introduction: "This application is requesting access to your information.",
+      signInPrompt: "Please sign in to proceed.",
+      signInAction: "Go to sign in",
+      requestedPermissions: "Requested permissions",
+      readOnly: "Read",
+      readWrite: "Read & Write",
+      proceedNotice: "By proceeding you allow the application to access all requested permissions listed above.",
+      allowAccess: "Allow access",
+      deny: "Deny",
+      membersOnly: "This application is only for members with an active membership.",
+      getMembership: "Get a membership",
+      reauthRequired: "This application asks you to sign in again before continuing.",
+      signInAgain: "Sign in again",
+    },
+    error: {
+      title: "Authentication Error",
+      genericDescription:
+        "An error occurred during authentication. Application administrators can investigate this issue using the error identifier code.",
+      errorCode: "Error Identifier Code",
+    },
+  }, // Common
   common: {
     save: "Save",
     delete: "Delete",
@@ -964,6 +1067,11 @@ Best regards,
     select: "Select",
     loading: "Loading...",
     optional: "optional",
+    onePerLine: "(one per line)",
+    copyUri: "Copy URI",
+    required: "Required",
+    close: "Close",
+    done: "Done",
   },
 
   // Error page

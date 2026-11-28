@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { LL } from "$lib/i18n/i18n-svelte";
-  import { Badge } from "$lib/components/ui/badge";
-  import { Button } from "$lib/components/ui/button";
-  import { Input } from "$lib/components/ui/input";
-  import { matchesSearchTokens } from "$lib/utils";
-  import { singleLine } from "$lib/shared/name";
+  import { LL } from "#lib/i18n/i18n-svelte.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { formatDisplayName, matchesSearchTokens } from "#lib/utils.js";
+  import { singleLine } from "#lib/shared/name.js";
   import type { AttendeeRow, RecordTarget } from "./types";
   import type { Registry, RegistryUser } from "./registry.svelte";
 
@@ -19,6 +19,7 @@
     disabled,
     started,
     typeName,
+    typeColor,
     onAct,
   }: {
     attendees: AttendeeRow[];
@@ -26,6 +27,7 @@
     disabled: boolean;
     started: boolean;
     typeName: (id: string | null) => string;
+    typeColor: (id: string | null) => string;
     onAct: (target: RecordTarget, direction: "in" | "out") => void;
   } = $props();
 
@@ -44,20 +46,26 @@
     const local = attendees
       .filter((person) => {
         const user = person.userId ? userById.get(person.userId) : undefined;
-        return matchesSearchTokens(trimmed, [person.displayName, user?.firstNames, user?.lastName, user?.email]);
+        return matchesSearchTokens(trimmed, [
+          person.displayName,
+          user?.firstNames,
+          user?.preferredName,
+          user?.lastName,
+          user?.email,
+        ]);
       })
       .slice(0, 8)
       .map((attendee): Row => ({ key: `attendee:${attendee.id}`, kind: "attendee", attendee }));
     const knownUsers = new Set(attendees.map((person) => person.userId).filter(Boolean));
     const matches = registry.users
       .filter((user) => !knownUsers.has(user.id))
-      .filter((user) => matchesSearchTokens(trimmed, [user.firstNames, user.lastName, user.email]))
+      .filter((user) => matchesSearchTokens(trimmed, [user.firstNames, user.preferredName, user.lastName, user.email]))
       .slice(0, 10)
       .map((user): Row => ({
         key: `user:${user.id}`,
         kind: "user",
         user,
-        name: [user.firstNames, user.lastName].filter(Boolean).join(" ") || user.email,
+        name: formatDisplayName(user),
       }));
     // No guest row while the registry loads (so a member isn't added as a guest), or for an email address
     // Also none when the name is already a guest here, so the same person isn't split across two rows
@@ -65,9 +73,9 @@
       (person) => person.isGuest && singleLine(person.displayName).toLowerCase() === trimmed.toLowerCase(),
     );
     const guest: Row[] =
-      registry.status !== "loading" && !trimmed.includes("@") && !existingGuest
-        ? [{ key: "guest", kind: "guest", name: trimmed }]
-        : [];
+      registry.status === "loading" || trimmed.includes("@") || existingGuest
+        ? []
+        : [{ key: "guest", kind: "guest", name: trimmed }];
     return [...local, ...matches, ...guest];
   });
 
@@ -146,18 +154,22 @@
           data-testid="search-result"
           aria-selected={index === highlighted}
           class={[
-            "flex items-center gap-3 border-l-4 px-3 py-2",
+            "flex flex-wrap items-center gap-x-3 gap-y-1.5 border-l-4 px-3 py-2 sm:flex-nowrap",
             index === highlighted ? "border-l-primary bg-primary/10" : "border-l-transparent hover:bg-muted/50",
           ]}
         >
           {#if row.kind === "attendee"}
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
               <p class="truncate font-medium">{row.attendee.displayName}</p>
-              <p class="truncate text-xs text-muted-foreground">
-                {row.attendee.isGuest ? $LL.admin.meetings.guest() : typeName(row.attendee.typeId)}
+              <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span class={["size-2 shrink-0 rounded-full", typeColor(row.attendee.typeId)]} aria-hidden="true"
+                ></span>
+                <span class="truncate">
+                  {row.attendee.isGuest ? $LL.admin.meetings.guest() : typeName(row.attendee.typeId)}
+                </span>
               </p>
             </div>
-            <Badge variant={row.attendee.status === "present" ? "default" : "outline"}>
+            <Badge class="ml-auto sm:ml-0" variant={row.attendee.status === "present" ? "default" : "outline"}>
               {row.attendee.status === "present"
                 ? $LL.admin.meetings.present()
                 : row.attendee.status === "pending"
@@ -176,13 +188,16 @@
               {#if index === highlighted}{@render enterHint()}{/if}</Button
             >
           {:else if row.kind === "user"}
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
               <p class="truncate font-medium">{row.name}</p>
-              <p class="truncate text-xs text-muted-foreground">
-                {row.user.email} · {typeName(row.user.membershipTypeId)}
+              <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span class={["size-2 shrink-0 rounded-full", typeColor(row.user.membershipTypeId)]} aria-hidden="true"
+                ></span>
+                <span class="truncate">{row.user.email} · {typeName(row.user.membershipTypeId)}</span>
               </p>
             </div>
             <Button
+              class="ml-auto sm:ml-0"
               size="sm"
               variant={index === highlighted ? "default" : "outline"}
               {disabled}
@@ -190,10 +205,11 @@
               >{$LL.admin.meetings.checkIn()}{#if index === highlighted}{@render enterHint()}{/if}</Button
             >
           {:else}
-            <p class="min-w-0 flex-1 text-sm text-muted-foreground">
+            <p class="min-w-0 basis-full text-sm break-words text-muted-foreground sm:flex-1 sm:basis-0">
               {$LL.admin.meetings.addGuestNamed({ name: row.name })}
             </p>
             <Button
+              class="ml-auto sm:ml-0"
               size="sm"
               variant={index === highlighted ? "default" : "outline"}
               {disabled}

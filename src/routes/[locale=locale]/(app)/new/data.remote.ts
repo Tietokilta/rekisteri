@@ -1,13 +1,13 @@
 import { error, redirect } from "@sveltejs/kit";
 import { form, getRequestEvent } from "$app/server";
-import { db } from "$lib/server/db";
-import * as table from "$lib/server/db/schema";
+import { db } from "#lib/server/db/index.js";
+import * as table from "#lib/server/db/schema.js";
 import { eq, desc, inArray, and } from "drizzle-orm";
-import { createSession } from "$lib/server/payment/session";
-import { getUserSecondaryEmails, isSecondaryEmailValid } from "$lib/server/auth/secondary-email";
+import { createSession } from "#lib/server/payment/session.js";
+import { getUserSecondaryEmails, isSecondaryEmailValid } from "#lib/server/auth/secondary-email.js";
 import { payMembershipSchema } from "./schema";
-import { BLOCKING_MEMBER_STATUSES } from "$lib/shared/enums";
-import { getLL } from "$lib/server/i18n";
+import { BLOCKING_MEMBER_STATUSES } from "#lib/shared/enums.js";
+import { getLL } from "#lib/server/i18n.js";
 
 export const payMembership = form(payMembershipSchema, async ({ membershipId, description }) => {
   const event = getRequestEvent();
@@ -53,7 +53,7 @@ export const payMembership = form(payMembershipSchema, async ({ membershipId, de
     // Check secondary emails
     const secondaryEmails = await getUserSecondaryEmails(event.locals.user.id);
     const aaltoEmail = secondaryEmails.find((e) => e.domain === "aalto.fi");
-    const hasValidSecondaryAalto = aaltoEmail ? isSecondaryEmailValid(aaltoEmail) : false;
+    const hasValidSecondaryAalto = !!aaltoEmail && isSecondaryEmailValid(aaltoEmail);
 
     // Primary email is always valid, secondary needs verification check
     const hasValidAaltoEmail = isPrimaryAalto || hasValidSecondaryAalto;
@@ -72,5 +72,5 @@ export const payMembership = form(payMembershipSchema, async ({ membershipId, de
   if (!paymentSession?.url) {
     error(400, LL.membership.paymentSessionFailed());
   }
-  redirect(303, paymentSession.url);
+  redirect(303, paymentSession.url, { external: true });
 });
