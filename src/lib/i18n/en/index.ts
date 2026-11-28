@@ -652,8 +652,8 @@ Best regards,
         active: "Active",
         resigned: "Resigned",
         rejected: "Rejected",
-        awaitingApproval: "Awaiting Approval",
-        awaitingPayment: "Awaiting Payment",
+        awaitingApproval: "Awaiting approval",
+        awaitingPayment: "Awaiting payment",
 
         // Column headers
         name: "Name",
@@ -913,6 +913,15 @@ Best regards,
         overlappingMembershipsError: "Merge failed: both users have memberships for the same period",
         noOverlappingMemberships: "No overlapping memberships - merge is safe",
         checkingMemberships: "Checking memberships...",
+      },
+      yearStrip: {
+        caption: "Memberships by academic year",
+        merged: "After merging",
+        empty: "Neither account has any memberships.",
+        blocksMerge: "Blocks the merge",
+        conflictTitle: "These accounts can't be merged yet",
+        conflictDescription:
+          "Both hold the same membership as active or pending: {memberships}. Mark one as resigned or rejected in the member registry, then try again.",
       },
     },
 

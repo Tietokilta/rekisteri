@@ -920,6 +920,15 @@ Terveisin,
         noOverlappingMemberships: "Ei päällekkäisiä jäsenyyksiä - yhdistäminen on turvallista",
         checkingMemberships: "Tarkistetaan jäsenyyksiä...",
       },
+      yearStrip: {
+        caption: "Jäsenyydet lukuvuosittain",
+        merged: "Yhdistämisen jälkeen",
+        empty: "Kummallakaan tilillä ei ole jäsenyyksiä.",
+        blocksMerge: "Estää yhdistämisen",
+        conflictTitle: "Tilejä ei voi vielä yhdistää",
+        conflictDescription:
+          "Molemmilla on sama jäsenyys voimassa tai kesken: {memberships}. Merkitse toinen eronneeksi tai hylätyksi jäsenrekisterissä ja yritä sitten uudelleen.",
+      },
     },
 
     verifyQr: {

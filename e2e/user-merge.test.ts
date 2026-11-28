@@ -5,6 +5,7 @@ import * as table from "#lib/server/db/schema.js";
 import { relations } from "#lib/server/db/relations.js";
 import { eq, and, inArray } from "drizzle-orm";
 import { generateUserId } from "../src/lib/server/auth/utils";
+import { formatAcademicYear } from "#lib/shared/membership-years.js";
 
 test.describe("User Merge Feature", () => {
   let db: ReturnType<typeof drizzle>;
@@ -140,21 +141,14 @@ test.describe("User Merge Feature", () => {
     });
 
     test("cannot merge when overlapping memberships exist", async ({ adminPage }) => {
-      // Add the same membership to both users
-      await db.insert(table.member).values([
-        {
-          id: generateUserId(),
-          userId: primaryUser.id,
-          membershipId: membershipId,
-          status: "active",
-        },
-        {
-          id: generateUserId(),
-          userId: secondaryUser.id,
-          membershipId: membershipId,
-          status: "active",
-        },
-      ]);
+      // The dialog blocks a conflict it can see, so the second membership is added only after
+      // reaching the last step: the server must still refuse the merge.
+      await db.insert(table.member).values({
+        id: generateUserId(),
+        userId: primaryUser.id,
+        membershipId: membershipId,
+        status: "active",
+      });
 
       await adminPage.goto("/fi/admin/users");
 
@@ -201,6 +195,13 @@ test.describe("User Merge Feature", () => {
       const emailInputs = mergeWizard.locator('input[type="email"]');
       await emailInputs.first().fill(primaryUser.email);
       await emailInputs.last().fill(secondaryUser.email);
+
+      await db.insert(table.member).values({
+        id: generateUserId(),
+        userId: secondaryUser.id,
+        membershipId: membershipId,
+        status: "active",
+      });
 
       // Click merge button using testid
       await adminPage.getByTestId("merge-submit-button").click();
@@ -604,6 +605,119 @@ test.describe("User Merge Feature", () => {
 
       // Should be back on step 1
       await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
+    });
+  });
+
+  test.describe("Membership year strip", () => {
+    let primaryUser: { id: string; email: string };
+    let secondaryUser: { id: string; email: string };
+    let years: number[];
+    let membershipIds: string[];
+
+    test.beforeEach(async () => {
+      const uniqueId = crypto.randomUUID();
+      primaryUser = { id: generateUserId(), email: `strip-primary-${uniqueId}@example.com` };
+      secondaryUser = { id: generateUserId(), email: `strip-secondary-${uniqueId}@example.com` };
+      await db.insert(table.user).values([
+        { id: primaryUser.id, email: primaryUser.email, firstNames: "Strip", lastName: "Primary", adminRole: "none" },
+        {
+          id: secondaryUser.id,
+          email: secondaryUser.email,
+          firstNames: "Strip",
+          lastName: "Secondary",
+          adminRole: "none",
+        },
+      ]);
+      // Own memberships in the 1900s, so other workers' data can't shift the years. A random
+      // minute keeps (type, start time) unique across parallel runs.
+      const firstYear = 1900 + Math.floor(Math.random() * 90);
+      const minute = Math.floor(Math.random() * 60);
+      years = [firstYear, firstYear + 1, firstYear + 2];
+      const memberships = years.map((year) => ({
+        id: crypto.randomUUID(),
+        membershipTypeId: "varsinainen-jasen",
+        startTime: new Date(Date.UTC(year, 7, 1, 6, minute)),
+        endTime: new Date(Date.UTC(year + 1, 6, 31, 6, minute)),
+      }));
+      await db.insert(table.membership).values(memberships);
+      membershipIds = memberships.map((m) => m.id);
+      const [first, second, third] = memberships;
+      if (!first || !second || !third) throw new Error("unreachable");
+      await db.insert(table.member).values([
+        { id: crypto.randomUUID(), userId: primaryUser.id, membershipId: first.id, status: "active" },
+        // Both accounts paid for the same year: the merge is rejected
+        { id: crypto.randomUUID(), userId: primaryUser.id, membershipId: second.id, status: "active" },
+        { id: crypto.randomUUID(), userId: secondaryUser.id, membershipId: second.id, status: "active" },
+        // Resigned doesn't block, even though primary holds nothing that year
+        { id: crypto.randomUUID(), userId: secondaryUser.id, membershipId: third.id, status: "resigned" },
+      ]);
+    });
+
+    test.afterEach(async () => {
+      await db.delete(table.member).where(inArray(table.member.userId, [primaryUser.id, secondaryUser.id]));
+      await db.delete(table.user).where(inArray(table.user.id, [primaryUser.id, secondaryUser.id]));
+      await db.delete(table.membership).where(inArray(table.membership.id, membershipIds));
+    });
+
+    test("shows both accounts by year and highlights the blocking membership", async ({ adminPage }) => {
+      await adminPage.goto("/fi/admin/users");
+      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
+      await adminPage
+        .getByRole("row")
+        .filter({ hasText: primaryUser.email })
+        .getByRole("button", { name: "Yhdistä käyttäjät" })
+        .click();
+      const mergeWizard = adminPage.getByTestId("merge-wizard");
+      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
+      await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
+
+      const strip = mergeWizard.getByTestId("membership-year-strip");
+      const [firstYear, secondYear, thirdYear] = years as [number, number, number];
+      const cell = (row: string, year: number) => strip.locator(`tr[data-row="${row}"] td[data-year="${year}"]`);
+
+      await expect(strip.getByRole("columnheader", { name: formatAcademicYear(firstYear) })).toBeVisible();
+      await expect(strip.getByRole("rowheader", { name: primaryUser.email })).toBeVisible();
+      await expect(strip.getByRole("rowheader", { name: secondaryUser.email })).toBeVisible();
+
+      await expect(cell("primary", firstYear).locator("li")).toHaveAttribute("data-status", "active");
+      await expect(cell("secondary", firstYear).locator("li")).toHaveCount(0);
+      await expect(cell("secondary", secondYear).locator("li")).toHaveAttribute("data-status", "active");
+
+      // The merged row holds everything; only the duplicated blocking membership is highlighted
+      await expect(cell("merged", firstYear).locator("li")).toHaveCount(1);
+      await expect(cell("merged", secondYear).locator("li[data-conflict]")).toHaveCount(2);
+      await expect(cell("merged", secondYear)).toHaveAttribute("data-conflict", "true");
+      await expect(cell("merged", thirdYear).locator("li")).toHaveAttribute("data-status", "resigned");
+      await expect(cell("merged", thirdYear)).not.toHaveAttribute("data-conflict");
+      await expect(cell("primary", secondYear)).not.toHaveAttribute("data-conflict");
+
+      await expect(mergeWizard.getByTestId("merge-membership-conflicts")).toContainText(formatAcademicYear(secondYear));
+      // Stepping on would only fail at the final step
+      await expect(mergeWizard.getByRole("button", { name: "Seuraava" })).toBeDisabled();
+    });
+
+    test("shows no conflict when the shared membership no longer blocks", async ({ adminPage }) => {
+      await db
+        .update(table.member)
+        .set({ status: "resigned" })
+        .where(and(eq(table.member.userId, secondaryUser.id), eq(table.member.status, "active")));
+
+      await adminPage.goto("/fi/admin/users");
+      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
+      await adminPage
+        .getByRole("row")
+        .filter({ hasText: primaryUser.email })
+        .getByRole("button", { name: "Yhdistä käyttäjät" })
+        .click();
+      const mergeWizard = adminPage.getByTestId("merge-wizard");
+      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
+      await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
+
+      const strip = mergeWizard.getByTestId("membership-year-strip");
+      await expect(strip.locator(`tr[data-row="merged"] td[data-year="${years[1]}"] li`)).toHaveCount(2);
+      await expect(strip.locator("[data-conflict]")).toHaveCount(0);
+      await expect(mergeWizard.getByTestId("merge-membership-conflicts")).toHaveCount(0);
+      await expect(mergeWizard.getByRole("button", { name: "Seuraava" })).toBeEnabled();
     });
   });
 

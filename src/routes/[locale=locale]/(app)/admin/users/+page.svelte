@@ -14,7 +14,13 @@
   import X from "@lucide/svelte/icons/x";
   import AlertCircle from "@lucide/svelte/icons/alert-circle";
   import CheckCircle from "@lucide/svelte/icons/check-circle-2";
-  import { updateUserRole, mergeUsers, mergeMeetingConflicts } from "./data.remote";
+  import { updateUserRole, mergeUsers, mergeMeetingConflicts, mergeMembershipHistory } from "./data.remote";
+  import MembershipYearStrip from "#lib/components/membership-year-strip.svelte";
+  import {
+    academicYearsCovered,
+    findBlockingMergeConflicts,
+    formatAcademicYear,
+  } from "#lib/shared/membership-years.js";
   import { toast } from "svelte-sonner";
   import { refreshAll } from "$app/navigation";
   import { formatFullName, matchesSearchTokens } from "#lib/utils.js";
@@ -77,6 +83,20 @@
         u.id !== primaryUser?.id &&
         matchesSearchTokens(secondarySearchQuery, [u.email, u.firstNames, u.preferredName, u.lastName]),
     ),
+  );
+
+  // Same arguments as the strip's query in step 2, so this reads the same cached result
+  const mergeHistory = $derived(
+    primaryUser && secondaryUser
+      ? mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })
+      : undefined,
+  );
+  // Wait for the strip before letting the admin on. If it fails to load, the server check still applies.
+  const mergeBlocked = $derived(
+    !mergeHistory ||
+      mergeHistory.loading ||
+      (!!mergeHistory.current &&
+        findBlockingMergeConflicts(mergeHistory.current.primary, mergeHistory.current.secondary).length > 0),
   );
 
   async function handleMerge() {
@@ -311,6 +331,32 @@
               </div>
             </div>
 
+            {#await mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })}
+              <p class="text-sm text-muted-foreground">{$LL.admin.users.merge.checkingMemberships()}</p>
+            {:then history}
+              {@const conflicts = findBlockingMergeConflicts(history.primary, history.secondary)}
+              <MembershipYearStrip
+                primary={{ label: primaryUser.email, members: history.primary }}
+                secondary={{ label: secondaryUser.email, members: history.secondary }}
+              />
+              {#if conflicts.length > 0}
+                <Alert.Root variant="destructive" data-testid="merge-membership-conflicts">
+                  <AlertCircle class="size-4" />
+                  <Alert.Title>{$LL.admin.users.yearStrip.conflictTitle()}</Alert.Title>
+                  <Alert.Description>
+                    {$LL.admin.users.yearStrip.conflictDescription({
+                      memberships: conflicts
+                        .map(({ secondary: m }) => {
+                          const name = $locale === "fi" ? m.membershipTypeName.fi : m.membershipTypeName.en;
+                          return `${name} ${academicYearsCovered(m.startTime, m.endTime).map(formatAcademicYear).join(", ")}`;
+                        })
+                        .join(", "),
+                    })}
+                  </Alert.Description>
+                </Alert.Root>
+              {/if}
+            {/await}
+
             <Alert.Root>
               <CheckCircle class="size-4" />
               <Alert.Title>{$LL.admin.users.merge.willBeMerged()}</Alert.Title>
@@ -342,7 +388,7 @@
 
             <div class="flex gap-2">
               <Button variant="outline" onclick={previousStep}>{$LL.admin.users.merge.previous()}</Button>
-              <Button onclick={nextStep}>{$LL.admin.users.merge.next()}</Button>
+              <Button onclick={nextStep} disabled={mergeBlocked}>{$LL.admin.users.merge.next()}</Button>
             </div>
           </div>
         {/if}
