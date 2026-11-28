@@ -191,6 +191,7 @@ const en = {
 If this was you, you don't need to do anything.
 
 If you don't recognize the address, remove it from your account: {emailsUrl}
+Removing it also signs out every other device signed in to your account.
 While you're there, check your passkeys: {passkeysUrl}
 
 Need help? Contact the board: {contactEmail}
