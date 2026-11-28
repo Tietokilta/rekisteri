@@ -954,6 +954,34 @@ Terveisin,
         conflictDescription:
           "Molemmilla on sama jäsenyys voimassa tai kesken: {memberships}. Merkitse toinen eronneeksi tai hylätyksi jäsenrekisterissä ja yritä sitten uudelleen.",
       },
+      suggestions: {
+        title: "Yhdistämisehdotukset",
+        description:
+          "Tilit, jotka todennäköisesti kuuluvat samalle henkilölle. Ensin parit, joissa vain toisella tilillä on tämän kauden jäsenyys.",
+        count: "{count} {{pari|paria}}",
+        blocksRenewal: "Maksettu vain toisella tilillä",
+        blocksRenewalHint:
+          "Vain toisella tilillä on tämän kauden jäsenyys, joten toisen tilin jäsenyys näyttää jääneen uusimatta.",
+        weak: "Heikko osuma",
+        weakHint: "Vain @-merkkiä edeltävä osa täsmää. Esimerkiksi info@-osoitteet täsmäävät näin sattumalta.",
+        sameName: "Sama nimi",
+        sharedAddress: "Yhteinen osoite: {address}",
+        sameLocalPart: "Sama osoitteen alku: {localPart}@",
+        commonName: "Yleinen nimi: {count} tiliä",
+        pastOverlap: "Molemmilla sama jäsenyys",
+        pastOverlapHint:
+          "Molemmilla tileillä on sama jäsenyys voimassa tai kesken, joten kyse on todennäköisesti eri henkilöistä.",
+        showYears: "Jäsenyysvuodet",
+        review: "Avaa yhdistäminen",
+        dismiss: "Eri henkilöt",
+        dismissed: "Ehdotus piilotettu",
+        dismissFailed: "Ehdotuksen piilottaminen epäonnistui",
+        showMore: "Näytä {count} lisää",
+        loading: "Etsitään saman henkilön tilejä…",
+        loadFailed: "Ehdotuksia ei voitu ladata",
+        likelyMatches: "Todennäköiset osumat",
+        badge: "{count} {{yhdistämisehdotus|yhdistämisehdotusta}}",
+      },
     },
 
     verifyQr: {

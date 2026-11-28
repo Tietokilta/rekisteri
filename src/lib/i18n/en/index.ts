@@ -948,6 +948,34 @@ Best regards,
         conflictDescription:
           "Both hold the same membership as active or pending: {memberships}. Mark one as resigned or rejected in the member registry, then try again.",
       },
+      suggestions: {
+        title: "Suggested merges",
+        description:
+          "Accounts that probably belong to the same person. Pairs where only one account has this period's membership come first.",
+        count: "{count} {{pair|pairs}}",
+        blocksRenewal: "Paid on one account only",
+        blocksRenewalHint:
+          "Only one account has this period's membership, so the other one looks like it hasn't renewed.",
+        weak: "Weak match",
+        weakHint: "Only the part before @ matches, which addresses like info@ share by chance.",
+        sameName: "Same name",
+        sharedAddress: "Shared address: {address}",
+        sameLocalPart: "Same email prefix: {localPart}@",
+        commonName: "Common name: {count} accounts",
+        pastOverlap: "Same membership on both",
+        pastOverlapHint:
+          "Both accounts have the same membership active or pending, so they're likely two different people.",
+        showYears: "Membership years",
+        review: "Review merge",
+        dismiss: "Different people",
+        dismissed: "Suggestion dismissed",
+        dismissFailed: "Couldn't dismiss the suggestion",
+        showMore: "Show {count} more",
+        loading: "Looking for accounts of the same person…",
+        loadFailed: "Couldn't load suggestions",
+        likelyMatches: "Likely matches",
+        badge: "{count} suggested {{merge|merges}}",
+      },
     },
 
     verifyQr: {
