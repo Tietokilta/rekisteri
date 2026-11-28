@@ -47,6 +47,11 @@
       "enabled": false
     },
     {
+      "description": "devEngines.runtime is a floor that nixpkgs' nodejs_26 must meet, and nixpkgs lags Node releases; bumping it to the newest release breaks installs in the Nix shell and image",
+      "matchPackageNames": ["node"],
+      "enabled": false
+    },
+    {
       "description": "drizzle publishes commit-hash canaries (e.g. 1.0.0-rc.5-ab785fc) next to real rc releases; skip them",
       "matchPackageNames": ["drizzle-kit", "drizzle-orm", "drizzle-seed"],
       "allowedVersions": "!/-[0-9a-f]{7,}$/"
