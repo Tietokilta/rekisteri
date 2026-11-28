@@ -81,6 +81,16 @@
     ),
   );
 
+  // Same arguments as the strip's query in step 2, so this reads the same cached result
+  const mergeHistory = $derived(
+    primaryUser && secondaryUser
+      ? mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id }).current
+      : undefined,
+  );
+  const mergeBlocked = $derived(
+    !!mergeHistory && findBlockingMergeConflicts(mergeHistory.primary, mergeHistory.secondary).length > 0,
+  );
+
   async function handleMerge() {
     if (!primaryUser || !secondaryUser) return;
 
@@ -370,7 +380,7 @@
 
             <div class="flex gap-2">
               <Button variant="outline" onclick={previousStep}>{$LL.admin.users.merge.previous()}</Button>
-              <Button onclick={nextStep}>{$LL.admin.users.merge.next()}</Button>
+              <Button onclick={nextStep} disabled={mergeBlocked}>{$LL.admin.users.merge.next()}</Button>
             </div>
           </div>
         {/if}

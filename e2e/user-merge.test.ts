@@ -141,21 +141,14 @@ test.describe("User Merge Feature", () => {
     });
 
     test("cannot merge when overlapping memberships exist", async ({ adminPage }) => {
-      // Add the same membership to both users
-      await db.insert(table.member).values([
-        {
-          id: generateUserId(),
-          userId: primaryUser.id,
-          membershipId: membershipId,
-          status: "active",
-        },
-        {
-          id: generateUserId(),
-          userId: secondaryUser.id,
-          membershipId: membershipId,
-          status: "active",
-        },
-      ]);
+      // The dialog blocks a conflict it can see, so the second membership is added only after
+      // reaching the last step: the server must still refuse the merge.
+      await db.insert(table.member).values({
+        id: generateUserId(),
+        userId: primaryUser.id,
+        membershipId: membershipId,
+        status: "active",
+      });
 
       await adminPage.goto("/fi/admin/users");
 
@@ -202,6 +195,13 @@ test.describe("User Merge Feature", () => {
       const emailInputs = mergeWizard.locator('input[type="email"]');
       await emailInputs.first().fill(primaryUser.email);
       await emailInputs.last().fill(secondaryUser.email);
+
+      await db.insert(table.member).values({
+        id: generateUserId(),
+        userId: secondaryUser.id,
+        membershipId: membershipId,
+        status: "active",
+      });
 
       // Click merge button using testid
       await adminPage.getByTestId("merge-submit-button").click();
@@ -684,6 +684,8 @@ test.describe("User Merge Feature", () => {
       await expect(cell("primary", secondYear)).not.toHaveAttribute("data-conflict");
 
       await expect(mergeWizard.getByTestId("merge-membership-conflicts")).toContainText(formatAcademicYear(secondYear));
+      // Stepping on would only fail at the final step
+      await expect(mergeWizard.getByRole("button", { name: "Seuraava" })).toBeDisabled();
     });
 
     test("shows no conflict when the shared membership no longer blocks", async ({ adminPage }) => {
@@ -707,6 +709,7 @@ test.describe("User Merge Feature", () => {
       await expect(strip.locator(`tr[data-row="merged"] td[data-year="${years[1]}"] li`)).toHaveCount(2);
       await expect(strip.locator("[data-conflict]")).toHaveCount(0);
       await expect(mergeWizard.getByTestId("merge-membership-conflicts")).toHaveCount(0);
+      await expect(mergeWizard.getByRole("button", { name: "Seuraava" })).toBeEnabled();
     });
   });
 
