@@ -279,16 +279,20 @@ Terveisin,
     validUntil: "Vahvistus on voimassa {date} asti.",
     conflict: {
       title: "Tämä sähköpostiosoite kuuluu jo toiselle tilille",
-      description: "Sitä ei voi lisätä nykyiselle tilillesi. Jatka kirjautumalla toiselle tilille.",
-      signIn: "Kirjaudu toiselle tilille",
-      contactBoard: "Haluatko yhdistää kaksi tiliä? Lähetä viesti osoitteeseen <>{email}<>.",
+      merge:
+        "Voit yhdistää nykyisen tilisi osoitteen {email} tiliin. Osoite {current} lisätään tilin kirjautumisosoitteeksi, ja voit jatkossa kirjautua kummallakin osoitteella.",
+      mergeButton: "Yhdistä tilit",
+      separate:
+        "Voit siirtyä osoitteen {email} tilille. Nykyinen tilisi ({current}) säilyy erillisenä, eikä tilejä yhdistetä.",
+      signIn: "Siirry toiselle tilille",
+      contactBoard: "Hallitus voi yhdistää tilit pyynnöstä: <>{email}<>.",
     },
     switched: {
       title: "Kirjauduit osoitteen {email} tilille",
       moved:
-        "Siirsimme osoitteen {email} tälle tilille ja poistimme tyhjän tilin, joten voit kirjautua kummalla tahansa osoitteella.",
+        "Tilit yhdistettiin. Osoite {email} on nyt tämän tilin kirjautumisosoite, joten voit kirjautua kummallakin osoitteella.",
       kept: "Aiempi tilisi säilyy ennallaan. Pääset siihen kirjautumalla osoitteella {email}.",
-      dismiss: "Selvä",
+      dismiss: "Sulje",
     },
     personalEmail: {
       title: "Lisää myös henkilökohtainen sähköpostiosoite",

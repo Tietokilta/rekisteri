@@ -100,7 +100,8 @@ async function clearCode(event: RequestEvent, otp: EmailOTP) {
 
 export type ConfirmResult =
   | { status: "verified"; email: string; expiresAt: Date | null }
-  | { status: "conflict"; email: string }
+  // merge: switching deletes the current (empty) account and moves its address to the other one
+  | { status: "conflict"; email: string; merge: boolean }
   | Exclude<CodeCheck, { status: "ok" }>;
 
 /**
@@ -125,7 +126,7 @@ export async function confirmSecondaryEmail(event: RequestEvent, userId: string,
     // Already removed by an earlier conflict, e.g. when the code expired on the conflict screen
     const owner = await getUserByEmail(otp.email);
     if (owner && owner.id !== userId) {
-      return { status: "conflict", email: otp.email };
+      return { status: "conflict", email: otp.email, merge: await isEmptyAccount(userId) };
     }
     error(404, LL.auth.emailNotFound());
   }
@@ -137,7 +138,7 @@ export async function confirmSecondaryEmail(event: RequestEvent, userId: string,
   if (result.status === "conflict") {
     // The claim can never be verified by this user, so don't leave it behind
     await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.id, emailToVerify.id));
-    return { status: "conflict", email: otp.email };
+    return { status: "conflict", email: otp.email, merge: await isEmptyAccount(userId) };
   }
 
   await clearCode(event, otp);

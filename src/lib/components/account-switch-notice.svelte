@@ -3,6 +3,7 @@
   import { LL } from "#lib/i18n/i18n-svelte.js";
   import type { AccountSwitchNotice } from "#lib/server/auth/account-switch-notice.js";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import X from "@lucide/svelte/icons/x";
 
   let { notice }: { notice: AccountSwitchNotice } = $props();
 
@@ -24,8 +25,14 @@
           : $LL.emailVerification.switched.kept({ email: notice.previousEmail })}
       </p>
     </div>
-    <Button variant="ghost" size="sm" class="-my-1 shrink-0" onclick={() => (dismissed = true)}>
-      {$LL.emailVerification.switched.dismiss()}
+    <Button
+      variant="ghost"
+      size="icon"
+      class="-my-2 -mr-2 size-8 shrink-0"
+      aria-label={$LL.emailVerification.switched.dismiss()}
+      onclick={() => (dismissed = true)}
+    >
+      <X />
     </Button>
   </div>
 {/if}

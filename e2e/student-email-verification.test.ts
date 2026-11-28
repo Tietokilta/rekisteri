@@ -93,7 +93,7 @@ test.describe("Student email verification on the membership page", () => {
     await expect(isolatedPage.getByText(/syötä aalto\.fi-sähköpostiosoitteesi/i)).toBeVisible();
   });
 
-  test("offers to sign in to the account that already owns the address, and removes the empty account", async ({
+  test("offers to merge the empty account into the one that already owns the address", async ({
     isolatedPage,
     isolatedUser,
     db,
@@ -110,12 +110,19 @@ test.describe("Student email verification on the membership page", () => {
 
       const conflict = isolatedPage.getByTestId("email-account-conflict");
       await expect(conflict).toContainText(/tämä sähköpostiosoite kuuluu jo toiselle tilille/i);
-      await conflict.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      // Says before the click that the accounts merge
+      await expect(conflict).toContainText(
+        `Voit yhdistää nykyisen tilisi osoitteen ${email} tiliin. Osoite ${isolatedUser.email} lisätään tilin kirjautumisosoitteeksi`,
+      );
+      await expect(conflict.getByRole("button", { name: /siirry toiselle tilille/i })).toBeHidden();
+      await conflict.getByRole("button", { name: /yhdistä tilit/i }).click();
 
       await expectSignedInAs(isolatedPage, email);
       const notice = isolatedPage.getByTestId("account-switch-notice");
       await expect(notice).toContainText(email);
-      await expect(notice).toContainText(`Siirsimme osoitteen ${isolatedUser.email} tälle tilille`);
+      await expect(notice).toContainText(
+        `Tilit yhdistettiin. Osoite ${isolatedUser.email} on nyt tämän tilin kirjautumisosoite`,
+      );
 
       // The address the empty account signed in with now leads to the other account
       const [movedEmail] = await db
@@ -160,7 +167,12 @@ test.describe("Student email verification on the membership page", () => {
     try {
       await openStudentVerification(isolatedPage, membership.id);
       await sendAndEnterCode(isolatedPage, db, email);
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      // Says before the click that the accounts stay separate, and who can merge them
+      const conflict = isolatedPage.getByTestId("email-account-conflict");
+      await expect(conflict).toContainText(`Nykyinen tilisi (${isolatedUser.email}) säilyy erillisenä`);
+      await expect(conflict).toContainText(/hallitus voi yhdistää tilit pyynnöstä/i);
+      await expect(conflict.getByRole("button", { name: /yhdistä tilit/i })).toBeHidden();
+      await isolatedPage.getByRole("button", { name: /siirry toiselle tilille/i }).click();
       await expect(isolatedPage.getByTestId("personal-email-prompt")).toBeVisible();
       await expect(isolatedPage.getByTestId("account-switch-notice")).toContainText(
         `Aiempi tilisi säilyy ennallaan. Pääset siihen kirjautumalla osoitteella ${isolatedUser.email}.`,
@@ -198,7 +210,7 @@ test.describe("Student email verification on the membership page", () => {
     try {
       await openStudentVerification(isolatedPage, membership.id);
       await sendAndEnterCode(isolatedPage, db, email);
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      await isolatedPage.getByRole("button", { name: /siirry toiselle tilille/i }).click();
       await expect(isolatedPage.getByTestId("personal-email-prompt")).toBeVisible();
 
       const [leftAccount] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
@@ -233,7 +245,7 @@ test.describe("Student email verification on the membership page", () => {
       const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
       if (!otp) throw new Error("OTP not found");
       await otpInput.pressSequentially(otp.code);
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
       await expectSignedInAs(isolatedPage, email);
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
@@ -254,7 +266,7 @@ test.describe("Student email verification on the membership page", () => {
     try {
       await openStudentVerification(isolatedPage, membership.id);
       await sendAndEnterCode(isolatedPage, db, email);
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
       await expectSignedInAs(isolatedPage, email);
 
       const [owner] = await db.select().from(table.user).where(eq(table.user.id, ownerId));
@@ -307,7 +319,7 @@ test.describe("Student email verification on the membership page", () => {
         .update(table.emailOTP)
         .set({ expiresAt: new Date(Date.now() - 1000) })
         .where(eq(table.emailOTP.email, email));
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
 
       // A new code was sent; entering it leads back to the switch
       await expect(isolatedPage.getByText(/lähetimme uuden koodin/i)).toBeVisible();
@@ -317,7 +329,7 @@ test.describe("Student email verification on the membership page", () => {
         .where(and(eq(table.emailOTP.email, email), gt(table.emailOTP.expiresAt, new Date())));
       if (!otp) throw new Error("New OTP not found");
       await isolatedPage.getByTestId("student-email-otp").pressSequentially(otp.code);
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
       await expectSignedInAs(isolatedPage, email);
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
@@ -336,7 +348,7 @@ test.describe("Student email verification on the membership page", () => {
       await expect(isolatedPage.getByTestId("email-account-conflict")).toBeVisible();
 
       await isolatedPage.context().clearCookies({ name: "email_otp" });
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
       await expect(isolatedPage.getByRole("button", { name: /lähetä koodi/i })).toBeVisible();
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
@@ -390,7 +402,7 @@ test.describe("Student email verification on the membership page", () => {
     try {
       await openStudentVerification(isolatedPage, membership.id);
       await sendAndEnterCode(isolatedPage, db, email);
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
       await expectSignedInAs(isolatedPage, email);
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
@@ -429,7 +441,7 @@ test.describe("Adding an email in settings", () => {
       expect(claims).toHaveLength(0);
 
       // The code entered above signs in to the other account
-      await isolatedPage.getByRole("button", { name: /kirjaudu toiselle tilille/i }).click();
+      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
       await expect(isolatedPage.getByTestId("account-switch-notice")).toContainText(email);
       await expect(isolatedPage).toHaveURL(/\/fi$/);
     } finally {

@@ -279,15 +279,20 @@ Best regards,
     validUntil: "Verification valid until {date}.",
     conflict: {
       title: "This email address belongs to another account",
-      description: "It can't be added to your current account. Sign in to that account to continue.",
-      signIn: "Sign in to that account",
-      contactBoard: "Need to merge two accounts? Email <>{email}<>.",
+      merge:
+        "You can merge your current account into the account for {email}. {current} will be added as a sign-in address, so you can sign in with either address.",
+      mergeButton: "Merge accounts",
+      separate:
+        "You can switch to the account for {email}. Your current account ({current}) stays separate, and the accounts won't be merged.",
+      signIn: "Switch to that account",
+      contactBoard: "The board can merge the accounts on request: <>{email}<>.",
     },
     switched: {
       title: "Signed in to the account for {email}",
-      moved: "We moved {email} to this account and removed the empty one, so you can sign in with either address.",
+      moved:
+        "Your accounts were merged. {email} is now a sign-in address for this account, so you can sign in with either address.",
       kept: "Your previous account is unchanged. Sign in with {email} to use it.",
-      dismiss: "Got it",
+      dismiss: "Dismiss",
     },
     personalEmail: {
       title: "Add a personal email too",
