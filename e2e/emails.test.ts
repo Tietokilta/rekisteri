@@ -39,7 +39,7 @@ test.describe("Secondary Email OTP Flow", () => {
     if (!otp) throw new Error("OTP not found");
 
     await page.locator('[data-slot="input-otp"]').pressSequentially(otp.code);
-    await page.waitForURL(/^.*\/settings\/emails$/);
+    await page.waitForURL(/\/settings\/account(\?.*)?#emails$/);
   };
 
   test.beforeAll(async () => {
@@ -70,7 +70,7 @@ test.describe("Secondary Email OTP Flow", () => {
   test("should send exactly one OTP email when adding secondary email", async ({ adminPage }, testInfo) => {
     const testEmail = getTestEmail("test", testInfo.workerIndex);
 
-    await adminPage.goto(route("/[locale=locale]/settings/emails", { locale: "fi" }));
+    await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
     await adminPage.getByTestId("add-secondary-email").click();
     await adminPage.waitForURL(/settings\/emails\/add/);
 
@@ -104,7 +104,7 @@ test.describe("Secondary Email OTP Flow", () => {
     const [firstOtp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, testEmail.toLowerCase()));
     const firstOtpId = firstOtp?.id;
 
-    await adminPage.goto(route("/[locale=locale]/settings/emails", { locale: "fi" }));
+    await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
     await adminPage.getByTestId("add-secondary-email").waitFor({ state: "visible" });
 
     const emailRow = getEmailRow(adminPage, testEmail);
@@ -128,7 +128,7 @@ test.describe("Secondary Email OTP Flow", () => {
     const [firstOtp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, testEmail.toLowerCase()));
     const firstCode = firstOtp?.code;
 
-    await adminPage.goto(route("/[locale=locale]/settings/emails", { locale: "fi" }));
+    await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
     await adminPage.getByTestId("add-secondary-email").waitFor({ state: "visible" });
 
     const emailRow = getEmailRow(adminPage, testEmail);
@@ -269,8 +269,6 @@ test.describe("Secondary Email OTP Flow", () => {
     await addEmailAndNavigateToVerify(adminPage, testEmail);
     await verifyEmailWithOTP(adminPage, testEmail);
 
-    adminPage.on("dialog", (dialog) => dialog.accept());
-
     await adminPage.getByTestId("add-secondary-email").waitFor({ state: "visible" });
 
     const emailRow = getEmailRow(adminPage, testEmail);
@@ -279,6 +277,10 @@ test.describe("Secondary Email OTP Flow", () => {
     // Open dropdown menu and click delete
     await openEmailActionsMenu(emailRow);
     await adminPage.getByRole("menuitem", { name: /poista|delete/i }).click();
+    await adminPage
+      .getByRole("alertdialog")
+      .getByRole("button", { name: /^(poista|delete)$/i })
+      .click();
 
     await expect(emailRow).toBeHidden();
 
@@ -298,17 +300,18 @@ test.describe("Secondary Email OTP Flow", () => {
     await verifyEmailWithOTP(adminPage, testEmail);
 
     // Navigate to secondary emails page
-    await adminPage.goto(route("/[locale=locale]/settings/emails", { locale: "fi" }));
+    await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
     await adminPage.getByTestId("add-secondary-email").waitFor({ state: "visible" });
 
     // Find the new verified email row and click "Make Primary"
     const emailRow = getEmailRow(adminPage, testEmail);
     await expect(emailRow).toBeVisible();
 
-    // Set up dialog handler before clicking
-    adminPage.on("dialog", (dialog) => dialog.accept());
-
     await emailRow.getByTestId("make-primary-email").click();
+    await adminPage
+      .getByRole("alertdialog")
+      .getByRole("button", { name: /vaihda ensisijaiseksi/i })
+      .click();
 
     // Wait for the page to update
     await adminPage.waitForTimeout(500);
@@ -352,7 +355,7 @@ test.describe("Secondary Email OTP Flow", () => {
     await addEmailAndNavigateToVerify(adminPage, testEmail);
 
     // Go back to secondary emails page without verifying
-    await adminPage.goto(route("/[locale=locale]/settings/emails", { locale: "fi" }));
+    await adminPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
     await adminPage.getByTestId("add-secondary-email").waitFor({ state: "visible" });
 
     const emailRow = getEmailRow(adminPage, testEmail);

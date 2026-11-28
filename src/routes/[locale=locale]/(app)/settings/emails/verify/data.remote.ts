@@ -36,7 +36,7 @@ export const verifyCode = form(verifyCodeSchema, async ({ code, next }, issue) =
   }
   if (result.status === "expired_missing") {
     // The address cookie expires with the code, so a new code can only be requested from the list
-    redirect(303, route("/[locale=locale]/settings/emails", { locale: event.locals.locale }));
+    redirect(303, `${route("/[locale=locale]/settings/account", { locale: event.locals.locale })}#emails`);
   }
   if (result.status === "rate_limited") {
     return invalid(issue.code(LL.error.tooManyRequests()));
@@ -51,7 +51,7 @@ export const verifyCode = form(verifyCodeSchema, async ({ code, next }, issue) =
   redirect(
     302,
     resolveNext(next, event.locals.locale) ??
-      route("/[locale=locale]/settings/emails", { locale: event.locals.locale }),
+      `${route("/[locale=locale]/settings/account", { locale: event.locals.locale })}#emails`,
   );
 });
 
@@ -101,5 +101,5 @@ export const cancelVerification = form(async () => {
   deleteEmailOTPCookie(event);
 
   // Redirect back to management page
-  redirect(303, route("/[locale=locale]/settings/emails", { locale: event.locals.locale }));
+  redirect(303, `${route("/[locale=locale]/settings/account", { locale: event.locals.locale })}#emails`);
 });

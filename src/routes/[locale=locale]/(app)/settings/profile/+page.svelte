@@ -100,7 +100,7 @@
           <WrapTranslation message={$LL.settings.profile.emailManagement()}>
             {#snippet children(infix)}
               <a
-                href={route("/[locale=locale]/settings/emails", { locale: $locale })}
+                href={`${route("/[locale=locale]/settings/account", { locale: $locale })}#emails`}
                 class="text-primary underline underline-offset-4 hover:text-primary/80"
               >
                 {infix}

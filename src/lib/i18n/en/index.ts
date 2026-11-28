@@ -14,8 +14,7 @@ const en = {
     buyMembership: "Buy membership",
     settings: "Settings",
     profile: "Profile",
-    passkeys: "Passkeys",
-    emails: "Emails",
+    account: "Account & sign-in",
     admin: {
       title: "Admin",
       members: "Member registry",
@@ -27,7 +26,6 @@ const en = {
       settings: "Settings",
     },
     signOut: "Sign out",
-    applications: "Connected Apps",
   },
 
   // Dashboard
@@ -78,21 +76,26 @@ const en = {
     profile: {
       title: "Profile",
       description: "Personal information and preferences",
-      emailManagement: "Emails are managed on the <>emails page<>.",
+      emailManagement: "Emails are managed on the <>Account & sign-in<> page.",
+    },
+    account: {
+      title: "Account & sign-in",
+      description: "Email addresses, passkeys and other devices.",
+      descriptionWithApps: "Email addresses, passkeys, other devices and connected apps.",
     },
     passkeys: {
       title: "Passkeys",
-      description: "Manage your passkeys",
+      description: "Sign in with your device's screen lock instead of an email code.",
     },
     emails: {
-      title: "Emails",
+      title: "Email addresses",
       description: "Manage secondary emails",
     },
     applications: {
-      title: "Connected Applications",
-      description: "Manage applications that have been granted access to your account data.",
-      noGrants: "You haven't granted access to any third-party applications.",
-      revoke: "Revoke Access",
+      title: "Connected apps",
+      description: "Apps you've signed in to with the Membership Registry.",
+      noGrants: "You haven't connected any apps.",
+      revoke: "Revoke access",
       revokedSuccess: "Access revoked successfully",
       grantedOn: "Granted on",
       scopes: "Granted Permissions",
@@ -159,13 +162,14 @@ const en = {
       manageDescription: "Manage your passkeys for faster sign-in",
       addPasskey: "Add passkey",
       adding: "Adding...",
-      noPasskeys: "No passkeys",
+      noPasskeys: "No passkeys.",
       createdAt: "Created",
       lastUsedAt: "Last used",
       never: "Never",
       synced: "Synced",
       transports: "Transports",
-      deleteConfirm: "Are you sure you want to delete this passkey?",
+      deleteTitle: "Delete this passkey?",
+      deleteDescription: "You won't be able to sign in with {name} anymore.",
       deletePasskey: "Delete passkey",
       rename: "Rename",
       deviceName: "Device name",
@@ -175,7 +179,6 @@ const en = {
       continue: "Continue",
       nameOptional: "Optional - leave empty to use date",
       nameThisPasskey: "Name this passkey?",
-      renameHint: "You can rename passkeys after adding them",
     },
   },
 
@@ -303,10 +306,24 @@ Best regards,
     },
   },
 
+  signOutOtherDevices: {
+    title: "Other devices",
+    description: "Sign out of the Membership Registry on other devices and browsers.",
+    descriptionWithApps:
+      "Sign out of the Membership Registry on other devices and browsers. Connected apps keep access until you revoke it below.",
+    count: "Signed in on {count} other {{device|devices}}.",
+    none: "This is your only signed-in device.",
+    button: "Sign out of other devices",
+    confirmTitle: "Sign out of other devices?",
+    confirmDescription: "This device stays signed in.",
+    confirmButton: "Sign out",
+    done: "Signed out of other devices.",
+  },
+
   secondaryEmail: {
     // Page titles
     title: "Emails",
-    manageDescription: "Manage emails for signing in and verifying membership",
+    manageDescription: "For signing in and verifying student status.",
 
     // Primary email
     primary: "Primary",
@@ -342,12 +359,15 @@ Best regards,
 
     // Actions
     delete: "Delete email",
-    deleteConfirm: "Are you sure you want to delete this email?",
+    deleteTitle: "Delete this email address?",
+    deleteDescription: "{email} will be removed from your account.",
+    deleteVerifiedDescription: "{email} will be removed from your account, and you'll be signed out of other devices.",
     reverify: "Re-verify",
     verifyNow: "Verify now",
     makePrimary: "Make primary",
-    makePrimaryConfirm:
-      "Are you sure you want to make {email} your primary email address? Your current primary email will be moved to secondary emails.",
+    makePrimaryTitle: "Change primary email address?",
+    makePrimaryDescription:
+      "{email} becomes your primary email address, and your current one moves to your other addresses.",
 
     // Messages
     addSuccess: "Verification code sent to {email}",

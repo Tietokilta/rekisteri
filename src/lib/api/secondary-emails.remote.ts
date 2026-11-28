@@ -1,13 +1,8 @@
 import { error, redirect, isRedirect, isHttpError, invalid } from "@sveltejs/kit";
-import { getRequestEvent, query, form } from "$app/server";
+import { getRequestEvent, form } from "$app/server";
 import * as v from "valibot";
 import { dev } from "$app/env";
-import {
-  getUserSecondaryEmails,
-  deleteSecondaryEmail,
-  getSecondaryEmailById,
-  changePrimaryEmail,
-} from "#lib/server/auth/secondary-email.js";
+import { deleteSecondaryEmail, getSecondaryEmailById, changePrimaryEmail } from "#lib/server/auth/secondary-email.js";
 import {
   createEmailOTP,
   sendOTPEmail,
@@ -22,28 +17,13 @@ import { env } from "#lib/server/env.js";
 import { startSecondaryEmailVerification } from "#lib/server/auth/email-verification.js";
 import { getLL } from "#lib/server/i18n.js";
 import { dismissPersonalEmailPromptFor } from "#lib/server/auth/personal-email-prompt.js";
+import { auditFromEvent } from "#lib/server/audit.js";
 
 // Rate limit: 10 add attempts per user per hour in production, 1000 in test mode
 // SECURITY: Prevents email enumeration attacks
 // Higher limit when UNSAFE_DISABLE_RATE_LIMITS is set (for e2e tests)
 const isRateLimitDisabled = dev || env.UNSAFE_DISABLE_RATE_LIMITS;
 const addEmailBucket = new ExpiringTokenBucket<string>(isRateLimitDisabled ? 1000 : 10, 60 * 60);
-
-/**
- * List all secondary emails for the authenticated user
- */
-export const listSecondaryEmails = query(async () => {
-  const { locals } = getRequestEvent();
-
-  if (!locals.user) {
-    const LL = getLL(locals.locale);
-    throw error(401, LL.error.notAuthenticated());
-  }
-
-  const emails = await getUserSecondaryEmails(locals.user.id);
-
-  return { emails };
-});
 
 /**
  * Delete a secondary email via form submission
@@ -53,22 +33,28 @@ export const deleteSecondaryEmailForm = form(
     emailId: v.pipe(v.string(), v.minLength(1)),
   }),
   async ({ emailId }) => {
-    const { locals } = getRequestEvent();
+    const event = getRequestEvent();
+    const { locals } = event;
 
     const LL = getLL(locals.locale);
 
-    if (!locals.user) {
+    if (!locals.user || !locals.session) {
       throw error(401, LL.error.notAuthenticated());
     }
 
-    const success = await deleteSecondaryEmail(emailId, locals.user.id);
+    const deleted = await deleteSecondaryEmail(emailId, locals.user.id, locals.session.id);
 
-    if (!success) {
+    if (!deleted) {
       throw error(404, LL.secondaryEmail.emailNotFound());
     }
 
-    // Refresh the email list
-    await listSecondaryEmails().refresh();
+    if (deleted.sessionsEnded !== null) {
+      await auditFromEvent(event, "auth.sign_out_other_devices", {
+        targetType: "user",
+        targetId: locals.user.id,
+        metadata: { reason: "email_removed", email: deleted.email.email, sessions: deleted.sessionsEnded },
+      });
+    }
 
     return { success: true };
   },

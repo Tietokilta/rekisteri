@@ -1,23 +1,24 @@
 <script lang="ts">
-  import type { PageData } from "./$types";
+  import type { OidcConsent } from "#lib/server/db/schema.js";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { refreshAll } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.js";
-  import * as Card from "#lib/components/ui/card/index.js";
+  import SettingsSection from "#lib/components/settings/settings-section.svelte";
   import * as Item from "#lib/components/ui/item/index.js";
-  import * as Empty from "#lib/components/ui/empty/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { toast } from "svelte-sonner";
   import AppWindow from "@lucide/svelte/icons/app-window";
   import ShieldOff from "@lucide/svelte/icons/shield-off";
   import Clock from "@lucide/svelte/icons/clock";
-  import { revokeGrant } from "./data.remote";
-  import { revokeGrantSchema } from "./schema";
+  import { revokeGrant } from "#lib/api/applications.remote.js";
+  import { revokeGrantSchema } from "#lib/api/applications.schema.js";
   import { formatDate as formatDateUtil } from "#lib/utils.js";
   import ScopeIcon from "#lib/components/oidc-icon.svelte";
   import { OIDC_SCOPES } from "#lib/shared/oidc.js";
 
-  let { data }: { data: PageData } = $props();
+  type Grant = Pick<OidcConsent, "id" | "clientId" | "createdAt"> & { clientName: string; grantedScopes: string[] };
+
+  let { data }: { data: { grants: Grant[] } } = $props();
 
   function getScopeTitle(scopeKey: string): string {
     const scopeObj = OIDC_SCOPES.find((s) => s.key === scopeKey);
@@ -33,22 +34,14 @@
   }
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{$LL.settings.applications.title()}</Card.Title>
-    <Card.Description>{$LL.settings.applications.description()}</Card.Description>
-  </Card.Header>
-  <Card.Content class="space-y-3">
+<SettingsSection
+  id="applications"
+  title={$LL.settings.applications.title()}
+  description={$LL.settings.applications.description()}
+>
+  <div class="space-y-3">
     {#if data.grants.length === 0}
-      <Empty.Root class="border">
-        <Empty.Header>
-          <Empty.Media variant="icon">
-            <AppWindow />
-          </Empty.Media>
-        </Empty.Header>
-        <Empty.Title>{$LL.settings.applications.title()}</Empty.Title>
-        <Empty.Description>{$LL.settings.applications.noGrants()}</Empty.Description>
-      </Empty.Root>
+      <p class="text-sm text-muted-foreground">{$LL.settings.applications.noGrants()}</p>
     {:else}
       {#each data.grants as grant (grant.id)}
         {@const revokeForm = revokeGrant.for(grant.clientId)}
@@ -113,5 +106,5 @@
         </Item.Root>
       {/each}
     {/if}
-  </Card.Content>
-</Card.Root>
+  </div>
+</SettingsSection>

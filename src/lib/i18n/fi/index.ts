@@ -14,8 +14,7 @@ const fi = {
     buyMembership: "Osta jäsenyys",
     settings: "Asetukset",
     profile: "Profiili",
-    passkeys: "Avaimet",
-    emails: "Sähköpostit",
+    account: "Tili ja kirjautuminen",
     admin: {
       title: "Hallinta",
       members: "Jäsenrekisteri",
@@ -27,7 +26,6 @@ const fi = {
       settings: "Asetukset",
     },
     signOut: "Kirjaudu ulos",
-    applications: "Liitetyt sovellukset",
   },
 
   // Dashboard
@@ -78,22 +76,27 @@ const fi = {
     profile: {
       title: "Profiili",
       description: "Henkilötiedot ja asetukset",
-      emailManagement: "Sähköposteja hallinnoidaan <>sähköpostisivulla<>.",
+      emailManagement: "Sähköposteja hallinnoidaan <>Tili ja kirjautuminen<> -sivulla.",
+    },
+    account: {
+      title: "Tili ja kirjautuminen",
+      description: "Sähköpostiosoitteet, avainkoodit ja muut laitteet.",
+      descriptionWithApps: "Sähköpostiosoitteet, avainkoodit, muut laitteet ja liitetyt sovellukset.",
     },
     passkeys: {
-      title: "Avaimet",
-      description: "Hallinnoi avainkoodeja",
+      title: "Avainkoodit",
+      description: "Kirjaudu laitteen näytön lukituksella ilman sähköpostikoodia.",
     },
     emails: {
-      title: "Sähköpostit",
+      title: "Sähköpostiosoitteet",
       description: "Hallinnoi toissijaisia sähköposteja",
     },
     applications: {
       title: "Liitetyt sovellukset",
-      description: "Hallinnoi sovelluksia, joille olet myöntänyt pääsyn tilitietoihisi.",
-      noGrants: "Et ole myöntänyt pääsyä millekään ulkoiselle sovellukselle.",
-      revoke: "Murra pääsy",
-      revokedSuccess: "Pääsy murrettu onnistuneesti",
+      description: "Sovellukset, joihin olet kirjautunut jäsenrekisterillä.",
+      noGrants: "Et ole liittänyt sovelluksia.",
+      revoke: "Peru pääsy",
+      revokedSuccess: "Pääsy peruttu",
       grantedOn: "Myönnetty",
       scopes: "Myönnetyt oikeudet",
     },
@@ -159,13 +162,14 @@ const fi = {
       manageDescription: "Hallinnoi avainkoodeja nopeampaa kirjautumista varten",
       addPasskey: "Lisää avainkoodi",
       adding: "Lisätään...",
-      noPasskeys: "Ei avainkoodeja",
+      noPasskeys: "Ei avainkoodeja.",
       createdAt: "Luotu",
       lastUsedAt: "Viimeksi käytetty",
       never: "Ei koskaan",
       synced: "Synkronoitu",
       transports: "Kuljetustavat",
-      deleteConfirm: "Haluatko varmasti poistaa tämän avainkoodin?",
+      deleteTitle: "Poistetaanko avainkoodi?",
+      deleteDescription: "Et voi enää kirjautua avainkoodilla {name}.",
       deletePasskey: "Poista avainkoodi",
       rename: "Nimeä uudelleen",
       deviceName: "Laitteen nimi",
@@ -175,7 +179,6 @@ const fi = {
       continue: "Jatka",
       nameOptional: "Valinnainen - jätä tyhjäksi käyttääksesi päivämäärää",
       nameThisPasskey: "Nimeä tämä avainkoodi?",
-      renameHint: "Voit nimetä avainkoodit uudelleen lisäämisen jälkeen",
     },
   },
 
@@ -303,10 +306,24 @@ Terveisin,
     },
   },
 
+  signOutOtherDevices: {
+    title: "Muut laitteet",
+    description: "Kirjaudu ulos jäsenrekisteristä muilla laitteilla ja selaimilla.",
+    descriptionWithApps:
+      "Kirjaudu ulos jäsenrekisteristä muilla laitteilla ja selaimilla. Liitettyjen sovellusten pääsy pysyy voimassa, kunnes perut sen alla.",
+    count: "Olet kirjautuneena {count} muulla laitteella.",
+    none: "Olet kirjautuneena vain tällä laitteella.",
+    button: "Kirjaudu ulos muilta laitteilta",
+    confirmTitle: "Kirjaudutaanko ulos muilta laitteilta?",
+    confirmDescription: "Tämä laite pysyy kirjautuneena.",
+    confirmButton: "Kirjaudu ulos",
+    done: "Kirjauduit ulos muilta laitteilta.",
+  },
+
   secondaryEmail: {
     // Page titles
     title: "Sähköpostit",
-    manageDescription: "Hallinnoi sähköposteja kirjautumista ja jäsenyyden vahvistamista varten",
+    manageDescription: "Kirjautumista ja opiskelijavahvistusta varten.",
 
     // Primary email
     primary: "Ensisijainen",
@@ -342,12 +359,15 @@ Terveisin,
 
     // Actions
     delete: "Poista sähköposti",
-    deleteConfirm: "Haluatko varmasti poistaa tämän sähköpostin?",
+    deleteTitle: "Poistetaanko sähköpostiosoite?",
+    deleteDescription: "{email} poistetaan tililtäsi.",
+    deleteVerifiedDescription: "{email} poistetaan tililtäsi, ja samalla kirjaudut ulos muilta laitteilta.",
     reverify: "Vahvista uudelleen",
     verifyNow: "Vahvista nyt",
     makePrimary: "Vaihda ensisijaiseksi",
-    makePrimaryConfirm:
-      "Haluatko varmasti vaihtaa {email} ensisijaiseksi sähköpostiosoitteeksi? Nykyinen ensisijainen sähköpostiosoite siirtyy toissijaisiin sähköposteihin.",
+    makePrimaryTitle: "Vaihdetaanko ensisijainen sähköpostiosoite?",
+    makePrimaryDescription:
+      "{email} asetetaan ensisijaiseksi sähköpostiosoitteeksesi, ja nykyinen siirtyy muihin osoitteisiin.",
 
     // Messages
     addSuccess: "Vahvistuskoodi lähetetty osoitteeseen {email}",

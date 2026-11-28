@@ -45,20 +45,14 @@ const PAGES = {
   "/[locale=locale]/new": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
     return `/${params['locale']}/new`
   },
-  "/[locale=locale]/settings/applications": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
-    return `/${params['locale']}/settings/applications`
-  },
-  "/[locale=locale]/settings/emails": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
-    return `/${params['locale']}/settings/emails`
+  "/[locale=locale]/settings/account": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
+    return `/${params['locale']}/settings/account`
   },
   "/[locale=locale]/settings/emails/add": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
     return `/${params['locale']}/settings/emails/add`
   },
   "/[locale=locale]/settings/emails/verify": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
     return `/${params['locale']}/settings/emails/verify`
-  },
-  "/[locale=locale]/settings/passkeys": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
-    return `/${params['locale']}/settings/passkeys`
   },
   "/[locale=locale]/settings/profile": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
     return `/${params['locale']}/settings/profile`
@@ -228,7 +222,7 @@ export function route<T extends keyof AllTypes>(key: T, ...params: any[]): strin
 * ```
 */
 export type KIT_ROUTES = {
-  PAGES: { '/[locale=locale]': 'locale', '/[locale=locale]/admin/meetings': 'locale', '/[locale=locale]/admin/meetings/[id]': 'locale' | 'id', '/[locale=locale]/admin/members': 'locale', '/[locale=locale]/admin/members/import': 'locale', '/[locale=locale]/admin/membership-types': 'locale', '/[locale=locale]/admin/memberships': 'locale', '/[locale=locale]/admin/settings': 'locale', '/[locale=locale]/admin/users': 'locale', '/[locale=locale]/admin/verify-qr': 'locale', '/[locale=locale]/membership': 'locale', '/[locale=locale]/new': 'locale', '/[locale=locale]/settings/applications': 'locale', '/[locale=locale]/settings/emails': 'locale', '/[locale=locale]/settings/emails/add': 'locale', '/[locale=locale]/settings/emails/verify': 'locale', '/[locale=locale]/settings/passkeys': 'locale', '/[locale=locale]/settings/profile': 'locale', '/[locale=locale]/privacy-policy': 'locale', '/[locale=locale]/sign-in': 'locale', '/[locale=locale]/sign-in/email': 'locale', '/[locale=locale]/sign-in/method': 'locale', '/oidc/error': never, '/oidc/login/[uid]': 'uid' }
+  PAGES: { '/[locale=locale]': 'locale', '/[locale=locale]/admin/meetings': 'locale', '/[locale=locale]/admin/meetings/[id]': 'locale' | 'id', '/[locale=locale]/admin/members': 'locale', '/[locale=locale]/admin/members/import': 'locale', '/[locale=locale]/admin/membership-types': 'locale', '/[locale=locale]/admin/memberships': 'locale', '/[locale=locale]/admin/settings': 'locale', '/[locale=locale]/admin/users': 'locale', '/[locale=locale]/admin/verify-qr': 'locale', '/[locale=locale]/membership': 'locale', '/[locale=locale]/new': 'locale', '/[locale=locale]/settings/account': 'locale', '/[locale=locale]/settings/emails/add': 'locale', '/[locale=locale]/settings/emails/verify': 'locale', '/[locale=locale]/settings/profile': 'locale', '/[locale=locale]/privacy-policy': 'locale', '/[locale=locale]/sign-in': 'locale', '/[locale=locale]/sign-in/email': 'locale', '/[locale=locale]/sign-in/method': 'locale', '/oidc/error': never, '/oidc/login/[uid]': 'uid' }
   SERVERS: { 'GET /[locale=locale]/admin/meetings/[id]/export': 'locale' | 'id', 'GET /[locale=locale]/admin/meetings/[id]/live': 'locale' | 'id', 'GET /[locale=locale]/admin/meetings/users': 'locale', 'GET /api/health': never, 'GET /api/image/[filename]': 'filename', 'POST /api/webhook/stripe': never }
   ACTIONS: { 'switchAccount /oidc/login/[uid]': 'uid', 'accept /oidc/login/[uid]': 'uid', 'deny /oidc/login/[uid]': 'uid' }
   LINKS: Record<string, never>

@@ -81,7 +81,7 @@ test.describe("Connected applications", () => {
     await expect(row).toContainText("Profile");
 
     // Revoke
-    await row.getByRole("button", { name: "Revoke Access" }).click();
+    await row.getByRole("button", { name: "Revoke access" }).click();
     await expect(row).toBeHidden();
     expect((await userinfo()).status()).toBe(401);
 

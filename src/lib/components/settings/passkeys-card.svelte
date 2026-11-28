@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { PageData } from "./$types";
+  import type { Passkey } from "#lib/server/db/schema.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Item from "#lib/components/ui/item/index.js";
-  import * as Card from "#lib/components/ui/card/index.js";
+  import SettingsSection from "#lib/components/settings/settings-section.svelte";
+  import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { startRegistration } from "@simplewebauthn/browser";
@@ -18,7 +19,6 @@
   import { refreshAll } from "$app/navigation";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { formatDate as formatDateUtil } from "#lib/utils.js";
-  import * as Empty from "#lib/components/ui/empty/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import {
@@ -28,7 +28,9 @@
     renamePasskeyForm,
   } from "#lib/api/passkeys.remote.js";
 
-  let { data }: { data: PageData } = $props();
+  type PasskeySummary = Pick<Passkey, "id" | "deviceName" | "backedUp" | "transports" | "createdAt" | "lastUsedAt">;
+
+  let { data }: { data: { passkeys: PasskeySummary[] } } = $props();
 
   let isRegistering = $state(false);
   let showNameInput = $state(false);
@@ -36,6 +38,9 @@
   let pendingCredential = $state<RegistrationResponseJSON | null>(null);
   let errorMessage = $state("");
   let editingPasskeyId = $state<string | null>(null);
+  // The passkey the delete confirmation is open for
+  let deleteTarget = $state<PasskeySummary | null>(null);
+  let deleteOpen = $state(false);
 
   async function startPasskeyRegistration() {
     isRegistering = true;
@@ -110,21 +115,22 @@
   }
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{$LL.settings.passkeys.title()}</Card.Title>
-    <Card.Description>{$LL.auth.passkey.renameHint()}</Card.Description>
-    <Card.Action>
-      <Button data-testid="add-passkey-button-header" onclick={startPasskeyRegistration} disabled={isRegistering}>
-        {#if isRegistering}
-          {$LL.auth.passkey.adding()}
-        {:else}
-          + {$LL.auth.passkey.addPasskey()}
-        {/if}
-      </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content class="space-y-4">
+<SettingsSection id="passkeys" title={$LL.settings.passkeys.title()} description={$LL.settings.passkeys.description()}>
+  {#snippet action()}
+    <Button
+      variant="outline"
+      data-testid="add-passkey-button-header"
+      onclick={startPasskeyRegistration}
+      disabled={isRegistering}
+    >
+      {#if isRegistering}
+        {$LL.auth.passkey.adding()}
+      {:else}
+        + {$LL.auth.passkey.addPasskey()}
+      {/if}
+    </Button>
+  {/snippet}
+  <div class="space-y-4">
     {#if showNameInput}
       <Item.Root variant="outline">
         <Item.Media variant="icon">
@@ -161,28 +167,12 @@
     {/if}
 
     {#if data.passkeys.length === 0}
-      <Empty.Root class="border">
-        <Empty.Header>
-          <Empty.Media variant="icon">
-            <Key />
-          </Empty.Media>
-        </Empty.Header>
-        <Empty.Title>{$LL.auth.passkey.noPasskeys()}</Empty.Title>
-        <Empty.Content>
-          <Button
-            data-testid="add-passkey-button-empty"
-            onclick={startPasskeyRegistration}
-            disabled={isRegistering}
-            class="mt-4"
-          >
-            {isRegistering ? $LL.auth.passkey.adding() : $LL.auth.passkey.addPasskey()}
-          </Button>
-        </Empty.Content>
-      </Empty.Root>
+      {#if !showNameInput}
+        <p class="text-sm text-muted-foreground" data-testid="no-passkeys">{$LL.auth.passkey.noPasskeys()}</p>
+      {/if}
     {:else}
       <div class="space-y-4">
         {#each data.passkeys as passkey (passkey.id)}
-          {@const deleteForm = deletePasskeyForm.for(passkey.id)}
           {@const renameForm = renamePasskeyForm.for(passkey.id)}
           {@const isEditing = editingPasskeyId === passkey.id}
           <Item.Root variant="outline">
@@ -259,34 +249,46 @@
                   <Pencil />
                   <span>{$LL.auth.passkey.rename()}</span>
                 </Button>
-                <form
-                  class="contents"
-                  {...deleteForm.enhance(async ({ submit }) => {
-                    await submit();
-                    await refreshAll();
-                  })}
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onclick={() => {
+                    deleteTarget = passkey;
+                    deleteOpen = true;
+                  }}
                 >
-                  <input {...deleteForm.fields.passkeyId.as("hidden", passkey.id)} />
-                  <Button
-                    type="submit"
-                    variant="destructive"
-                    size="sm"
-                    disabled={!!deleteForm.pending}
-                    onclick={(e) => {
-                      if (!confirm($LL.auth.passkey.deleteConfirm())) {
-                        e.preventDefault();
-                      }
-                    }}
-                  >
-                    <Trash2 />
-                    <span>{$LL.auth.passkey.deletePasskey()}</span>
-                  </Button>
-                </form>
+                  <Trash2 />
+                  <span>{$LL.auth.passkey.deletePasskey()}</span>
+                </Button>
               </Item.Actions>
             {/if}
           </Item.Root>
         {/each}
       </div>
     {/if}
-  </Card.Content>
-</Card.Root>
+  </div>
+</SettingsSection>
+
+<ConfirmDialog
+  bind:open={deleteOpen}
+  title={$LL.auth.passkey.deleteTitle()}
+  description={$LL.auth.passkey.deleteDescription({ name: deleteTarget?.deviceName ?? "" })}
+>
+  {#snippet action()}
+    {#if deleteTarget}
+      {@const deleteForm = deletePasskeyForm.for(deleteTarget.id)}
+      <form
+        {...deleteForm.enhance(async ({ submit }) => {
+          await submit();
+          deleteOpen = false;
+          await refreshAll();
+        })}
+      >
+        <input {...deleteForm.fields.passkeyId.as("hidden", deleteTarget.id)} />
+        <Button type="submit" variant="destructive" class="w-full" disabled={!!deleteForm.pending}>
+          {$LL.common.delete()}
+        </Button>
+      </form>
+    {/if}
+  {/snippet}
+</ConfirmDialog>

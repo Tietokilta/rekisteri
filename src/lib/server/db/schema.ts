@@ -64,15 +64,20 @@ export const user = snakeCase.table("user", {
   ...timestamps,
 });
 
-export const session = snakeCase.table("session", {
-  id: text().primaryKey(),
-  userId: text()
-    .notNull()
-    .references(() => user.id),
-  expiresAt: timestamp({ withTimezone: true, mode: "date" }).notNull(),
-  // When the user authenticated; OIDC reports it as auth_time
-  createdAt: timestamp({ withTimezone: true, mode: "date" }).notNull().defaultNow(),
-});
+export const session = snakeCase.table(
+  "session",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => user.id),
+    expiresAt: timestamp({ withTimezone: true, mode: "date" }).notNull(),
+    // When the user authenticated; OIDC reports it as auth_time
+    createdAt: timestamp({ withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  // Counting and ending a user's other sessions look them up by user
+  (table) => [index("idx_session_user_id").on(table.userId)],
+);
 
 export const emailOTP = snakeCase.table("email_otp", {
   id: text().primaryKey(),

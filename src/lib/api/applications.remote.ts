@@ -6,7 +6,7 @@ import { env } from "#lib/server/env.js";
 import * as table from "#lib/server/db/schema.js";
 import { getLL } from "#lib/server/i18n.js";
 import { auditFromEvent } from "#lib/server/audit.js";
-import { revokeGrantSchema } from "./schema";
+import { revokeGrantSchema } from "./applications.schema";
 
 export const revokeGrant = form(revokeGrantSchema, async (data) => {
   const event = getRequestEvent();
