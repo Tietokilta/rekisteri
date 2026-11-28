@@ -132,9 +132,11 @@ test.describe("Passkey Management", () => {
     await adminPage.getByRole("button", { name: /tallenna/i }).click();
     await expect(adminPage.getByText(passkeyName)).toBeVisible();
 
-    // Delete (confirm dialog)
-    adminPage.once("dialog", (dialog) => dialog.accept());
-    await adminPage.getByRole("button", { name: /poista/i }).click();
+    // Delete, then confirm
+    await adminPage.getByRole("button", { name: /poista avainkoodi/i }).click();
+    const confirm = adminPage.getByRole("alertdialog");
+    await expect(confirm).toContainText(passkeyName);
+    await confirm.getByRole("button", { name: "Poista" }).click();
 
     // Verify removed - should show the empty state
     await expect(adminPage.getByText(passkeyName)).not.toBeVisible();

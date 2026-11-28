@@ -36,8 +36,10 @@ test.describe("Signing out other devices", () => {
     const card = isolatedPage.getByTestId("sign-out-other-devices");
     await expect(card.getByTestId("other-sessions-count")).toHaveText("Olet kirjautuneena 1 muulla laitteella.");
 
-    isolatedPage.once("dialog", (dialog) => void dialog.accept());
     await card.getByRole("button", { name: /kirjaudu ulos muilta laitteilta/i }).click();
+    const confirm = isolatedPage.getByRole("alertdialog");
+    await expect(confirm).toContainText("Tämä laite pysyy kirjautuneena.");
+    await confirm.getByRole("button", { name: "Kirjaudu ulos" }).click();
     await expect(card.getByTestId("other-sessions-count")).toHaveText("Tämä on ainoa kirjautunut laitteesi.");
 
     const remaining = await sessionIds(db, isolatedUser.id);
@@ -79,12 +81,12 @@ test.describe("Signing out other devices", () => {
       await isolatedPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
       const row = isolatedPage.getByTestId(`email-row-${email}`);
       await row.getByTestId("email-actions-menu").click();
-      const dialog = isolatedPage.waitForEvent("dialog");
-      void dialog.then((d) => {
-        expect(d.message()).toContain("Samalla kirjaudut ulos muilta laitteilta");
-        return d.accept();
-      });
       await isolatedPage.getByRole("menuitem", { name: /poista sähköposti/i }).click();
+      const confirm = isolatedPage.getByRole("alertdialog");
+      await expect(confirm).toContainText(
+        `${email} poistetaan tililtäsi, ja samalla kirjaudut ulos muilta laitteilta.`,
+      );
+      await confirm.getByRole("button", { name: "Poista" }).click();
       await expect(row).toBeHidden();
 
       const remaining = await sessionIds(db, isolatedUser.id);
@@ -109,8 +111,10 @@ test.describe("Signing out other devices", () => {
       await isolatedPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
       const row = isolatedPage.getByTestId(`email-row-${email}`);
       await row.getByTestId("email-actions-menu").click();
-      isolatedPage.once("dialog", (dialog) => void dialog.accept());
       await isolatedPage.getByRole("menuitem", { name: /poista sähköposti/i }).click();
+      const confirm = isolatedPage.getByRole("alertdialog");
+      await expect(confirm).not.toContainText("kirjaudut ulos");
+      await confirm.getByRole("button", { name: "Poista" }).click();
       await expect(row).toBeHidden();
 
       expect(await sessionIds(db, isolatedUser.id)).toContain(other);

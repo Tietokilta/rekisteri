@@ -269,8 +269,6 @@ test.describe("Secondary Email OTP Flow", () => {
     await addEmailAndNavigateToVerify(adminPage, testEmail);
     await verifyEmailWithOTP(adminPage, testEmail);
 
-    adminPage.on("dialog", (dialog) => dialog.accept());
-
     await adminPage.getByTestId("add-secondary-email").waitFor({ state: "visible" });
 
     const emailRow = getEmailRow(adminPage, testEmail);
@@ -279,6 +277,10 @@ test.describe("Secondary Email OTP Flow", () => {
     // Open dropdown menu and click delete
     await openEmailActionsMenu(emailRow);
     await adminPage.getByRole("menuitem", { name: /poista|delete/i }).click();
+    await adminPage
+      .getByRole("alertdialog")
+      .getByRole("button", { name: /^(poista|delete)$/i })
+      .click();
 
     await expect(emailRow).toBeHidden();
 
@@ -305,10 +307,11 @@ test.describe("Secondary Email OTP Flow", () => {
     const emailRow = getEmailRow(adminPage, testEmail);
     await expect(emailRow).toBeVisible();
 
-    // Set up dialog handler before clicking
-    adminPage.on("dialog", (dialog) => dialog.accept());
-
     await emailRow.getByTestId("make-primary-email").click();
+    await adminPage
+      .getByRole("alertdialog")
+      .getByRole("button", { name: /vaihda ensisijaiseksi/i })
+      .click();
 
     // Wait for the page to update
     await adminPage.waitForTimeout(500);

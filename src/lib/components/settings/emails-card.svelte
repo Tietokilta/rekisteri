@@ -7,6 +7,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Item from "#lib/components/ui/item/index.js";
   import SettingsSection from "#lib/components/settings/settings-section.svelte";
+  import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import Mail from "@lucide/svelte/icons/mail";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
@@ -38,6 +39,12 @@
     if (!date) return "";
     return formatDateUtil(new Date(date), $locale);
   }
+
+  // The address a confirmation dialog is open for
+  let deleteTarget = $state<SecondaryEmail | null>(null);
+  let deleteOpen = $state(false);
+  let primaryTarget = $state<SecondaryEmail | null>(null);
+  let primaryOpen = $state(false);
 </script>
 
 <SettingsSection id="emails" title={$LL.settings.emails.title()} description={$LL.secondaryEmail.manageDescription()}>
@@ -70,9 +77,7 @@
     <!-- Secondary Emails -->
     {#if data.emails.length > 0}
       {#each data.emails as email (email.id)}
-        {@const deleteForm = deleteSecondaryEmailForm.for(email.id)}
         {@const reverifyForm = reverifySecondaryEmailForm.for(email.id)}
-        {@const changePrimaryForm = changePrimaryEmailForm.for(email.id)}
         {@const status = getEmailStatus(email)}
 
         <Item.Root variant="outline" size="sm" data-testid={`email-row-${email.email}`}>
@@ -118,28 +123,19 @@
           <Item.Actions>
             <!-- Make Primary button (only for verified) -->
             {#if status === "verified"}
-              <form
-                class="contents"
-                {...changePrimaryForm.enhance(async ({ submit }) => {
-                  if (!confirm($LL.secondaryEmail.makePrimaryConfirm({ email: email.email }))) {
-                    return;
-                  }
-                  await submit();
-                  await refreshAll();
-                })}
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={$LL.secondaryEmail.makePrimary()}
+                data-testid="make-primary-email"
+                onclick={() => {
+                  primaryTarget = email;
+                  primaryOpen = true;
+                }}
               >
-                <input {...changePrimaryForm.fields.emailId.as("hidden", email.id)} />
-                <Button
-                  type="submit"
-                  variant="outline"
-                  size="sm"
-                  disabled={!!changePrimaryForm.pending}
-                  data-testid="make-primary-email"
-                >
-                  <Star class="size-4" />
-                  <span class="hidden sm:inline">{$LL.secondaryEmail.makePrimary()}</span>
-                </Button>
-              </form>
+                <Star class="size-4" />
+                <span class="hidden sm:inline">{$LL.secondaryEmail.makePrimary()}</span>
+              </Button>
             {/if}
 
             <!-- Actions dropdown -->
@@ -172,31 +168,16 @@
                   </form>
                 {/if}
 
-                <form
-                  class="contents"
-                  {...deleteForm.enhance(async ({ submit }) => {
-                    await submit();
-                    await refreshAll();
-                  })}
+                <DropdownMenu.Item
+                  variant="destructive"
+                  onclick={() => {
+                    deleteTarget = email;
+                    deleteOpen = true;
+                  }}
                 >
-                  <input {...deleteForm.fields.emailId.as("hidden", email.id)} />
-                  <DropdownMenu.Item
-                    variant="destructive"
-                    disabled={!!deleteForm.pending}
-                    onclick={(e) => {
-                      e.preventDefault();
-                      const message = email.verifiedAt
-                        ? $LL.secondaryEmail.deleteVerifiedConfirm()
-                        : $LL.secondaryEmail.deleteConfirm();
-                      if (!confirm(message)) return;
-                      const form = e.currentTarget.closest("form");
-                      if (form) form.requestSubmit();
-                    }}
-                  >
-                    <Trash2 class="size-4" />
-                    {$LL.secondaryEmail.delete()}
-                  </DropdownMenu.Item>
-                </form>
+                  <Trash2 class="size-4" />
+                  {$LL.secondaryEmail.delete()}
+                </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           </Item.Actions>
@@ -205,3 +186,53 @@
     {/if}
   </div>
 </SettingsSection>
+
+<ConfirmDialog
+  bind:open={deleteOpen}
+  title={$LL.secondaryEmail.deleteTitle()}
+  description={deleteTarget?.verifiedAt
+    ? $LL.secondaryEmail.deleteVerifiedDescription({ email: deleteTarget.email })
+    : $LL.secondaryEmail.deleteDescription({ email: deleteTarget?.email ?? "" })}
+>
+  {#snippet action()}
+    {#if deleteTarget}
+      {@const deleteForm = deleteSecondaryEmailForm.for(deleteTarget.id)}
+      <form
+        {...deleteForm.enhance(async ({ submit }) => {
+          await submit();
+          deleteOpen = false;
+          await refreshAll();
+        })}
+      >
+        <input {...deleteForm.fields.emailId.as("hidden", deleteTarget.id)} />
+        <Button type="submit" variant="destructive" class="w-full" disabled={!!deleteForm.pending}>
+          {$LL.common.delete()}
+        </Button>
+      </form>
+    {/if}
+  {/snippet}
+</ConfirmDialog>
+
+<ConfirmDialog
+  bind:open={primaryOpen}
+  title={$LL.secondaryEmail.makePrimaryTitle()}
+  description={$LL.secondaryEmail.makePrimaryDescription({ email: primaryTarget?.email ?? "" })}
+>
+  {#snippet action()}
+    {#if primaryTarget}
+      {@const changePrimaryForm = changePrimaryEmailForm.for(primaryTarget.id)}
+      <form
+        {...changePrimaryForm.enhance(async ({ submit }) => {
+          await submit();
+          primaryOpen = false;
+          await refreshAll();
+        })}
+      >
+        <input {...changePrimaryForm.fields.emailId.as("hidden", primaryTarget.id)} />
+        <Button type="submit" class="w-full" disabled={!!changePrimaryForm.pending}>
+          {$LL.secondaryEmail.makePrimary()}
+        </Button>
+      </form>
+    {/if}
+  {/snippet}
+</ConfirmDialog>

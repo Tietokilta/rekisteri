@@ -1,5 +1,6 @@
 <script lang="ts">
   import SettingsSection from "#lib/components/settings/settings-section.svelte";
+  import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LL } from "#lib/i18n/i18n-svelte.js";
   import { toast } from "svelte-sonner";
@@ -13,6 +14,8 @@
   }
 
   let { count, hasApps }: Props = $props();
+
+  let confirmOpen = $state(false);
 </script>
 
 <SettingsSection
@@ -25,18 +28,30 @@
     <p class="text-sm" data-testid="other-sessions-count">
       {count === 0 ? $LL.signOutOtherDevices.none() : $LL.signOutOtherDevices.count({ count })}
     </p>
+    <Button variant="outline" disabled={count === 0} onclick={() => (confirmOpen = true)}>
+      {$LL.signOutOtherDevices.button()}
+    </Button>
+  </div>
+</SettingsSection>
+
+<ConfirmDialog
+  bind:open={confirmOpen}
+  title={$LL.signOutOtherDevices.confirmTitle()}
+  description={$LL.signOutOtherDevices.confirmDescription()}
+>
+  {#snippet action()}
     <form
       {...signOutOtherDevices.enhance(async ({ submit }) => {
-        if (!confirm($LL.signOutOtherDevices.confirm())) return;
         await submit();
+        confirmOpen = false;
         if (signOutOtherDevices.result) {
           toast.success($LL.signOutOtherDevices.done());
         }
       })}
     >
-      <Button type="submit" variant="outline" disabled={count === 0 || !!signOutOtherDevices.pending}>
-        {$LL.signOutOtherDevices.button()}
+      <Button type="submit" class="w-full" disabled={!!signOutOtherDevices.pending}>
+        {$LL.signOutOtherDevices.confirmButton()}
       </Button>
     </form>
-  </div>
-</SettingsSection>
+  {/snippet}
+</ConfirmDialog>

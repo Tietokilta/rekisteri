@@ -168,7 +168,8 @@ const en = {
       never: "Never",
       synced: "Synced",
       transports: "Transports",
-      deleteConfirm: "Are you sure you want to delete this passkey?",
+      deleteTitle: "Delete this passkey?",
+      deleteDescription: "You won't be able to sign in with {name} anymore.",
       deletePasskey: "Delete passkey",
       rename: "Rename",
       deviceName: "Device name",
@@ -313,7 +314,9 @@ Best regards,
     count: "Signed in on {count} other {{device|devices}}.",
     none: "This is your only signed-in device.",
     button: "Sign out of other devices",
-    confirm: "Sign out of other devices? This device stays signed in.",
+    confirmTitle: "Sign out of other devices?",
+    confirmDescription: "This device stays signed in.",
+    confirmButton: "Sign out",
     done: "Signed out of other devices.",
   },
 
@@ -356,13 +359,15 @@ Best regards,
 
     // Actions
     delete: "Delete email",
-    deleteConfirm: "Are you sure you want to delete this email?",
-    deleteVerifiedConfirm: "Delete this email address? You'll also be signed out of other devices.",
+    deleteTitle: "Delete this email address?",
+    deleteDescription: "{email} will be removed from your account.",
+    deleteVerifiedDescription: "{email} will be removed from your account, and you'll be signed out of other devices.",
     reverify: "Re-verify",
     verifyNow: "Verify now",
     makePrimary: "Make primary",
-    makePrimaryConfirm:
-      "Are you sure you want to make {email} your primary email address? Your current primary email will be moved to secondary emails.",
+    makePrimaryTitle: "Change your primary email?",
+    makePrimaryDescription:
+      "{email} becomes your primary email, and your current primary email moves to your other addresses.",
 
     // Messages
     addSuccess: "Verification code sent to {email}",

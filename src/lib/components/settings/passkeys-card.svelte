@@ -3,6 +3,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Item from "#lib/components/ui/item/index.js";
   import SettingsSection from "#lib/components/settings/settings-section.svelte";
+  import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { startRegistration } from "@simplewebauthn/browser";
@@ -37,6 +38,9 @@
   let pendingCredential = $state<RegistrationResponseJSON | null>(null);
   let errorMessage = $state("");
   let editingPasskeyId = $state<string | null>(null);
+  // The passkey the delete confirmation is open for
+  let deleteTarget = $state<PasskeySummary | null>(null);
+  let deleteOpen = $state(false);
 
   async function startPasskeyRegistration() {
     isRegistering = true;
@@ -169,7 +173,6 @@
     {:else}
       <div class="space-y-4">
         {#each data.passkeys as passkey (passkey.id)}
-          {@const deleteForm = deletePasskeyForm.for(passkey.id)}
           {@const renameForm = renamePasskeyForm.for(passkey.id)}
           {@const isEditing = editingPasskeyId === passkey.id}
           <Item.Root variant="outline">
@@ -246,29 +249,17 @@
                   <Pencil />
                   <span>{$LL.auth.passkey.rename()}</span>
                 </Button>
-                <form
-                  class="contents"
-                  {...deleteForm.enhance(async ({ submit }) => {
-                    await submit();
-                    await refreshAll();
-                  })}
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onclick={() => {
+                    deleteTarget = passkey;
+                    deleteOpen = true;
+                  }}
                 >
-                  <input {...deleteForm.fields.passkeyId.as("hidden", passkey.id)} />
-                  <Button
-                    type="submit"
-                    variant="destructive"
-                    size="sm"
-                    disabled={!!deleteForm.pending}
-                    onclick={(e) => {
-                      if (!confirm($LL.auth.passkey.deleteConfirm())) {
-                        e.preventDefault();
-                      }
-                    }}
-                  >
-                    <Trash2 />
-                    <span>{$LL.auth.passkey.deletePasskey()}</span>
-                  </Button>
-                </form>
+                  <Trash2 />
+                  <span>{$LL.auth.passkey.deletePasskey()}</span>
+                </Button>
               </Item.Actions>
             {/if}
           </Item.Root>
@@ -277,3 +268,27 @@
     {/if}
   </div>
 </SettingsSection>
+
+<ConfirmDialog
+  bind:open={deleteOpen}
+  title={$LL.auth.passkey.deleteTitle()}
+  description={$LL.auth.passkey.deleteDescription({ name: deleteTarget?.deviceName ?? "" })}
+>
+  {#snippet action()}
+    {#if deleteTarget}
+      {@const deleteForm = deletePasskeyForm.for(deleteTarget.id)}
+      <form
+        {...deleteForm.enhance(async ({ submit }) => {
+          await submit();
+          deleteOpen = false;
+          await refreshAll();
+        })}
+      >
+        <input {...deleteForm.fields.passkeyId.as("hidden", deleteTarget.id)} />
+        <Button type="submit" variant="destructive" class="w-full" disabled={!!deleteForm.pending}>
+          {$LL.common.delete()}
+        </Button>
+      </form>
+    {/if}
+  {/snippet}
+</ConfirmDialog>

@@ -168,7 +168,8 @@ const fi = {
       never: "Ei koskaan",
       synced: "Synkronoitu",
       transports: "Kuljetustavat",
-      deleteConfirm: "Haluatko varmasti poistaa tämän avainkoodin?",
+      deleteTitle: "Poistetaanko avainkoodi?",
+      deleteDescription: "Et voi enää kirjautua avainkoodilla {name}.",
       deletePasskey: "Poista avainkoodi",
       rename: "Nimeä uudelleen",
       deviceName: "Laitteen nimi",
@@ -313,7 +314,9 @@ Terveisin,
     count: "Olet kirjautuneena {count} muulla laitteella.",
     none: "Tämä on ainoa kirjautunut laitteesi.",
     button: "Kirjaudu ulos muilta laitteilta",
-    confirm: "Kirjaudutaanko ulos muilta laitteilta? Tämä laite pysyy kirjautuneena.",
+    confirmTitle: "Kirjaudutaanko ulos muilta laitteilta?",
+    confirmDescription: "Tämä laite pysyy kirjautuneena.",
+    confirmButton: "Kirjaudu ulos",
     done: "Kirjauduit ulos muilta laitteilta.",
   },
 
@@ -356,13 +359,15 @@ Terveisin,
 
     // Actions
     delete: "Poista sähköposti",
-    deleteConfirm: "Haluatko varmasti poistaa tämän sähköpostin?",
-    deleteVerifiedConfirm: "Poistetaanko tämä sähköpostiosoite? Samalla kirjaudut ulos muilta laitteilta.",
+    deleteTitle: "Poistetaanko sähköpostiosoite?",
+    deleteDescription: "{email} poistetaan tililtäsi.",
+    deleteVerifiedDescription: "{email} poistetaan tililtäsi, ja samalla kirjaudut ulos muilta laitteilta.",
     reverify: "Vahvista uudelleen",
     verifyNow: "Vahvista nyt",
     makePrimary: "Vaihda ensisijaiseksi",
-    makePrimaryConfirm:
-      "Haluatko varmasti vaihtaa {email} ensisijaiseksi sähköpostiosoitteeksi? Nykyinen ensisijainen sähköpostiosoite siirtyy toissijaisiin sähköposteihin.",
+    makePrimaryTitle: "Vaihdetaanko ensisijainen osoite?",
+    makePrimaryDescription:
+      "{email} tulee ensisijaiseksi osoitteeksesi, ja nykyinen ensisijainen osoitteesi siirtyy muihin osoitteisiin.",
 
     // Messages
     addSuccess: "Vahvistuskoodi lähetetty osoitteeseen {email}",
