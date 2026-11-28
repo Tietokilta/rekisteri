@@ -54,7 +54,7 @@
               inherit (finalAttrs) pname version src;
               inherit pnpm;
               fetcherVersion = 4;
-              hash = "sha256-7119oMBb5L1FXGrqmy+xdyi+fWcHXINiaUOlbzIk2wU=";
+              hash = "sha256-GyXwPU8P+q3QUfv4yQfPYfepLgp6MlNCarLXsrKyc40=";
             };
 
             installPhase = ''
