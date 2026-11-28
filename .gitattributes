@@ -1,2 +1,3 @@
 # ignore generating files in diffs
 src/lib/ROUTES.ts linguist-generated=true
+drizzle/*/snapshot.json linguist-generated=true
