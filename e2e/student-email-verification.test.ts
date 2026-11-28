@@ -42,10 +42,6 @@ async function sendAndEnterCode(page: Page, db: PostgresJsDatabase<Schema>, emai
   await page.getByTestId("student-email-otp").pressSequentially(otp.code);
 }
 
-function escapeRegExp(text: string) {
-  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-}
-
 // The aalto.fi address only shows as verified once signed in to the account that owns it
 async function expectSignedInAs(page: Page, email: string) {
   await expect(page.getByTestId("student-email-verified")).toContainText(email);
@@ -138,33 +134,29 @@ test.describe("Student email verification on the membership page", () => {
         sentEmailsTo(to).filter((sent) => sent.subject.endsWith(subject));
       // Like "28.11.2026 klo 19.42 (Chrome, Linux)"; the device depends on the browser
       const when = String.raw`\d{1,2}\.\d{1,2}\.\d{4} klo \d{1,2}\.\d{2}( \([^()]+\))?`;
-      // Starts a sentence in the owner email and follows a comma in the other
       const contact = /ota yhteyttä hallitukseen: \S+@\S+/i;
+      const emailsLink = /^https?:\/\/\S+\/fi\/settings\/account#emails$/m;
 
-      const ownerEmails = sentWith(email, "tiliisi lisättiin kirjautumisosoite");
+      const ownerEmails = sentWith(email, "tilillesi lisättiin sähköpostiosoite");
       await expect.poll(() => ownerEmails().length).toBe(1);
       const ownerText = ownerEmails()[0]?.text ?? "";
-      expect(ownerText).toMatch(
-        new RegExp(
-          `Osoite ${escapeRegExp(isolatedUser.email)} lisättiin tilisi \\(${escapeRegExp(email)}\\) kirjautumisosoitteeksi ${when}\\.`,
-        ),
+      expect(ownerText).toContain(
+        `Tilillesi ${email} lisättiin sähköpostiosoite ${isolatedUser.email}, jolla voi nyt kirjautua tilillesi.`,
       );
-      expect(ownerText).toContain("Jos se olit sinä, sinun ei tarvitse tehdä mitään.");
-      expect(ownerText).toMatch(/poista se tililtäsi: https?:\/\/\S+\/fi\/settings\/account#emails$/m);
-      expect(ownerText).toContain("Poistaminen kirjaa ulos myös muut laitteet");
-      expect(ownerText).toMatch(/avainkoodisi: https?:\/\/\S+\/fi\/settings\/account#passkeys$/m);
+      expect(ownerText).toMatch(new RegExp(`^Aika: ${when}$`, "m"));
+      expect(ownerText).toContain("Jos teit tämän itse, sinun ei tarvitse tehdä mitään.");
+      expect(ownerText).toMatch(emailsLink);
+      expect(ownerText).toContain("Poistaminen kirjaa samalla muut laitteet ulos.");
+      expect(ownerText).toContain("avainkoodeja");
       expect(ownerText).toMatch(contact);
 
-      const movedEmails = sentWith(isolatedUser.email, "osoitteesi liitettiin toiseen tiliin");
+      const movedEmails = sentWith(isolatedUser.email, "sähköpostiosoitteesi siirrettiin toiselle tilille");
       await expect.poll(() => movedEmails().length).toBe(1);
       const movedText = movedEmails()[0]?.text ?? "";
-      expect(movedText).toMatch(
-        new RegExp(
-          `Osoitteesi ${escapeRegExp(isolatedUser.email)} liitettiin tiliin ${escapeRegExp(email)} ${when}\\.`,
-        ),
-      );
-      expect(movedText).toContain("Jos se olit sinä, sinun ei tarvitse tehdä mitään.");
-      expect(movedText).toMatch(/poista osoitteesi tililtä: https?:\/\/\S+\/fi\/settings\/account#emails,/);
+      expect(movedText).toContain(`Sähköpostiosoitteesi ${isolatedUser.email} siirrettiin tilille ${email},`);
+      expect(movedText).toMatch(new RegExp(`^Aika: ${when}$`, "m"));
+      expect(movedText).toContain("Jos teit tämän itse, sinun ei tarvitse tehdä mitään.");
+      expect(movedText).toMatch(emailsLink);
       expect(movedText).toMatch(contact);
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));

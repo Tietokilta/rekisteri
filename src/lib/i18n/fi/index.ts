@@ -185,26 +185,32 @@ const fi = {
   // Emails
   emails: {
     accountMergedOwner: {
-      subject: "{organizationName}: tiliisi lisättiin kirjautumisosoite",
-      body: `Osoite {movedEmail} lisättiin tilisi ({accountEmail}) kirjautumisosoitteeksi {when}. Sillä voi nyt kirjautua tilillesi.
+      subject: "{organizationName}: tilillesi lisättiin sähköpostiosoite",
+      body: `Tilillesi {accountEmail} lisättiin sähköpostiosoite {movedEmail}, jolla voi nyt kirjautua tilillesi.
+Aika: {when}
 
-Jos se olit sinä, sinun ei tarvitse tehdä mitään.
+Jos teit tämän itse, sinun ei tarvitse tehdä mitään.
 
-Jos et tunnista osoitetta, poista se tililtäsi: {emailsUrl}
-Poistaminen kirjaa ulos myös muut laitteet, joilla tilillesi on kirjauduttu.
-Tarkista samalla avainkoodisi: {passkeysUrl}
+Jos et tehnyt tätä, poista osoite tililtäsi:
+{emailsUrl}
+
+Poistaminen kirjaa samalla muut laitteet ulos. Tarkista samalta sivulta myös, ettei tilillä ole tuntemattomia avainkoodeja.
 
 Tarvitsetko apua? Ota yhteyttä hallitukseen: {contactEmail}
 
 {organizationName}`,
     },
     accountMergedMoved: {
-      subject: "{organizationName}: osoitteesi liitettiin toiseen tiliin",
-      body: `Osoitteesi {movedEmail} liitettiin tiliin {accountEmail} {when}. Aiempi tilisi oli tyhjä, joten se poistettiin, ja tällä osoitteella kirjaudut nyt tuolle tilille.
+      subject: "{organizationName}: sähköpostiosoitteesi siirrettiin toiselle tilille",
+      body: `Sähköpostiosoitteesi {movedEmail} siirrettiin tilille {accountEmail}, jolle kirjaudut nyt tällä osoitteella. Aiempi tyhjä tilisi poistettiin.
+Aika: {when}
 
-Jos se olit sinä, sinun ei tarvitse tehdä mitään.
+Jos teit tämän itse, sinun ei tarvitse tehdä mitään.
 
-Jos et tehnyt tätä, kirjaudu sisään ja poista osoitteesi tililtä: {emailsUrl}, tai ota yhteyttä hallitukseen: {contactEmail}
+Jos et tehnyt tätä, kirjaudu sisään ja poista osoitteesi tililtä:
+{emailsUrl}
+
+Voit myös ottaa yhteyttä hallitukseen: {contactEmail}
 
 {organizationName}`,
     },
