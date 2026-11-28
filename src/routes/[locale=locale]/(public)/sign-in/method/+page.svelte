@@ -116,9 +116,9 @@
 
       <!-- Change email -->
       <form {...changeEmail} class="w-full">
-        <Button type="submit" variant="ghost" class="w-full" disabled={!!changeEmail.pending}
-          >{$LL.auth.passkey.useDifferentEmail()}</Button
-        >
+        <Button type="submit" variant="ghost" class="w-full" disabled={!!changeEmail.pending}>
+          {$LL.auth.passkey.useDifferentEmail()}
+        </Button>
       </form>
     </Card.Content>
   </Card.Root>

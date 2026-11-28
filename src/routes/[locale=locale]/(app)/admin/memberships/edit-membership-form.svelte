@@ -186,9 +186,9 @@
             {/if}
             <div class="flex justify-between">
               <span class="text-muted-foreground">{$LL.admin.memberships.amount()}</span>
-              <span class="font-semibold"
-                >{formatPrice(stripeMetadata.priceCents, stripeMetadata.currency, $locale)}</span
-              >
+              <span class="font-semibold">
+                {formatPrice(stripeMetadata.priceCents, stripeMetadata.currency, $locale)}
+              </span>
             </div>
             {#if !stripeMetadata.active}
               <div class="mt-2 flex items-center gap-2 text-destructive">

@@ -37,10 +37,8 @@ pnpm db:seed        # Seed with test data
 
 # Development
 pnpm dev            # Start dev server
-pnpm check          # Type-check
-pnpm check:watch    # Type-check in watch mode
-pnpm lint           # Run eslint and prettier checks
-pnpm format         # Format code with prettier
+pnpm check          # Check formatting, lint and type-check (rsvelte + tsrs)
+pnpm format         # Format code (rsvelte)
 
 # Testing
 pnpm test           # Run e2e tests (Playwright)
@@ -186,9 +184,8 @@ Required for development:
 Before considering any task complete, **ALWAYS run these commands in order**:
 
 ```bash
-pnpm format         # Format code with prettier
-pnpm lint           # Run eslint and prettier checks
-pnpm check          # Type-check the entire project
+pnpm format         # Format code (rsvelte)
+pnpm check          # Check formatting, lint and type-check
 ```
 
 If any of these fail, fix the issues before committing. Do not skip these steps.
@@ -205,4 +202,4 @@ When writing or modifying Svelte components, follow this workflow:
 ### Common Pitfalls to Avoid
 
 - **DO NOT** run `pnpm typesafe-i18n` or `pnpm i18n:watch` - these start watch mode and block. Use `pnpm i18n:generate` instead (or just run `pnpm install` which triggers the `prepare` script)
-- **DO NOT** skip the format/lint/check cycle before commits
+- **DO NOT** skip the format/check cycle before commits

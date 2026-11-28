@@ -956,8 +956,9 @@
             data-testid="export-selected-rows"
           >
             <Download class="mr-2 size-4" />
-            <span>{$LL.admin.members.table.exportSelectedRows({ count: table.getSelectedRowModel().rows.length })}</span
-            >
+            <span>
+              {$LL.admin.members.table.exportSelectedRows({ count: table.getSelectedRowModel().rows.length })}
+            </span>
           </DropdownMenu.Item>
 
           <DropdownMenu.Separator />
@@ -1180,9 +1181,7 @@
                     size="sm"
                     onclick={() => {
                       if (expandedRows.has(expandKey)) {
-                        const newSet = new Set(expandedRows);
-                        newSet.delete(expandKey);
-                        expandedRows = newSet;
+                        expandedRows = new Set([...expandedRows].filter((key) => key !== expandKey));
                       } else {
                         expandedRows = new Set([...expandedRows, expandKey]);
                       }

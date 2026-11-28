@@ -105,7 +105,7 @@ async function isExpired(row: { id: string; expiresAt: Date | null }): Promise<b
 async function findEntity(id: string): Promise<AdapterPayload | undefined> {
   const [row] = await db.select().from(oidcEntity).where(eq(oidcEntity.id, id));
   if (!row || (await isExpired(row))) return undefined;
-  return row.payload as AdapterPayload;
+  return row.payload;
 }
 
 /**
@@ -130,7 +130,7 @@ async function findGrant(id: string): Promise<AdapterPayload | undefined> {
     accountId: consentRow.userId,
     openid: { scope: "openid" },
     resources: {},
-  } as AdapterPayload;
+  };
 }
 
 /**
@@ -229,7 +229,7 @@ export class DrizzleOidcAdapter implements Adapter {
   async upsert(id: string, payload: AdapterPayload, expiresIn: number): Promise<void> {
     const expiresAt = expiresIn ? new Date(Date.now() + expiresIn * 1000) : null;
     const { clientId, consentId, userId } = await resolveClientIdAndConsentId(this.name, id, payload);
-    const entityId = this.name === "Interaction" && payload.uid ? (payload.uid as string) : id;
+    const entityId = this.name === "Interaction" && payload.uid ? payload.uid : id;
     const kind = this.name;
     const uid = (payload.uid as string) || null;
     const grantId = (payload.grantId as string) || null;
@@ -302,7 +302,7 @@ export class DrizzleOidcAdapter implements Adapter {
     if (this.name === "Session") {
       const [row] = await db.select().from(oidcEntity).where(eq(oidcEntity.uid, uid));
       if (!row || (await isExpired(row))) return undefined;
-      return row.payload as AdapterPayload;
+      return row.payload;
     }
 
     return undefined;

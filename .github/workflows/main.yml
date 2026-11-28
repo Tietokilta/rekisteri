@@ -102,16 +102,13 @@ jobs:
       - name: Migrate db schema
         run: pnpm db:migrate
 
-      - name: Lint
-        run: pnpm lint
-
       - name: Fallow
         run: pnpm fallow
 
       - name: Generate i18n files
         run: pnpm i18n:generate
 
-      - name: Check
+      - name: Check (format, lint, type check)
         run: pnpm check
 
       - name: Test (e2e)

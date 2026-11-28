@@ -22,11 +22,12 @@ export type SidebarStateProps = {
 
 class SidebarState {
   readonly props: SidebarStateProps;
+  // oxlint-disable-next-line svelte/prefer-derived-over-derived-by -- TypeScript reads this.props as unset in a field initializer
   open = $derived.by(() => this.props.open());
   openMobile = $state(false);
   setOpen: SidebarStateProps["setOpen"];
   #isMobile: IsMobile;
-  state = $derived.by(() => (this.open ? "expanded" : "collapsed"));
+  state = $derived(this.open ? "expanded" : "collapsed");
 
   constructor(props: SidebarStateProps) {
     this.setOpen = props.setOpen;

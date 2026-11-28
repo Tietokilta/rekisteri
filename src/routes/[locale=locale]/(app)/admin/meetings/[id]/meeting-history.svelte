@@ -154,9 +154,9 @@
                 {/each}
               {:else if entry.kind === "recess_start"}
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium"
-                    >{$LL.admin.meetings.recessStartedLog({ mode: modeName(entry.recess.mode) })}</span
-                  >
+                  <span class="font-medium">
+                    {$LL.admin.meetings.recessStartedLog({ mode: modeName(entry.recess.mode) })}
+                  </span>
                   {#if entry.recess.cancelledAt}
                     <Badge variant="outline">{$LL.admin.meetings.recessCancelled()}</Badge>
                   {/if}

@@ -94,7 +94,7 @@ function localeFromRequest(event: Parameters<Handle>[0]["event"]): Locale {
 }
 
 const handleI18n: Handle = ({ event, resolve }) => {
-  event.locals.locale = (event.params.locale as Locale | undefined) ?? localeFromRequest(event);
+  event.locals.locale = event.params.locale ?? localeFromRequest(event);
 
   return resolve(event, {
     transformPageChunk: ({ html }) => {

@@ -23,7 +23,7 @@ export const useEmail = form(async () => {
 
   // Create and send OTP
   const otp = await createEmailOTP(email);
-  await sendOTPEmail(otp.email, otp.code, event.locals.locale);
+  sendOTPEmail(otp.email, otp.code, event.locals.locale);
   setEmailOTPCookie(event, otp);
 
   // Redirect to OTP verification page

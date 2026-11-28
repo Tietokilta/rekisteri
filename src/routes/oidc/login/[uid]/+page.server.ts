@@ -96,7 +96,7 @@ export const load: PageServerLoad = async (event) => {
     });
   }
 
-  const clientId = String(interaction.params.client_id ?? "");
+  const clientId = typeof interaction.params.client_id === "string" ? interaction.params.client_id : "";
   const requestedPrompt = typeof interaction.params.prompt === "string" ? interaction.params.prompt.split(" ") : [];
   const isForceConsent = requestedPrompt.includes("consent");
 
@@ -241,7 +241,7 @@ export const actions: Actions = {
       redirect(302, `/oidc/error?code=${errorCode}`);
     }
 
-    const clientId = String(interaction.params.client_id ?? "");
+    const clientId = typeof interaction.params.client_id === "string" ? interaction.params.client_id : "";
     const [client] = await db.select().from(oidcClient).where(eq(oidcClient.clientId, clientId));
 
     if (unresolvableReason(interaction)) redirect(303, `/oidc/login/${uid}`);

@@ -41,9 +41,9 @@
 <Card.Root class="mx-auto w-full max-w-md">
   <Card.Header>
     <Card.Title class="text-center">{$LL.secondaryEmail.verifyTitle()}</Card.Title>
-    <Card.Description class="text-center"
-      >{$LL.secondaryEmail.verifyDescription({ email: data.email })}</Card.Description
-    >
+    <Card.Description class="text-center">
+      {$LL.secondaryEmail.verifyDescription({ email: data.email })}
+    </Card.Description>
   </Card.Header>
   <Card.Content>
     {#if conflict}
@@ -94,9 +94,9 @@
           {/if}
         </form>
         <form {...cancelVerification} class="contents">
-          <Button type="submit" variant="outline" disabled={!!cancelVerification.pending}
-            >{$LL.auth.passkey.cancel()}</Button
-          >
+          <Button type="submit" variant="outline" disabled={!!cancelVerification.pending}>
+            {$LL.auth.passkey.cancel()}
+          </Button>
         </form>
       </div>
     {/if}

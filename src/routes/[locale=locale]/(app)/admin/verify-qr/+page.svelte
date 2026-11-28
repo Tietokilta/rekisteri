@@ -157,6 +157,7 @@
         {$LL.admin.verifyQr.scanInstructions()}
       </p>
       <button
+        type="button"
         onclick={stopScanning}
         class="rounded-full bg-white/15 p-3 text-white hover:bg-white/25"
         aria-label={$LL.admin.verifyQr.closeScanner()}

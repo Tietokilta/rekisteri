@@ -22,9 +22,9 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
         <span class="font-medium text-foreground">{customizations.organizationLegalName[$locale]}</span>
         <span>{customizations.businessId}</span>
-        <a href="mailto:{customizations.overseerContact}" class="underline underline-offset-2 hover:text-foreground"
-          >{customizations.overseerContact}</a
-        >
+        <a href="mailto:{customizations.overseerContact}" class="underline underline-offset-2 hover:text-foreground">
+          {customizations.overseerContact}
+        </a>
         <span class="hidden sm:inline">{customizations.overseerAddress}</span>
       </div>
       <div class="flex items-center gap-4">

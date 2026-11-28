@@ -13,4 +13,5 @@ declare global {
   }
 }
 
+// oxlint-disable-next-line unicorn/require-module-specifiers -- keeps this file a module so `declare global` applies
 export {};

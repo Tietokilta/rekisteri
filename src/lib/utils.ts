@@ -66,7 +66,7 @@ export function formatPrice(priceCents: number, currency: string, locale: string
   }).format(priceCents / 100);
 }
 
-/* eslint-disable no-restricted-syntax -- these are the canonical date formatting helpers that enforce locale-FI */
+/* eslint-disable no-restricted-properties -- these are the canonical date formatting helpers that enforce locale-FI */
 
 /**
  * Format a single date using Finnish locale conventions (e.g., "1.8.2024").
@@ -111,7 +111,7 @@ export function formatShortDateRange(start: Date, end: Date, locale: string): st
   return `${startStr} – ${endStr}`;
 }
 
-/* eslint-enable no-restricted-syntax */
+/* eslint-enable no-restricted-properties */
 
 /**
  * Normalize an email address: remove all whitespace and lowercase.

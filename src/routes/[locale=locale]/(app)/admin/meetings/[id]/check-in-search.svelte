@@ -128,8 +128,10 @@
 {#snippet enterHint()}
   <kbd
     class="ml-1 hidden rounded border border-current/60 px-1 font-mono text-xs leading-4 font-semibold sm:inline"
-    data-testid="enter-hint">↵</kbd
+    data-testid="enter-hint"
   >
+    ↵
+  </kbd>
 {/snippet}
 
 <div class="space-y-2">
@@ -185,8 +187,8 @@
               onclick={() => act(row)}
             >
               {row.attendee.physicalPresent ? $LL.admin.meetings.checkOut() : $LL.admin.meetings.checkIn()}
-              {#if index === highlighted}{@render enterHint()}{/if}</Button
-            >
+              {#if index === highlighted}{@render enterHint()}{/if}
+            </Button>
           {:else if row.kind === "user"}
             <div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
               <p class="truncate font-medium">{row.name}</p>
@@ -202,8 +204,9 @@
               variant={index === highlighted ? "default" : "outline"}
               {disabled}
               onclick={() => act(row)}
-              >{$LL.admin.meetings.checkIn()}{#if index === highlighted}{@render enterHint()}{/if}</Button
             >
+              {$LL.admin.meetings.checkIn()}{#if index === highlighted}{@render enterHint()}{/if}
+            </Button>
           {:else}
             <p class="min-w-0 basis-full text-sm break-words text-muted-foreground sm:flex-1 sm:basis-0">
               {$LL.admin.meetings.addGuestNamed({ name: row.name })}
@@ -216,8 +219,8 @@
               onclick={() => act(row)}
             >
               {$LL.admin.meetings.checkIn()}
-              {#if index === highlighted}{@render enterHint()}{/if}</Button
-            >
+              {#if index === highlighted}{@render enterHint()}{/if}
+            </Button>
           {/if}
         </li>
       {/each}

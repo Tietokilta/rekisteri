@@ -22,9 +22,9 @@
             <img src={logoUrl} alt="App logo" class="h-12 w-12 dark:hidden" />
             <img src={logoDarkUrl} alt="App logo" class="hidden h-12 w-12 dark:block" />
           {/if}
-          <span class="sr-only font-mono font-medium sm:not-sr-only sm:text-xl"
-            >{page.data.customizations.appName[$locale]}</span
-          >
+          <span class="sr-only font-mono font-medium sm:not-sr-only sm:text-xl">
+            {page.data.customizations.appName[$locale]}
+          </span>
         </a>
         <LanguageToggle lowercase />
       </div>

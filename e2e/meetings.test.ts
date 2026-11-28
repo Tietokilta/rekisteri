@@ -454,6 +454,7 @@ test.describe("Meeting attendance", () => {
     await installQrCamera(adminPage, token);
     await adminPage.goto(meetingUrl(id));
     await adminPage.evaluate(() => {
+      // oxlint-disable-next-line typescript/unbound-method -- called below with .call(this, ...)
       const setItem = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
         if (key.startsWith("meeting-scan-queue:")) throw new DOMException("Storage full", "QuotaExceededError");

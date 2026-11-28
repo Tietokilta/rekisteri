@@ -233,9 +233,9 @@
             </div>
 
             <div>
-              <label for="edit-name" class="text-xs font-medium text-foreground"
-                >{oidcAdmin.form.applicationName()}</label
-              >
+              <label for="edit-name" class="text-xs font-medium text-foreground">
+                {oidcAdmin.form.applicationName()}
+              </label>
               <Input
                 id="edit-name"
                 name={updateOidcClient.fields.name.as("text").name}

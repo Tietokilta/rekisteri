@@ -20,6 +20,6 @@ export function remoteErrorMessage(cause: unknown, fallback: string) {
     const body = (cause as { body?: { message?: string } }).body;
     if (body?.message) return body.message;
   }
-  if (cause && typeof cause === "object" && "message" in cause) return String((cause as { message: unknown }).message);
+  if (cause && typeof cause === "object" && "message" in cause) return String(cause.message);
   return fallback;
 }

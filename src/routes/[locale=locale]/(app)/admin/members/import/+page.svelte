@@ -639,9 +639,9 @@
                   </div>
                 </div>
                 <details class="mt-2">
-                  <summary class="cursor-pointer text-sm text-destructive"
-                    >{$LL.admin.import.viewErrors({ errorCount: validationErrors.length })}</summary
-                  >
+                  <summary class="cursor-pointer text-sm text-destructive">
+                    {$LL.admin.import.viewErrors({ errorCount: validationErrors.length })}
+                  </summary>
                   <ul class="mt-2 list-inside list-disc space-y-1 text-sm text-destructive/80">
                     {#each validationErrors as error, i (i)}
                       <li>{$LL.admin.import.rowError({ row: error.row, message: error.message })}</li>

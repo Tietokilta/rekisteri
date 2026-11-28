@@ -33,7 +33,9 @@ export async function startOidcTestServer() {
   const { getOidcProvider } = await import("../../src/lib/server/oidc/provider");
   const { finishInteraction } = await import("../../src/lib/server/oidc/interaction");
   const provider = getOidcProvider();
-  app.handler = provider.callback() as RequestListener;
+  // Koa reports request errors itself, so the promise each request returns resolves
+  const handle = provider.callback();
+  app.handler = (req, res) => void handle(req, res);
 
   return {
     baseUrl,

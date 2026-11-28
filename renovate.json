@@ -25,7 +25,7 @@
       "groupName": "non-major dependencies"
     },
     {
-      "matchPackageNames": ["svelte", "@sveltejs/**", "svelte-check", "prettier-plugin-svelte", "eslint-plugin-svelte"],
+      "matchPackageNames": ["svelte", "@sveltejs/**"],
       "matchUpdateTypes": ["major"],
       "groupName": "Svelte"
     },
@@ -38,11 +38,6 @@
       "matchPackageNames": ["tailwindcss", "@tailwindcss/**"],
       "matchUpdateTypes": ["major"],
       "groupName": "Tailwind CSS"
-    },
-    {
-      "matchPackageNames": ["eslint", "@eslint/**", "typescript-eslint"],
-      "matchUpdateTypes": ["major"],
-      "groupName": "ESLint"
     },
     {
       "description": "Runtime is nodejs_26 from nixpkgs (flake.nix), which Renovate can't bump; do Node majors by hand together with devEngines and @types/node",

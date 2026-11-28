@@ -104,7 +104,7 @@
     return latest;
   });
 
-  const rows = $derived.by((): AttendeeRow[] =>
+  const rows = $derived<AttendeeRow[]>(
     data.attendees
       .map((person) => ({
         id: person.id,
@@ -383,11 +383,11 @@
               })}
             </span>
           {:else if data.meeting.startsAt}
-            <span
-              >{$LL.admin.meetings.started({
+            <span>
+              {$LL.admin.meetings.started({
                 time: formatShortDateTime(new Date(data.meeting.startsAt), $locale),
-              })}</span
-            >
+              })}
+            </span>
           {:else if data.meeting.scheduledStartsAt}
             <span>
               {$LL.admin.meetings.scheduledFor({
@@ -403,9 +403,9 @@
       {#if data.canWrite}
         <div class="flex items-center gap-2">
           {#if status === "notStarted"}
-            <Button onclick={() => run(() => startMeeting({ meetingId: data.meeting.id }))}
-              >{$LL.admin.meetings.startNow()}</Button
-            >
+            <Button onclick={() => run(() => startMeeting({ meetingId: data.meeting.id }))}>
+              {$LL.admin.meetings.startNow()}
+            </Button>
           {:else if status === "running"}
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
@@ -431,9 +431,9 @@
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           {:else if status === "recess"}
-            <Button onclick={() => run(() => endRecess({ meetingId: data.meeting.id }))}
-              >{$LL.admin.meetings.endRecess()}</Button
-            >
+            <Button onclick={() => run(() => endRecess({ meetingId: data.meeting.id }))}>
+              {$LL.admin.meetings.endRecess()}
+            </Button>
           {/if}
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
@@ -588,9 +588,9 @@
                   <p class="truncate font-medium">{row.displayName}</p>
                   <p class="flex items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
                     <span class={["size-2 shrink-0 rounded-full", typeColor(row.typeId)]} aria-hidden="true"></span>
-                    <span class="min-w-0 truncate"
-                      >{row.isGuest ? $LL.admin.meetings.guest() : typeName(row.typeId)}</span
-                    >
+                    <span class="min-w-0 truncate">
+                      {row.isGuest ? $LL.admin.meetings.guest() : typeName(row.typeId)}
+                    </span>
                   </p>
                   {#if !closedAt}
                     <!-- Phones have no status column -->
