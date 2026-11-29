@@ -314,13 +314,13 @@ describe("generateMembersCSV", () => {
   it("respects English locale localization", () => {
     const enColumnLabels: Record<ExportColumnKey, string> = {
       ...columnLabels,
-      membershipType: "Membership Type",
+      membershipType: "Membership type",
       status: "Status",
     };
     const enStatusLabels: Record<MemberStatus, string> = {
       active: "Active",
-      awaiting_approval: "Awaiting Approval",
-      awaiting_payment: "Awaiting Payment",
+      awaiting_approval: "Awaiting approval",
+      awaiting_payment: "Awaiting payment",
       resigned: "Resigned",
       rejected: "Rejected",
     };
@@ -333,9 +333,9 @@ describe("generateMembersCSV", () => {
     });
     const lines = csv.slice(1).trim().split("\r\n");
 
-    expect(lines[0]).toBe('"Membership Type","Status"');
+    expect(lines[0]).toBe('"Membership type","Status"');
     expect(lines[1]).toBe('"Regular member","Active"');
-    expect(lines[2]).toBe('"Association member","Awaiting Approval"');
+    expect(lines[2]).toBe('"Association member","Awaiting approval"');
   });
 
   it("exports secondary emails when included in columns", () => {
