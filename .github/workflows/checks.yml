@@ -1,6 +1,10 @@
 name: Checks
 # Checks for pull requests. release.yml also calls this workflow, so
 # everything that ships from main has passed the same checks first.
+#
+# Caches are saved only on main and restored everywhere: entries saved by a
+# pull request are scoped to it, are not shared with other pull requests, and
+# evict main's entries.
 on:
   pull_request:
   workflow_dispatch:
@@ -30,11 +34,12 @@ jobs:
             accept-flake-config = true
             keep-env-derivations = true
             keep-outputs = true
-      - name: Restore and save Nix store
+      - name: Restore Nix store (saved on main only)
         uses: nix-community/cache-nix-action@42506e270a07908a6cb6f5ab7ba9b2e60056d6be
         with:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
+          save: ${{ github.ref == 'refs/heads/main' }}
       - name: nix flake check
         run: nix flake check --no-pure-eval --all-systems --accept-flake-config -L
 
@@ -70,10 +75,28 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: package.json
-          cache: "pnpm"
+
+      - name: Get pnpm store path
+        id: pnpm-store
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm store
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: pnpm-cache
+        with:
+          path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Save pnpm store
+        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
       # Renovate dedupes its lockfile updates (postUpdateOptions); this holds hand edits to the same
       - name: Check the lockfile is deduplicated
@@ -85,8 +108,8 @@ jobs:
           VERSION=$(pnpm list playwright-core --depth=Infinity --json | jq -r '.. | objects | select(.from? == "playwright-core") | .version' | head -n1)
           echo "PLAYWRIGHT_VERSION=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - name: Restore Playwright browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -96,6 +119,13 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         timeout-minutes: 2
         run: pnpm exec playwright install chromium
+
+      - name: Save Playwright browsers
+        if: github.ref == 'refs/heads/main' && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Copy .env example
         run: cp .env.example .env
@@ -158,11 +188,12 @@ jobs:
             accept-flake-config = true
             keep-env-derivations = true
             keep-outputs = true
-      - name: Restore and save Nix store
+      - name: Restore Nix store (saved on main only)
         uses: nix-community/cache-nix-action@42506e270a07908a6cb6f5ab7ba9b2e60056d6be
         with:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
+          save: ${{ github.ref == 'refs/heads/main' }}
       - name: nix build
         run: nix build . --accept-flake-config -L
       - name: Load Docker image
