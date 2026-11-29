@@ -54,7 +54,7 @@
   import { page } from "$app/state";
   import { SvelteURLSearchParams } from "svelte/reactivity";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
-  import { isNonEmpty, formatDate, matchesSearchTokens } from "#lib/utils.js";
+  import { isNonEmpty, formatDate, formatDateTime, matchesSearchTokens } from "#lib/utils.js";
   import LegalName from "#lib/components/legal-name.svelte";
   import { getStripePriceMetadata } from "#lib/api/stripe.remote.js";
   import {
@@ -1324,7 +1324,7 @@
                             </div>
                             <div>
                               <dt class="text-muted-foreground">{$LL.admin.members.table.createdLabel()}</dt>
-                              <dd>{formatDate(membership.createdAt, $locale)}</dd>
+                              <dd>{formatDateTime(membership.createdAt, $locale)}</dd>
                             </div>
                             {#if membership.stripeSessionId}
                               <div>
