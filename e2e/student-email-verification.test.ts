@@ -134,7 +134,7 @@ test.describe("Student email verification on the membership page", () => {
         sentEmailsTo(to).filter((sent) => sent.subject.endsWith(subject));
       // Like "28.11.2026 klo 19.42 (Chrome, Linux)"; the device depends on the browser
       const when = String.raw`\d{1,2}\.\d{1,2}\.\d{4} klo \d{1,2}\.\d{2}( \([^()]+\))?`;
-      const contact = /ota yhteyttä hallitukseen: \S+@\S+/i;
+      const contact = /yhteyttä hallitukseen: \S+@\S+/;
       const emailsLink = /^https?:\/\/\S+\/fi\/settings\/account#emails$/m;
 
       const ownerEmails = sentWith(email, "tilillesi lisättiin sähköpostiosoite");
