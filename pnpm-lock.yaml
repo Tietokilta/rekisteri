@@ -1960,7 +1960,7 @@ packages:
       sqlite3: '>=5'
       typebox: '>=1.2.0'
       valibot: '>=1.0.0-beta.7'
-      zod: ^4.6.7
+      zod: ^3.25.0 || ^4.0.0
     peerDependenciesMeta:
       '@aws-sdk/client-rds-data':
         optional: true
@@ -2793,7 +2793,7 @@ packages:
     peerDependencies:
       '@sveltejs/kit': ^3.0.0
       svelte: ^5.7.0
-      zod: ^4.6.7
+      zod: ^4.1.0
     peerDependenciesMeta:
       '@sveltejs/kit':
         optional: true

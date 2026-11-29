@@ -75,6 +75,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Renovate dedupes its lockfile updates (postUpdateOptions); this holds hand edits to the same
+      - name: Check the lockfile is deduplicated
+        run: pnpm dedupe --check
+
       - name: Get installed playwright-core version
         id: playwright-version
         run: |
