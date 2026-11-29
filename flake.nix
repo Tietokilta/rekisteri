@@ -57,6 +57,12 @@
               hash = "sha256-ppCz2PpS9ugHr39HFbCigq9FI+NAsNZZh4qUzujbFSI=";
             };
 
+            # The output is JS and node_modules without ELF files, so skip the fixup passes that scan
+            # every one of its ~60k files (about 20 s)
+            dontStrip = true;
+            dontPatchELF = true;
+            noAuditTmpdir = true;
+
             installPhase = ''
               runHook preInstall
               pnpm build
