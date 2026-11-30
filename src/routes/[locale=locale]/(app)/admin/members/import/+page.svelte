@@ -49,6 +49,7 @@
   import * as v from "valibot";
   import AdminPageHeader from "#lib/components/admin-page-header.svelte";
   import { normalizeEmail, formatDate } from "#lib/utils.js";
+  import { inferEndDate } from "#lib/shared/member-import.js";
 
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -89,28 +90,6 @@
     const membershipType = data.membershipTypes.find((t) => t.id === membershipTypeId);
     if (!membershipType) return membershipTypeId;
     return $locale === "fi" ? membershipType.name.fi : membershipType.name.en;
-  }
-
-  // Helper to infer end date from start date (Aug 1 -> Jul 31 next year)
-  function inferEndDate(startDateStr: string): string {
-    const startDate = new Date(startDateStr);
-    // If start is Aug 1, end is Jul 31 next year
-    // Otherwise, end is one year later minus one day
-    const startMonth = startDate.getMonth();
-    const startDay = startDate.getDate();
-
-    if (startMonth === 7 && startDay === 1) {
-      // August 1 -> July 31 next year
-      return `${startDate.getFullYear() + 1}-07-31`;
-    }
-    // Default: one year later minus one day
-    const endYear = startDate.getFullYear() + 1;
-    const endMonth = startMonth;
-    const endDay = startDay - 1;
-    // When startDay is 1, endDay becomes 0. Date constructor normalizes this
-    // to the last day of the previous month (e.g., March 0 -> Feb 28/29).
-    const endDate = new Date(endYear, endMonth, endDay);
-    return endDate.toISOString().split("T", 1)[0] ?? "";
   }
 
   // Helper to find membership by typeId and start date
