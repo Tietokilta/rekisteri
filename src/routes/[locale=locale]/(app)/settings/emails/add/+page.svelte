@@ -17,14 +17,16 @@
 
   function handleBlur() {
     hasValidated = true;
+    // Client-side only: a server validate() still in flight when the form submits
+    // would overwrite the submission's issues (e.g. "already your primary email")
     // validate() may reject if the form unmounts during navigation (e.g. after submit redirect)
-    void addSecondaryEmailForm.validate().catch(() => {});
+    void addSecondaryEmailForm.validate({ preflightOnly: true }).catch(() => {});
   }
 
   function handleInput() {
     // Only validate on input after initial validation (reward early, validate late)
     if (hasValidated) {
-      void addSecondaryEmailForm.validate().catch(() => {});
+      void addSecondaryEmailForm.validate({ preflightOnly: true }).catch(() => {});
     }
   }
 </script>
