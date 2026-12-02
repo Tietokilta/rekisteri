@@ -51,9 +51,11 @@ export class RefillingTokenBucket<_Key> {
       this.storage.set(key, bucket);
       return true;
     }
-    const refill = Math.floor((now - bucket.refilledAt) / (this.refillIntervalSeconds * 1000));
+    const intervalMs = this.refillIntervalSeconds * 1000;
+    const refill = Math.floor((now - bucket.refilledAt) / intervalMs);
     bucket.count = Math.min(bucket.count + refill, this.max);
-    bucket.refilledAt = now;
+    // Keep the time since the last whole interval, so frequent attempts can't hold off the next token
+    bucket.refilledAt = bucket.count === this.max ? now : bucket.refilledAt + refill * intervalMs;
     if (bucket.count < cost) {
       return false;
     }
