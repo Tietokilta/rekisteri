@@ -3,30 +3,7 @@ import { route } from "../src/lib/ROUTES";
 import { waitForHydration } from "./helpers/hydration";
 
 test.describe("Authentication", () => {
-  test("admin page fixture can access admin members page", async ({ adminPage }) => {
-    // Navigate to admin members page which requires authentication
-    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }));
-    await waitForHydration(adminPage);
-
-    // Verify we're on the admin members page (handles i18n routes)
-    // and not redirected to sign-in page
-    await expect(adminPage).toHaveURL(/\/(fi|en)\/(hallinta\/jasenet|admin\/members)/);
-    await expect(adminPage).not.toHaveURL(/sign-in|kirjaudu/);
-  });
-
-  test("authenticated admin can see dashboard on home page", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]", { locale: "fi" }));
-    await waitForHydration(adminPage);
-
-    // Verify we're not redirected to sign-in
-    await expect(adminPage).not.toHaveURL(/sign-in|kirjaudu/);
-
-    // The dashboard shows MembershipCard (Jäsenyystila), ProfileIncompleteCard (Täydennä profiilisi),
-    // or the onboarding checklist (Hae jäsenyyttä) for users who have never had a membership
-    // Using getByText with regex
-    await expect(adminPage.getByText(/Jäsenyystila|Täydennä profiilisi|Hae jäsenyyttä/)).toBeVisible();
-  });
-
+  // Signing in itself is covered by the onboarding and passkey tests
   test("user info form refreshes displayed data after save", async ({ isolatedPage }) => {
     // Navigate to profile settings page where the form now lives
     await isolatedPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }));
