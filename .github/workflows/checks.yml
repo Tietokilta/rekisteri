@@ -43,64 +43,53 @@ jobs:
       - name: nix flake check
         run: nix flake check --no-pure-eval --all-systems --accept-flake-config -L
 
-  checks:
-    name: validate and test
+  lint:
+    name: lint and type check
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres
-        env:
-          POSTGRES_USER: root
-          POSTGRES_PASSWORD: mysecretpassword
-          POSTGRES_DB: local
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    env:
-      DATABASE_URL: postgres://root:mysecretpassword@localhost:5432/local
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Use Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: package.json
-
-      - name: Get pnpm store path
-        id: pnpm-store
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore pnpm store
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        id: pnpm-cache
-        with:
-          path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Save pnpm store
-        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
-          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
+          save-cache: true
 
       # Renovate dedupes its lockfile updates (postUpdateOptions); this holds hand edits to the same
       - name: Check the lockfile is deduplicated
         run: pnpm dedupe --check
+
+      - name: Check migration history
+        run: pnpm db:check
+
+      - name: Fallow
+        run: pnpm fallow
+
+      - name: Generate i18n files
+        run: pnpm i18n:generate
+
+      - name: Check (format, lint, type check)
+        run: pnpm check
+
+  e2e:
+    name: e2e (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 1/3
+            args: --project default --shard 1/3
+          - name: 2/3
+            args: --project default --shard 2/3
+          - name: 3/3
+            args: --project default --shard 3/3
+          # CDP virtual authenticators can't share a run with the other tests,
+          # so passkeys get their own job instead of waiting on the default project
+          - name: passkeys
+            args: --project passkeys --no-deps
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
 
       - name: Get installed playwright-core version
         id: playwright-version
@@ -120,49 +109,50 @@ jobs:
         timeout-minutes: 2
         run: pnpm exec playwright install chromium
 
+      # One shard saves; the others would only race it for the same key
       - name: Save Playwright browsers
-        if: github.ref == 'refs/heads/main' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && strategy.job-index == 0 && steps.playwright-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
-      - name: Copy .env example
-        run: cp .env.example .env
-
-      - name: Check migration history
-        run: pnpm db:check
-
-      - name: Migrate db schema
-        run: pnpm db:migrate
-
-      - name: Fallow
-        run: pnpm fallow
-
-      - name: Generate i18n files
-        run: pnpm i18n:generate
-
-      - name: Check (format, lint, type check)
-        run: pnpm check
-
       - name: Test (e2e)
-        run: pnpm test:e2e
-
-      - name: Test (integration)
-        run: pnpm test:integration
+        run: pnpm test:e2e ${{ matrix.args }}
 
       - name: Upload test results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ strategy.job-index }}
           path: |
             playwright-report/
             test-results/
           retention-days: 7
 
+  integration:
+    name: integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+
+      - name: Test (integration)
+        run: pnpm test:integration
+
+  # Required status check: passes only when every check job passed
+  checks:
+    name: validate and test
+    if: ${{ always() }}
+    needs: [lint, e2e, integration]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks passed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        run: exit 1
+      - run: echo "All checks passed"
+
   build:
-    needs: nix-check
     runs-on: ubuntu-latest
     services:
       postgres:
