@@ -133,6 +133,18 @@ describe("recess attendance", () => {
     expect(meetingPhysicalPresence(events, [recess]).present).toEqual(["member"]);
   });
 
+  it("holds an arrival during a short recess until the meeting resumes", () => {
+    const open = { id: "break", mode: "track_exits" as const, startedAt: time(20), endedAt: null };
+    const events = bindEventsToRecess([event("arrive", "late", "in", 25)], [open]);
+    expect(meetingPresence(projectMeetingEvents(events, [open], time(10)), time(30)).present).toEqual([]);
+    expect(meetingPhysicalPresence(events, [open]).present).toEqual(["late"]);
+
+    const ended = { ...open, endedAt: time(40) };
+    const projected = projectMeetingEvents(bindEventsToRecess(events, [ended]), [ended], time(10));
+    expect(meetingPresence(projected, time(39)).present).toEqual([]);
+    expect(meetingPresence(projected, time(40)).present).toEqual(["late"]);
+  });
+
   it("rebuilds a long recess as a short recess after changing its mode", () => {
     const recess = { id: "break", mode: "reset_all" as const, startedAt: time(20), endedAt: time(40) };
     const events = bindEventsToRecess([event("first", "member", "in", 10)], [recess]);
