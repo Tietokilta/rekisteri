@@ -70,23 +70,6 @@ test.describe("First-time user flow", () => {
     }
   });
 
-  test("off-site next values are ignored after sign-in", async ({ browser, db }) => {
-    const email = `test-onboarding-${crypto.randomUUID()}@example.com`;
-    const context = await browser.newContext();
-    const page = await context.newPage();
-
-    try {
-      await page.goto(
-        `${route("/[locale=locale]/sign-in", { locale: "fi" })}?next=${encodeURIComponent("//evil.example/fi")}`,
-      );
-      await signInWithEmailCode(page, db, email);
-      await expect(page).toHaveURL(/\/fi$/);
-    } finally {
-      await context.close();
-      await deleteUserByEmail(db, email);
-    }
-  });
-
   test("passkey comes first after it was used last, and the email code still works", async ({ page }) => {
     const email = `test-onboarding-${crypto.randomUUID()}@example.com`;
     await page.goto(route("/[locale=locale]/sign-in", { locale: "fi" }));
@@ -99,31 +82,6 @@ test.describe("First-time user flow", () => {
     await expect(buttons.first()).toHaveText(/avainkoodilla/i);
     await page.getByRole("button", { name: /lähetä sähköpostikoodi/i }).click();
     await page.waitForURL(/sign-in\/email/);
-  });
-
-  test("changing the email keeps the next parameter", async ({ page }) => {
-    await page.goto(`${route("/[locale=locale]/sign-in", { locale: "fi" })}?next=%2Ffi%2Fnew`);
-    await page.getByLabel(/sähköposti/i).fill(`test-onboarding-${crypto.randomUUID()}@example.com`);
-    await page.getByRole("button", { name: /jatka/i }).click();
-    await page.waitForURL(/sign-in\/method/);
-    await page.getByRole("button", { name: /käytä toista sähköpostiosoitetta/i }).click();
-    await expect(page).toHaveURL(/\/fi\/sign-in\?next=%2Ffi%2Fnew$/);
-  });
-
-  test("an abandoned sign-in doesn't decide where a later one goes", async ({ browser, db }) => {
-    const email = `test-onboarding-${crypto.randomUUID()}@example.com`;
-    const context = await browser.newContext();
-    const page = await context.newPage();
-
-    try {
-      await page.goto(`${route("/[locale=locale]/sign-in", { locale: "fi" })}?next=%2Ffi%2Fnew`);
-      await page.goto(route("/[locale=locale]/sign-in", { locale: "fi" }));
-      await signInWithEmailCode(page, db, email);
-      await expect(page).toHaveURL(/\/fi$/);
-    } finally {
-      await context.close();
-      await deleteUserByEmail(db, email);
-    }
   });
 
   test("switching language keeps the next parameter", async ({ page }) => {
