@@ -355,6 +355,25 @@ describe("mergeUsers", () => {
     expect(await db.query.user.findFirst({ where: { id: secondary.id } })).toBeDefined();
   });
 
+  it("blocks the merge when both accounts hold the same membership", async () => {
+    const { db } = testDb;
+    const { primary, secondary } = await createPair("overlap");
+    await db.insert(table.member).values([
+      { id: crypto.randomUUID(), userId: primary.id, membershipId: "regular-2026", status: "active" },
+      { id: crypto.randomUUID(), userId: secondary.id, membershipId: "regular-2026", status: "awaiting_approval" },
+    ]);
+
+    await expect(mergePair(primary, secondary)).rejects.toMatchObject({
+      block: {
+        kind: "overlapping-membership",
+        membershipTypeId: "regular",
+        startTime: new Date("2026-08-01"),
+        endTime: new Date("2027-07-31"),
+      },
+    });
+    expect(await db.query.user.findFirst({ where: { id: secondary.id } })).toBeDefined();
+  });
+
   it("won't merge the only admin away", async () => {
     const { db } = testDb;
     const { primary, secondary } = await createPair("last-admin");

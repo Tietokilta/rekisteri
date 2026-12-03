@@ -115,40 +115,9 @@ test.describe("Suggested merges", () => {
     await expect(wizard.locator("p.text-destructive", { hasText: pair.unpaid.email })).toBeVisible();
   });
 
-  test("dismissing a pair as different people keeps it hidden", async ({ adminPage, adminUser }) => {
-    // A third account with the same name keeps two other pairs listed, so the checks after
-    // reloading wait for the suggestions to load instead of passing before they arrive
-    const third = { id: generateUserId(), email: `suggest-third-${crypto.randomUUID().slice(0, 8)}@example.com` };
-    await db.insert(table.user).values({ ...third, firstNames: "Testi", lastName: pair.lastName });
-    try {
-      await adminPage.goto("/fi/admin/users");
-      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(pair.lastName);
-
-      const suggestions = adminPage.getByTestId("merge-suggestion");
-      const dismissed = adminPage.locator(
-        `[data-primary-user-id="${pair.paid.id}"][data-secondary-user-id="${pair.unpaid.id}"]`,
-      );
-      await expect(suggestions).toHaveCount(3);
-      await dismissed.getByRole("button", { name: "Eri henkilöt" }).click();
-      await expect(suggestions).toHaveCount(2);
-      await expect(dismissed).toHaveCount(0);
-
-      const [userAId, userBId] = [pair.paid.id, pair.unpaid.id].toSorted();
-      const dismissals = await db
-        .select()
-        .from(table.userMergeDismissal)
-        .where(inArray(table.userMergeDismissal.userAId, [pair.paid.id, pair.unpaid.id, third.id]));
-      expect(dismissals).toMatchObject([{ userAId, userBId, dismissedBy: adminUser.id }]);
-
-      await adminPage.reload();
-      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(pair.lastName);
-      await expect(suggestions).toHaveCount(2);
-      await expect(dismissed).toHaveCount(0);
-    } finally {
-      await db.delete(table.user).where(eq(table.user.id, third.id));
-    }
-  });
-
+  // The suggestions are fetched again after dismissing, so this also shows the dismissal was saved.
+  // Storing it in canonical order and hiding dismissed pairs are tested in
+  // tests/integration/merge-suggestions.test.ts.
   test("dismissing the only pair removes the badge", async ({ adminPage }) => {
     await adminPage.goto("/fi/admin/users");
     await adminPage.getByPlaceholder("Hae käyttäjiä").fill(pair.lastName);
