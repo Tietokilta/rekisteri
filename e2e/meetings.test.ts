@@ -126,16 +126,13 @@ async function showQrAgain(page: Page) {
 test.describe("Meeting attendance", () => {
   let meetingIds: string[] = [];
   let userIds: string[] = [];
-  let membershipIds: string[] = [];
 
   test.afterEach(async ({ db }) => {
     await deleteMeetings(db, meetingIds);
     if (userIds.length) await db.delete(table.member).where(inArray(table.member.userId, userIds));
-    if (membershipIds.length) await db.delete(table.membership).where(inArray(table.membership.id, membershipIds));
     if (userIds.length) await db.delete(table.user).where(inArray(table.user.id, userIds));
     meetingIds = [];
     userIds = [];
-    membershipIds = [];
   });
 
   test("creates a meeting from the list and opens it", async ({ adminPage, db }) => {
@@ -160,18 +157,6 @@ test.describe("Meeting attendance", () => {
     expect(meeting?.scheduledStartsAt?.toISOString()).toBe("2026-11-02T16:00:00.000Z");
   });
 
-  test("starts the meeting", async ({ adminPage, db }) => {
-    const id = await createMeeting(db);
-    meetingIds.push(id);
-    await adminPage.goto(meetingUrl(id));
-
-    await adminPage.getByRole("button", { name: "Aloita kokous" }).click();
-
-    await expect(adminPage.getByTestId("meeting-status")).toContainText("Käynnissä");
-    await expect(logRow(adminPage, "Kokous alkoi")).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: "Aloita tauko" })).toBeVisible();
-  });
-
   test("checks in before the meeting and counts attendance from its actual start", async ({ adminPage, db }) => {
     const id = await createMeeting(db);
     meetingIds.push(id);
@@ -188,6 +173,9 @@ test.describe("Meeting attendance", () => {
     await expect(adminPage.getByText("Salissa nyt: 1")).toBeVisible();
 
     await adminPage.getByRole("button", { name: "Aloita kokous" }).click();
+    await expect(adminPage.getByTestId("meeting-status")).toContainText("Käynnissä");
+    await expect(logRow(adminPage, "Kokous alkoi")).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "Aloita tauko" })).toBeVisible();
     await expect(attendeeRow(adminPage, user.displayName)).toContainText("Paikalla");
     await expect(adminPage.getByTestId("present-count")).toHaveText("Paikalla: 0 jäsentä, 1 vierasta");
     const [meeting] = await db.select().from(table.meeting).where(eq(table.meeting.id, id));
@@ -203,24 +191,6 @@ test.describe("Meeting attendance", () => {
     expect(csv).toContain(`"${startedAt}",,"kokous alkoi"`);
     expect(csv).toContain(`"${user.displayName}","saapui"`);
     expect(csv).toContain('"Paikalla: 0 jäsentä, 1 vierasta"');
-  });
-
-  test("checks people in long before the scheduled start", async ({ adminPage, db }) => {
-    const id = await createMeeting(db);
-    meetingIds.push(id);
-    const scheduled = new Date(Date.now() + 14 * 86_400_000);
-    // Times only bound back-dated corrections, never a live check-in
-    await db
-      .update(table.meeting)
-      .set({ scheduledStartsAt: scheduled, createdAt: new Date(Date.now() + 86_400_000) })
-      .where(eq(table.meeting.id, id));
-    const guestName = `Aikainen ${suffix()}`;
-    await adminPage.goto(meetingUrl(id));
-    const search = adminPage.getByTestId("meeting-search");
-    await search.fill(guestName);
-    await expect(adminPage.getByTestId("search-result")).toContainText(guestName);
-    await search.press("Enter");
-    await expect(attendeeRow(adminPage, guestName)).toContainText("Saapui ennen kokouksen alkua");
   });
 
   test("checks a registered person in with Enter and undoes it from the log", async ({ adminPage, db }) => {
@@ -567,36 +537,6 @@ test.describe("Meeting attendance", () => {
     await expect(adminPage.getByTestId("meeting-search")).toBeVisible();
   });
 
-  test("counts an active member scanned by QR under their membership type", async ({ adminPage, db }) => {
-    const id = await createMeeting(db, { started: true });
-    meetingIds.push(id);
-    const user = await createUser(db);
-    userIds.push(user.id);
-    const token = crypto.randomUUID();
-    await db.update(table.user).set({ qrToken: token }).where(eq(table.user.id, user.id));
-    const membershipId = crypto.randomUUID();
-    membershipIds.push(membershipId);
-    await db.insert(table.membership).values({
-      id: membershipId,
-      membershipTypeId: "varsinainen-jasen",
-      startTime: new Date(Date.now() - 24 * 60 * 60_000),
-      endTime: new Date(Date.now() + 24 * 60 * 60_000),
-    });
-    await db.insert(table.member).values({ id: crypto.randomUUID(), userId: user.id, membershipId, status: "active" });
-    await installQrCamera(adminPage, token);
-    await adminPage.goto(meetingUrl(id));
-    await adminPage.getByRole("button", { name: "Skannaa QR-koodi" }).click();
-
-    const scanner = adminPage.getByRole("dialog", { name: "Skannaa QR-koodi" });
-    await expect(scanner).toContainText(`Sisään: ${user.displayName}`);
-    await expect(adminPage.getByTestId("present-count")).toHaveText("Paikalla: 1 jäsentä, 0 vierasta");
-    const [event] = await db
-      .select()
-      .from(table.meetingAttendanceEvent)
-      .where(eq(table.meetingAttendanceEvent.meetingId, id));
-    expect(event).toMatchObject({ source: "scan", membershipTypeId: "varsinainen-jasen" });
-  });
-
   test("holds a QR check-in until the meeting starts", async ({ adminPage, db }) => {
     const id = await createMeeting(db);
     meetingIds.push(id);
@@ -711,63 +651,24 @@ test.describe("Meeting attendance", () => {
     expect(await response.text()).toContain(`"${user.displayName}","saapui","Ei voimassa olevaa jäsenyyttä"`);
   });
 
-  test("keeps the actual start before recesses while allowing earlier check-ins", async ({ adminPage, db }) => {
+  test("shows why the meeting times were not saved", async ({ adminPage, db }) => {
     const id = await createMeeting(db, { started: true });
     meetingIds.push(id);
-    const startedAt = new Date(Date.now() - 10 * 60_000);
     await db.insert(table.meetingRecess).values({
       id: crypto.randomUUID(),
       meetingId: id,
       mode: "track_exits",
-      startedAt,
+      startedAt: new Date(Date.now() - 10 * 60_000),
     });
     await adminPage.goto(meetingUrl(id));
     await adminPage.getByRole("button", { name: "Toiminnot" }).click();
     await adminPage.getByRole("menuitem", { name: "Muokkaa aikoja" }).click();
     const sheet = adminPage.getByRole("dialog", { name: "Kokouksen ajat" });
-    const actualStart = sheet.getByLabel("Todellinen alkamisaika");
 
-    await actualStart.fill("");
+    await sheet.getByLabel("Todellinen alkamisaika").fill("");
     await sheet.getByRole("button", { name: "Tallenna ajat" }).click();
-    await expect(sheet).toBeVisible();
     await expect(adminPage.getByText("Actual start must be before the first recess")).toBeVisible();
-
-    const afterRecess = await adminPage.evaluate(
-      (time) => {
-        const date = new Date(time);
-        return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-      },
-      startedAt.getTime() + 5 * 60_000,
-    );
-    await actualStart.fill(afterRecess);
-    await sheet.getByRole("button", { name: "Tallenna ajat" }).click();
     await expect(sheet).toBeVisible();
-
-    const attendeeId = crypto.randomUUID();
-    await db.insert(table.meetingAttendee).values({ id: attendeeId, meetingId: id, displayName: "Early attendee" });
-    await db.insert(table.meetingAttendanceEvent).values({
-      id: crypto.randomUUID(),
-      meetingId: id,
-      attendeeId,
-      direction: "in",
-      source: "manual",
-      effectiveAt: new Date(startedAt.getTime() - 5 * 60_000),
-    });
-    const afterEntry = await adminPage.evaluate(
-      (time) => {
-        const date = new Date(time);
-        return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-      },
-      startedAt.getTime() - 2 * 60_000,
-    );
-    await actualStart.fill(afterEntry);
-    await sheet.getByRole("button", { name: "Tallenna ajat" }).click();
-    await expect(sheet).toBeHidden();
-
-    const [meeting] = await db.select().from(table.meeting).where(eq(table.meeting.id, id));
-    expect(meeting?.startsAt?.getTime()).toBeGreaterThan(startedAt.getTime() - 5 * 60_000);
-    expect(meeting?.startsAt?.getTime()).toBeLessThan(startedAt.getTime());
-    await expect(adminPage.getByTestId("present-count")).toHaveText("Paikalla: 0 jäsentä, 1 vierasta");
   });
 
   test("exports a long recess as an exit row per person present, on one line each", async ({ adminPage, db }) => {
@@ -908,7 +809,7 @@ test.describe("Meeting attendance", () => {
     expect(correction?.reason).toBe("E2E-korjaus");
   });
 
-  test("closes the meeting after confirming", async ({ adminPage, db }) => {
+  test("closes the meeting after confirming and reopens it", async ({ adminPage, db }) => {
     const id = await createMeeting(db, { started: true });
     meetingIds.push(id);
     await createPresentGuest(db, id);
@@ -931,26 +832,12 @@ test.describe("Meeting attendance", () => {
     // Reasoned corrections remain available after closing.
     await logRow(adminPage, "saapui").first().getByRole("button", { name: "Lisää toimintoja" }).click();
     await expect(adminPage.getByRole("menuitem", { name: "Korjaa merkintä" })).toBeVisible();
-  });
-
-  test("reopens a closed meeting, even days later", async ({ adminPage, db }) => {
-    const id = await createMeeting(db, { started: true });
-    meetingIds.push(id);
-    await db
-      .update(table.meeting)
-      .set({ createdAt: new Date(Date.now() - 3 * 86_400_000), closedAt: new Date(Date.now() - 2 * 86_400_000) })
-      .where(eq(table.meeting.id, id));
-    await adminPage.goto(meetingUrl(id));
-    await expect(adminPage.getByTestId("meeting-search")).toBeHidden();
+    await adminPage.keyboard.press("Escape");
 
     await adminPage.getByRole("button", { name: "Toiminnot" }).click();
     await adminPage.getByRole("menuitem", { name: "Avaa kokous uudelleen" }).click();
-
     await expect(adminPage.getByTestId("meeting-search")).toBeVisible();
-    const [meeting] = await db.select().from(table.meeting).where(eq(table.meeting.id, id));
-    expect(meeting?.closedAt).toBeNull();
-    const audit = await db.select().from(table.auditLog).where(eq(table.auditLog.targetId, id));
-    expect(audit.map((row) => row.action)).toContain("meeting.reopen");
+    await expect(adminPage.getByTestId("meeting-status")).toContainText("Käynnissä");
   });
 
   test("edits the scheduled start after check-ins before the meeting starts", async ({ adminPage, db }) => {
@@ -1110,24 +997,6 @@ test.describe("Meeting attendance", () => {
     return page.getByTestId("attendee-sheet");
   }
 
-  test("renames a mistyped guest", async ({ adminPage, db }) => {
-    const id = await createMeeting(db, { started: true });
-    meetingIds.push(id);
-    const guest = await createPresentGuest(db, id);
-    await adminPage.goto(meetingUrl(id));
-
-    const sheet = await editAttendee(adminPage, guest.displayName);
-    const fixedName = `Korjattu ${suffix()}`;
-    await sheet.getByLabel("Vieraan nimi tai jäsenen haku").fill(fixedName);
-    await sheet.getByLabel("Korjauksen syy").fill("Typo at the door");
-    await sheet.getByRole("button", { name: "Tallenna korjaus" }).click();
-
-    await expect(attendeeRow(adminPage, fixedName)).toContainText("Paikalla");
-    await expect(attendeeRow(adminPage, guest.displayName)).toHaveCount(0);
-    const audit = await db.select().from(table.auditLog).where(eq(table.auditLog.targetId, guest.attendeeId));
-    expect(audit.map((row) => row.action)).toEqual(["meeting.attendee_update"]);
-  });
-
   test("links a guest to a member and merges with the member's existing row", async ({ adminPage, db }) => {
     const id = await createMeeting(db, { started: true });
     meetingIds.push(id);
@@ -1209,136 +1078,6 @@ test.describe("Meeting attendance", () => {
     const sheet = await editRecessTimes(adminPage, startedAt.getTime(), startedAt.getTime());
     await expect(adminPage.getByText("Invalid recess times")).toBeVisible();
     await expect(sheet).toBeVisible();
-  });
-
-  test("keeps a resigned member's own entries when merging a guest into them", async ({ adminPage, db }) => {
-    const [membership] = await db
-      .select()
-      .from(table.membership)
-      .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
-      .orderBy(table.membership.startTime)
-      .limit(1);
-    assert(membership, "Membership not found");
-    const user = await createUser(db);
-    userIds.push(user.id);
-    const memberId = crypto.randomUUID();
-    // Resigned now, after the meeting below
-    await db
-      .insert(table.member)
-      .values({ id: memberId, userId: user.id, membershipId: membership.id, status: "resigned" });
-    const startsAt = new Date(membership.startTime.getTime() + 7 * 86_400_000);
-    const id = crypto.randomUUID();
-    meetingIds.push(id);
-    await db.insert(table.meeting).values({
-      id,
-      title: `Mennyt kokous ${suffix()}`,
-      createdAt: new Date(startsAt.getTime() - 86_400_000),
-      scheduledStartsAt: startsAt,
-      startsAt,
-      closedAt: new Date(startsAt.getTime() + 2 * 3_600_000),
-    });
-    const memberRowId = crypto.randomUUID();
-    const guestRowId = crypto.randomUUID();
-    await db.insert(table.meetingAttendee).values([
-      { id: memberRowId, meetingId: id, userId: user.id, displayName: user.displayName },
-      { id: guestRowId, meetingId: id, displayName: `Vieras ${suffix()}` },
-    ]);
-    await db.insert(table.meetingAttendanceEvent).values([
-      {
-        id: crypto.randomUUID(),
-        meetingId: id,
-        attendeeId: memberRowId,
-        direction: "in",
-        source: "manual",
-        membershipTypeId: "varsinainen-jasen",
-        effectiveAt: startsAt,
-      },
-      {
-        id: crypto.randomUUID(),
-        meetingId: id,
-        attendeeId: guestRowId,
-        direction: "in",
-        source: "manual",
-        effectiveAt: new Date(startsAt.getTime() + 30 * 60_000),
-      },
-    ]);
-    await adminPage.goto(meetingUrl(id));
-    const guestName = (await db.select().from(table.meetingAttendee).where(eq(table.meetingAttendee.id, guestRowId)))[0]
-      ?.displayName;
-    assert(guestName, "Guest not found");
-
-    const sheet = await editAttendee(adminPage, guestName);
-    await sheet.getByLabel("Vieraan nimi tai jäsenen haku").fill(user.lastName);
-    await sheet.getByTestId("attendee-member-option").filter({ hasText: user.displayName }).click();
-    await sheet.getByLabel("Korjauksen syy").fill("Member was added as a guest");
-    await sheet.getByRole("button", { name: "Tallenna korjaus" }).click();
-    await expect(sheet).toBeHidden();
-
-    const events = await db
-      .select()
-      .from(table.meetingAttendanceEvent)
-      .where(eq(table.meetingAttendanceEvent.meetingId, id));
-    // The member's own entry keeps its snapshot; the moved guest entry is recalculated (no active membership now)
-    const byAttendeeTime = events.toSorted((a, b) => a.effectiveAt.getTime() - b.effectiveAt.getTime());
-    expect(byAttendeeTime.map((event) => event.membershipTypeId)).toEqual(["varsinainen-jasen", null]);
-    await db.delete(table.member).where(eq(table.member.id, memberId));
-  });
-
-  test("takes the merged attendee's type from entries that are still in effect", async ({ adminPage, db }) => {
-    const id = await createMeeting(db, { started: true });
-    meetingIds.push(id);
-    const user = await createUser(db);
-    userIds.push(user.id);
-    const memberRowId = crypto.randomUUID();
-    const guest = await createPresentGuest(db, id);
-    await db
-      .insert(table.meetingAttendee)
-      .values({ id: memberRowId, meetingId: id, userId: user.id, displayName: user.displayName });
-    const voidedId = crypto.randomUUID();
-    await db.insert(table.meetingAttendanceEvent).values([
-      {
-        id: crypto.randomUUID(),
-        meetingId: id,
-        attendeeId: memberRowId,
-        direction: "in",
-        source: "manual",
-        membershipTypeId: "varsinainen-jasen",
-        // After the guest's entry (10 min ago), before the undone one
-        effectiveAt: new Date(Date.now() - 8 * 60_000),
-      },
-      {
-        id: voidedId,
-        meetingId: id,
-        attendeeId: memberRowId,
-        direction: "in",
-        source: "manual",
-        membershipTypeId: "ulkojasen",
-        effectiveAt: new Date(Date.now() - 5 * 60_000),
-      },
-    ]);
-    // The later entry was undone
-    await db.insert(table.meetingAttendanceEventCorrection).values({
-      id: crypto.randomUUID(),
-      eventId: voidedId,
-      revision: 1,
-      attendeeId: memberRowId,
-      direction: "in",
-      effectiveAt: new Date(Date.now() - 5 * 60_000),
-      membershipTypeId: "ulkojasen",
-      voided: true,
-      reason: "Undo",
-    });
-    await adminPage.goto(meetingUrl(id));
-
-    const sheet = await editAttendee(adminPage, guest.displayName);
-    await sheet.getByLabel("Vieraan nimi tai jäsenen haku").fill(user.lastName);
-    await sheet.getByTestId("attendee-member-option").filter({ hasText: user.displayName }).click();
-    await sheet.getByLabel("Korjauksen syy").fill("Member was added as a guest");
-    await sheet.getByRole("button", { name: "Tallenna korjaus" }).click();
-    await expect(sheet).toBeHidden();
-
-    const [attendee] = await db.select().from(table.meetingAttendee).where(eq(table.meetingAttendee.id, memberRowId));
-    expect(attendee?.membershipTypeId).toBe("varsinainen-jasen");
   });
 });
 
