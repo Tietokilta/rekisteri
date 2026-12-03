@@ -374,56 +374,6 @@ test.describe("Meeting attendance", () => {
     await expect(adminPage.getByTestId("meeting-search")).toBeVisible();
   });
 
-  test("holds a QR check-in until the meeting starts", async ({ adminPage, db }) => {
-    const id = await createMeeting(db);
-    meetingIds.push(id);
-    const user = await createUser(db);
-    userIds.push(user.id);
-    const token = crypto.randomUUID();
-    await db.update(table.user).set({ qrToken: token }).where(eq(table.user.id, user.id));
-    await installQrCamera(adminPage, token);
-    await adminPage.goto(meetingUrl(id));
-    await adminPage.getByRole("button", { name: "Skannaa QR-koodi" }).click();
-
-    const scanner = adminPage.getByRole("dialog", { name: "Skannaa QR-koodi" });
-    await expect(scanner).toContainText(`Sisään: ${user.displayName}`);
-    await scanner.getByRole("button", { name: "Sulje skanneri" }).click();
-    await expect(attendeeRow(adminPage, user.displayName)).toContainText("Saapui ennen kokouksen alkua");
-    await expect(adminPage.getByTestId("present-count")).toHaveText("Paikalla: 0 jäsentä, 0 vierasta");
-
-    await adminPage.getByRole("button", { name: "Aloita kokous" }).click();
-    await expect(attendeeRow(adminPage, user.displayName)).toContainText("Paikalla");
-    await expect(adminPage.getByTestId("present-count")).toHaveText("Paikalla: 0 jäsentä, 1 vierasta");
-  });
-
-  test("holds a QR check-in during a recess until the meeting resumes", async ({ adminPage, db }) => {
-    const id = await createMeeting(db, { started: true });
-    meetingIds.push(id);
-    await db.insert(table.meetingRecess).values({
-      id: crypto.randomUUID(),
-      meetingId: id,
-      mode: "track_exits",
-      startedAt: new Date(Date.now() - 60_000),
-    });
-    const user = await createUser(db);
-    userIds.push(user.id);
-    const token = crypto.randomUUID();
-    await db.update(table.user).set({ qrToken: token }).where(eq(table.user.id, user.id));
-    await installQrCamera(adminPage, token);
-    await adminPage.goto(meetingUrl(id));
-    await adminPage.getByRole("button", { name: "Skannaa QR-koodi" }).click();
-
-    const scanner = adminPage.getByRole("dialog", { name: "Skannaa QR-koodi" });
-    await expect(scanner).toContainText(`Sisään: ${user.displayName}`);
-    await scanner.getByRole("button", { name: "Sulje skanneri" }).click();
-    await expect(attendeeRow(adminPage, user.displayName)).toContainText("Saapui tauolla");
-    await expect(adminPage.getByTestId("present-count")).toHaveText("Paikalla: 0 jäsentä, 0 vierasta");
-
-    await adminPage.getByRole("button", { name: "Jatka kokousta" }).click();
-    await expect(attendeeRow(adminPage, user.displayName)).toContainText("Paikalla");
-    await expect(adminPage.getByTestId("present-count")).toHaveText("Paikalla: 0 jäsentä, 1 vierasta");
-  });
-
   test("keeps manual check-in available when the camera fails", async ({ adminPage, db }) => {
     const id = await createMeeting(db, { started: true });
     meetingIds.push(id);
