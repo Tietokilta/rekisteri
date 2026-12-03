@@ -182,6 +182,9 @@ jobs:
           primary-key: nix-build-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock', 'pnpm-lock.yaml') }}
           restore-prefixes-first-match: nix-build-${{ runner.os }}-
           save: ${{ github.ref == 'refs/heads/main' }}
+          # Collect garbage before saving, so the cache keeps the build inputs (live through
+          # keep-outputs) but not the app and image of every earlier commit
+          gc-max-store-size-linux: 1G
       # Nix reuses a stored fixed-output path whenever its hash matches, so a restored store would
       # hide a pnpm deps hash that the lockfile no longer matches. Refetch unless this exact lockfile
       # and flake already passed the check (only main saves, and only after the job succeeds).
