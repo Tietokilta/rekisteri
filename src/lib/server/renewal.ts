@@ -7,7 +7,11 @@ import { isRenewedOrExempt } from "#lib/shared/renewal.js";
 type Executor = PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>;
 
 /** Of these member rows, the ones the board's §8 round must skip (see isRenewedOrExempt). */
-export async function findRenewedOrExemptMemberIds(executor: Executor, memberIds: string[]): Promise<Set<string>> {
+export async function findRenewedOrExemptMemberIds(
+  executor: Executor,
+  memberIds: string[],
+  now = new Date(),
+): Promise<Set<string>> {
   if (memberIds.length === 0) return new Set();
 
   const requested = inArray(table.member.id, memberIds);
@@ -43,7 +47,7 @@ export async function findRenewedOrExemptMemberIds(executor: Executor, memberIds
   const requestedIds = new Set(memberIds);
   return new Set(
     rows
-      .filter((row) => requestedIds.has(row.id) && isRenewedOrExempt(row, byHolder.get(holderOf(row)) ?? []))
+      .filter((row) => requestedIds.has(row.id) && isRenewedOrExempt(row, byHolder.get(holderOf(row)) ?? [], now))
       .map((row) => row.id),
   );
 }

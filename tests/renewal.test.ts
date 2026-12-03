@@ -43,6 +43,9 @@ describe("renewal rule for the §8 resignation round", () => {
     notRenewed: "m-not-renewed",
     honoraryIndefinite: "m-honorary-indefinite",
     honoraryYearly: "m-honorary-yearly",
+    // Never resigned since 2024–25, and didn't renew: both active rows keep them a member
+    multiYearOld: "m-multi-2024",
+    multiYear: "m-multi-2025",
   };
 
   beforeAll(async () => {
@@ -55,6 +58,12 @@ describe("renewal rule for the §8 resignation round", () => {
       { id: "test-kunnia", name: { fi: "Kunniajäsen", en: "Honorary member" }, purchasable: false },
     ]);
     await db.insert(table.membership).values([
+      {
+        id: "v-2024",
+        membershipTypeId: "test-varsinainen",
+        startTime: new Date("2024-08-01"),
+        endTime: new Date("2025-07-31"),
+      },
       {
         id: "v-2025",
         membershipTypeId: "test-varsinainen",
@@ -128,6 +137,13 @@ describe("renewal rule for the §8 resignation round", () => {
         ],
       },
       { userId: "u-honorary-yearly", rows: [[rows.honoraryYearly, "k-2025", "active"]] },
+      {
+        userId: "u-multi",
+        rows: [
+          [rows.multiYearOld, "v-2024", "active"],
+          [rows.multiYear, "v-2025", "active"],
+        ],
+      },
     ] as const;
 
     await db
@@ -150,14 +166,18 @@ describe("renewal rule for the §8 resignation round", () => {
       getClientAddress: () => "127.0.0.1",
       request: new Request("http://localhost/"),
     };
+    // The bulk command reads the clock; only Date is faked, so the database driver's timers still run
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     if (testDb) await stopTestDatabase(testDb);
   });
 
   it("finds the rows of members who renewed or are honorary", async () => {
-    const skipped = await findRenewedOrExemptMemberIds(testDb.db, Object.values(rows));
+    const skipped = await findRenewedOrExemptMemberIds(testDb.db, Object.values(rows), NOW);
 
     expect([...skipped].toSorted()).toEqual(
       [rows.renewedSameType, rows.switchedType, rows.honoraryIndefinite, rows.honoraryYearly].toSorted(),
@@ -165,16 +185,22 @@ describe("renewal rule for the §8 resignation round", () => {
   });
 
   it("counts a switch to another type awaiting approval as renewed", async () => {
-    expect(await findRenewedOrExemptMemberIds(testDb.db, [rows.switchedType])).toEqual(new Set([rows.switchedType]));
+    expect(await findRenewedOrExemptMemberIds(testDb.db, [rows.switchedType], NOW)).toEqual(
+      new Set([rows.switchedType]),
+    );
   });
 
   it("doesn't count a rejected renewal or an unpaid checkout", async () => {
-    expect(await findRenewedOrExemptMemberIds(testDb.db, [rows.rejectedRenewal, rows.pendingPayment])).toEqual(
+    expect(await findRenewedOrExemptMemberIds(testDb.db, [rows.rejectedRenewal, rows.pendingPayment], NOW)).toEqual(
       new Set(),
     );
   });
 
-  it("matches the filter's rule for each person's 2025–26 row", async () => {
+  it("resigns an older active row along with the last one when the holder didn't renew", async () => {
+    expect(await findRenewedOrExemptMemberIds(testDb.db, [rows.multiYearOld, rows.multiYear], NOW)).toEqual(new Set());
+  });
+
+  it("matches the filter's rule for each scenario row", async () => {
     const all = await testDb.db
       .select({
         id: table.member.id,
@@ -199,21 +225,33 @@ describe("renewal rule for the §8 resignation round", () => {
       );
     });
 
-    expect(notRenewed.toSorted()).toEqual([rows.rejectedRenewal, rows.pendingPayment, rows.notRenewed].toSorted());
+    expect(notRenewed.toSorted()).toEqual(
+      [rows.rejectedRenewal, rows.pendingPayment, rows.notRenewed, rows.multiYearOld, rows.multiYear].toSorted(),
+    );
   });
 
   it("skips renewers the client sends and records only the processed rows", async () => {
-    const sent = [rows.notRenewed, rows.renewedSameType, rows.switchedType, rows.honoraryIndefinite];
+    const sent = [
+      rows.notRenewed,
+      rows.multiYearOld,
+      rows.multiYear,
+      rows.renewedSameType,
+      rows.switchedType,
+      rows.honoraryIndefinite,
+    ];
+    const resigned = [rows.notRenewed, rows.multiYearOld, rows.multiYear];
 
     const result = await bulkMarkMembersResigned({ memberIds: sent, reason: "§8" });
 
-    expect(result).toMatchObject({ processedCount: 1, renewedCount: 3 });
+    expect(result).toMatchObject({ processedCount: 3, renewedCount: 3 });
     const statuses = await testDb.db
       .select({ id: table.member.id, status: table.member.status })
       .from(table.member)
       .where(inArray(table.member.id, sent));
     expect(Object.fromEntries(statuses.map((s) => [s.id, s.status]))).toEqual({
       [rows.notRenewed]: "resigned",
+      [rows.multiYearOld]: "resigned",
+      [rows.multiYear]: "resigned",
       [rows.renewedSameType]: "active",
       [rows.switchedType]: "active",
       [rows.honoraryIndefinite]: "active",
@@ -223,8 +261,11 @@ describe("renewal rule for the §8 resignation round", () => {
       .select()
       .from(table.auditLog)
       .where(eq(table.auditLog.action, "member.bulk_deem_resigned"));
-    expect(entry?.targetId).toBe(rows.notRenewed);
-    expect(entry?.metadata).toMatchObject({ memberIds: [rows.notRenewed], requestedCount: 4, processedCount: 1 });
+    expect(entry?.metadata).toMatchObject({
+      memberIds: expect.toSatisfy((ids: string[]) => ids.toSorted().join(",") === resigned.toSorted().join(",")),
+      requestedCount: 6,
+      processedCount: 3,
+    });
   });
 
   it("refuses a request where everyone renewed", async () => {

@@ -14,15 +14,26 @@ const RENEWED_STATUSES: ReadonlySet<MemberStatus> = new Set(["active", "awaiting
 
 /**
  * Whether the board's §8 round must skip this row: the holder has another membership of any type,
- * active or awaiting approval, that runs past this one's end, or holds a type the registry doesn't sell.
- * Honorary members owe no fee (§7), and those types aren't renewed through the registry.
+ * active or awaiting approval, that runs past both this one's end and now, or holds a type the registry
+ * doesn't sell. Honorary members owe no fee (§7), and those types aren't renewed through the registry.
+ *
+ * A later membership that has itself ended isn't a renewal: any active row keeps someone a member,
+ * so an older active row is resigned along with the last one.
  */
-export function isRenewedOrExempt(entry: RenewalEntry, holderEntries: readonly RenewalEntry[]): boolean {
+export function isRenewedOrExempt(
+  entry: RenewalEntry,
+  holderEntries: readonly RenewalEntry[],
+  now = new Date(),
+): boolean {
   return holderEntries.some(
     (other) =>
       RENEWED_STATUSES.has(other.status) &&
       (!other.purchasable ||
-        (other.id !== entry.id && entry.endTime !== null && other.endTime !== null && other.endTime > entry.endTime)),
+        (other.id !== entry.id &&
+          entry.endTime !== null &&
+          other.endTime !== null &&
+          other.endTime > entry.endTime &&
+          other.endTime > now)),
   );
 }
 
@@ -32,6 +43,6 @@ export function isNotRenewed(entry: RenewalEntry, holderEntries: readonly Renewa
     entry.status === "active" &&
     entry.endTime !== null &&
     entry.endTime < now &&
-    !isRenewedOrExempt(entry, holderEntries)
+    !isRenewedOrExempt(entry, holderEntries, now)
   );
 }
