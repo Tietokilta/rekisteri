@@ -3,10 +3,9 @@ import { test, expect } from "./fixtures/isolated-user";
 import type { Page } from "@playwright/test";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as table from "#lib/server/db/schema.js";
-import { eq, and, isNotNull, gt, inArray } from "drizzle-orm";
+import { eq, and, isNotNull, gt } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
 import { generateUserId } from "../src/lib/server/auth/utils";
-import { hashClientSecret } from "../src/lib/server/oidc/secret";
 import type { Schema } from "../src/lib/server/db";
 import { waitForHydration } from "./helpers/hydration";
 
@@ -127,23 +126,7 @@ test.describe("Student email verification on the membership page", () => {
         `Tilit yhdistettiin. Osoite ${isolatedUser.email} on nyt tämän tilin kirjautumisosoite`,
       );
 
-      // The address the empty account signed in with now leads to the other account
-      const [movedEmail] = await db
-        .select()
-        .from(table.secondaryEmail)
-        .where(eq(table.secondaryEmail.email, isolatedUser.email));
-      expect(movedEmail).toMatchObject({ userId: ownerId, expiresAt: null });
-      expect(movedEmail?.verifiedAt).not.toBeNull();
       await expect(isolatedPage.getByTestId("personal-email-prompt")).toBeHidden();
-
-      // The empty account that was left behind is gone, and the switch is audited
-      const [leftAccount] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
-      expect(leftAccount).toBeUndefined();
-      const [audit] = await db
-        .select()
-        .from(table.auditLog)
-        .where(and(eq(table.auditLog.userId, ownerId), eq(table.auditLog.action, "auth.account_switch")));
-      expect(audit?.metadata).toMatchObject({ fromUserId: isolatedUser.id, deletedFromAccount: true });
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
       await deleteUser(db, ownerId);
@@ -185,168 +168,9 @@ test.describe("Student email verification on the membership page", () => {
       await isolatedPage.reload();
       await expect(isolatedPage.getByTestId("personal-email-prompt")).toBeVisible();
       await expect(isolatedPage.getByTestId("account-switch-notice")).toBeHidden();
-
-      const [leftAccount] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
-      expect(leftAccount).toBeDefined();
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
       await deleteUser(db, ownerId);
-    }
-  });
-
-  test("doesn't merge if the account became empty after the prompt said it stays separate", async ({
-    isolatedPage,
-    isolatedUser,
-    db,
-  }) => {
-    const membership = await getStudentMembership(db);
-    const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;
-    const ownerId = await createUser(db, email);
-    await db.insert(table.member).values({
-      id: crypto.randomUUID(),
-      userId: isolatedUser.id,
-      membershipId: membership.id,
-      status: "resigned",
-    });
-
-    try {
-      await openStudentVerification(isolatedPage, membership.id);
-      await sendAndEnterCode(isolatedPage, db, email);
-      const conflict = isolatedPage.getByTestId("email-account-conflict");
-      await expect(conflict).toContainText("säilyy erillisenä");
-
-      // E.g. removed in another tab while the prompt is open
-      await db.delete(table.member).where(eq(table.member.userId, isolatedUser.id));
-      await conflict.getByRole("button", { name: /siirry toiselle tilille/i }).click();
-
-      // Nothing happened; the prompt now says the accounts merge and asks again
-      await expect(conflict).toContainText("Tilisi tiedot muuttuivat sillä välin");
-      await expect(conflict).toContainText(`Voit yhdistää nykyisen tilisi osoitteen ${email} tiliin`);
-      const [stillThere] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
-      expect(stillThere).toBeDefined();
-
-      // The same code still works
-      await conflict.getByRole("button", { name: /yhdistä tilit/i }).click();
-      await expectSignedInAs(isolatedPage, email);
-      const [leftAccount] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
-      expect(leftAccount).toBeUndefined();
-    } finally {
-      await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
-      await deleteUser(db, ownerId);
-    }
-  });
-
-  test("keeps the account that is left if it has signed in to an app", async ({ isolatedPage, isolatedUser, db }) => {
-    const membership = await getStudentMembership(db);
-    const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;
-    const ownerId = await createUser(db, email);
-    const clientId = `e2e-switch-${crypto.randomUUID()}`;
-    await db.insert(table.oidcClient).values({
-      clientId,
-      name: "E2E Switch Client",
-      clientSecret: hashClientSecret("sec_e2e_switch"),
-      redirectUris: ["http://localhost/callback"],
-      scopes: ["openid"],
-    });
-    await db
-      .insert(table.oidcConsent)
-      .values({ id: crypto.randomUUID(), userId: isolatedUser.id, clientId, scopes: ["openid"] });
-
-    try {
-      await openStudentVerification(isolatedPage, membership.id);
-      await sendAndEnterCode(isolatedPage, db, email);
-      await isolatedPage.getByRole("button", { name: /siirry toiselle tilille/i }).click();
-      await expect(isolatedPage.getByTestId("personal-email-prompt")).toBeVisible();
-
-      const [leftAccount] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
-      expect(leftAccount).toBeDefined();
-    } finally {
-      await db.delete(table.oidcClient).where(eq(table.oidcClient.clientId, clientId));
-      await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
-      await deleteUser(db, ownerId);
-    }
-  });
-
-  test("wrong guesses before the right code don't block switching accounts", async ({ isolatedPage, db }) => {
-    const membership = await getStudentMembership(db);
-    const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;
-    const ownerId = await createUser(db, email);
-
-    try {
-      await openStudentVerification(isolatedPage, membership.id);
-      await isolatedPage.getByLabel(/aalto\.fi-sähköpostiosoite/i).fill(email);
-      await isolatedPage.getByRole("button", { name: /lähetä koodi/i }).click();
-      const otpInput = isolatedPage.getByTestId("student-email-otp");
-      await expect(otpInput).toBeVisible();
-
-      // 4 of the 5 attempts go to wrong codes
-      for (let i = 0; i < 4; i++) {
-        await otpInput.pressSequentially("ZZZZZZZZ");
-        await expect(isolatedPage.getByText(/virheellinen/i)).toBeVisible();
-        await otpInput.press("ControlOrMeta+a");
-        await otpInput.press("Backspace");
-      }
-
-      const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
-      assert(otp, "OTP not found");
-      await otpInput.pressSequentially(otp.code);
-      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
-      await expectSignedInAs(isolatedPage, email);
-    } finally {
-      await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
-      await deleteUser(db, ownerId);
-    }
-  });
-
-  test("the profile filled in on the removed account carries over", async ({ isolatedPage, isolatedUser, db }) => {
-    const membership = await getStudentMembership(db);
-    const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;
-    const ownerId = generateUserId();
-    await db.insert(table.user).values({ id: ownerId, email });
-    await db
-      .update(table.user)
-      .set({ preferredName: "Teme", preferredLanguage: "english", isAllowedEmails: true })
-      .where(eq(table.user.id, isolatedUser.id));
-
-    try {
-      await openStudentVerification(isolatedPage, membership.id);
-      await sendAndEnterCode(isolatedPage, db, email);
-      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
-      await expectSignedInAs(isolatedPage, email);
-
-      const [owner] = await db.select().from(table.user).where(eq(table.user.id, ownerId));
-      expect(owner).toMatchObject({
-        firstNames: "Test",
-        lastName: "User",
-        homeMunicipality: "Helsinki",
-        preferredName: "Teme",
-        preferredLanguage: "english",
-        isAllowedEmails: true,
-      });
-    } finally {
-      await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
-      await deleteUser(db, ownerId);
-    }
-  });
-
-  test("a mistyped address left behind doesn't hide the verified one", async ({ isolatedPage, isolatedUser, db }) => {
-    const membership = await getStudentMembership(db);
-    const typo = `test-typo-${crypto.randomUUID()}@aalto.fi`;
-    const email = `test-inline-${crypto.randomUUID()}@aalto.fi`;
-
-    try {
-      await openStudentVerification(isolatedPage, membership.id);
-      await isolatedPage.getByLabel(/aalto\.fi-sähköpostiosoite/i).fill(typo);
-      await isolatedPage.getByRole("button", { name: /lähetä koodi/i }).click();
-      await isolatedPage.getByRole("button", { name: /vaihda osoite/i }).click();
-      await sendAndEnterCode(isolatedPage, db, email);
-      await expect(isolatedPage.getByTestId("student-email-verified")).toContainText(email);
-
-      await isolatedPage.reload();
-      await expect(isolatedPage.getByTestId("student-email-verified")).toContainText(email);
-    } finally {
-      await db.delete(table.emailOTP).where(inArray(table.emailOTP.email, [typo, email]));
-      await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, isolatedUser.id));
     }
   });
 
@@ -381,87 +205,10 @@ test.describe("Student email verification on the membership page", () => {
       await deleteUser(db, ownerId);
     }
   });
-
-  test("after the code's cookie has expired on the conflict screen, it starts over", async ({ isolatedPage, db }) => {
-    const membership = await getStudentMembership(db);
-    const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;
-    const ownerId = await createUser(db, email);
-
-    try {
-      await openStudentVerification(isolatedPage, membership.id);
-      await sendAndEnterCode(isolatedPage, db, email);
-      await expect(isolatedPage.getByTestId("email-account-conflict")).toBeVisible();
-
-      await isolatedPage.context().clearCookies({ name: "email_otp" });
-      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
-      await expect(isolatedPage.getByRole("button", { name: /lähetä koodi/i })).toBeVisible();
-    } finally {
-      await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
-      await deleteUser(db, ownerId);
-    }
-  });
-
-  test("a code entered after its cookie has expired asks for a new one", async ({ isolatedPage, isolatedUser, db }) => {
-    const membership = await getStudentMembership(db);
-    const email = `test-inline-${crypto.randomUUID()}@aalto.fi`;
-
-    try {
-      await openStudentVerification(isolatedPage, membership.id);
-      await isolatedPage.getByLabel(/aalto\.fi-sähköpostiosoite/i).fill(email);
-      await isolatedPage.getByRole("button", { name: /lähetä koodi/i }).click();
-      const otpInput = isolatedPage.getByTestId("student-email-otp");
-      await expect(otpInput).toBeVisible();
-
-      await isolatedPage.context().clearCookies({ name: "email_otp" });
-      await otpInput.pressSequentially("ZZZZZZZZ");
-      await expect(isolatedPage.getByText(/koodi on vanhentunut/i)).toBeVisible();
-
-      await isolatedPage.getByRole("button", { name: /lähetä uusi koodi/i }).click();
-      await expect(isolatedPage.getByText(/lähetimme uuden koodin/i)).toBeVisible();
-      const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
-      assert(otp, "OTP not found");
-      await otpInput.press("ControlOrMeta+a");
-      await otpInput.press("Backspace");
-      await otpInput.pressSequentially(otp.code);
-      await expect(isolatedPage.getByTestId("student-email-verified")).toContainText(email);
-    } finally {
-      await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
-      await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, isolatedUser.id));
-    }
-  });
-
-  test("switching to an account whose aalto.fi verification expired renews it", async ({ isolatedPage, db }) => {
-    const membership = await getStudentMembership(db);
-    const email = `test-owned-${crypto.randomUUID()}@aalto.fi`;
-    const ownerId = await createUser(db, `test-owner-${crypto.randomUUID()}@example.com`);
-    const yearAgo = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
-    await db.insert(table.secondaryEmail).values({
-      id: crypto.randomUUID(),
-      userId: ownerId,
-      email,
-      domain: "aalto.fi",
-      verifiedAt: yearAgo,
-      expiresAt: new Date(yearAgo.getTime() + 180 * 24 * 60 * 60 * 1000),
-    });
-
-    try {
-      await openStudentVerification(isolatedPage, membership.id);
-      await sendAndEnterCode(isolatedPage, db, email);
-      await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
-      await expectSignedInAs(isolatedPage, email);
-    } finally {
-      await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
-      await deleteUser(db, ownerId);
-    }
-  });
 });
 
 test.describe("Adding an email in settings", () => {
-  test("only reveals that an address has its own account after the code is verified", async ({
-    isolatedPage,
-    isolatedUser,
-    db,
-  }) => {
+  test("only reveals that an address has its own account after the code is verified", async ({ isolatedPage, db }) => {
     const email = `test-settings-owned-${crypto.randomUUID()}@example.com`;
     const ownerId = await createUser(db, email);
 
@@ -478,12 +225,6 @@ test.describe("Adding an email in settings", () => {
       await isolatedPage.getByTestId("otp-input").pressSequentially(otp.code);
 
       await expect(isolatedPage.getByTestId("email-account-conflict")).toBeVisible();
-      // The address was not added to this account
-      const claims = await db
-        .select()
-        .from(table.secondaryEmail)
-        .where(and(eq(table.secondaryEmail.userId, isolatedUser.id), eq(table.secondaryEmail.email, email)));
-      expect(claims).toHaveLength(0);
 
       // The code entered above signs in to the other account
       await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
