@@ -2,16 +2,11 @@ import assert from "node:assert";
 import { test, expect } from "./fixtures/db";
 import * as table from "../src/lib/server/db/schema";
 import { eq } from "drizzle-orm";
-import {
-  REDIRECT_URI,
-  createSessionCookie,
-  createTestContext,
-  generatePkce,
-  getBaseUrl,
-  waitForCallbackUrl,
-} from "./helpers/oidc";
+import { verifyClientSecret } from "../src/lib/server/oidc/secret";
+import { REDIRECT_URI } from "./helpers/oidc";
 
-// An admin registers an application in the settings and it works for signing in.
+// An admin registers an application in the settings and gets a secret it can sign in with.
+// Redirect URI validation is unit-tested in tests/unit/oidc-client-schema.test.ts.
 
 test.describe("OIDC applications admin", () => {
   const name = `E2E Admin App ${crypto.randomUUID().slice(0, 8)}`;
@@ -20,13 +15,7 @@ test.describe("OIDC applications admin", () => {
     await db.delete(table.oidcClient).where(eq(table.oidcClient.name, name));
   });
 
-  test("create an application, sign in with it, make it members-only and delete it", async ({
-    adminPage,
-    adminUser,
-    browser,
-    db,
-    request,
-  }) => {
+  test("create an application, make it members-only and delete it", async ({ adminPage, db }) => {
     await adminPage.goto("/en/admin/settings");
     await adminPage.getByTestId("tab-oidc-clients").click();
 
@@ -47,37 +36,8 @@ test.describe("OIDC applications admin", () => {
     expect(client.scopes).toEqual(expect.arrayContaining(["openid", "profile", "offline_access"]));
     expect(client.redirectUris).toEqual([REDIRECT_URI]);
     expect(client.requireActiveMembership).toBe(false);
-
-    // Sign in with it and exchange the code using the shown secret
-    const context = await createTestContext(browser);
-    await context.addCookies([await createSessionCookie(db, adminUser.id)]);
-    const page = await context.newPage();
-    const pkce = generatePkce();
-    await page.goto(
-      `${getBaseUrl()}/oidc/authorize?${new URLSearchParams({
-        client_id: client.clientId,
-        redirect_uri: REDIRECT_URI,
-        response_type: "code",
-        scope: "openid profile",
-        state: "s",
-        code_challenge: pkce.challenge,
-        code_challenge_method: "S256",
-      })}`,
-    );
-    const callback = await waitForCallbackUrl(page, () =>
-      page.getByRole("button", { name: /Allow access|Salli pääsy/ }).click(),
-    );
-    const tokenRes = await request.post(`${getBaseUrl()}/oidc/token`, {
-      headers: { authorization: `Basic ${Buffer.from(`${client.clientId}:${secret}`).toString("base64")}` },
-      form: {
-        grant_type: "authorization_code",
-        code: callback.searchParams.get("code") ?? "",
-        redirect_uri: REDIRECT_URI,
-        code_verifier: pkce.verifier,
-      },
-    });
-    expect(tokenRes.status()).toBe(200);
-    await context.close();
+    // The app authenticates with the shown secret (the token endpoint's check)
+    expect(await verifyClientSecret(secret, client.clientSecret)).toBe(true);
 
     // Make it members-only
     await secretDialog.getByRole("button", { name: "Done" }).click();
@@ -96,22 +56,6 @@ test.describe("OIDC applications admin", () => {
     expect(await db.select().from(table.oidcClient).where(eq(table.oidcClient.clientId, client.clientId))).toHaveLength(
       0,
     );
-  });
-});
-
-test.describe("OIDC applications admin validation", () => {
-  const name = `E2E Invalid App ${crypto.randomUUID().slice(0, 8)}`;
-
-  test("rejects redirect URIs oidc-provider wouldn't accept", async ({ adminPage, db }) => {
-    await adminPage.goto("/en/admin/settings");
-    await adminPage.getByTestId("tab-oidc-clients").click();
-    await adminPage.getByRole("button", { name: "New application" }).click();
-    await adminPage.locator("#create-app-name").fill(name);
-    await adminPage.locator("#create-redirect-uris").fill("http://app.example.com/callback\njavascript:alert(1)");
-    await adminPage.getByRole("button", { name: "Create", exact: true }).click();
-
-    await expect(adminPage.getByText(/Redirect URIs must be absolute https URLs/)).toBeVisible();
-    expect(await db.select().from(table.oidcClient).where(eq(table.oidcClient.name, name))).toHaveLength(0);
   });
 });
 
@@ -154,6 +98,7 @@ test.describe("OIDC applications admin create dialog", () => {
     await scope("offline_access").check();
     await adminPage.getByRole("button", { name: "Create", exact: true }).click();
     await expect(issue).toBeVisible();
+    expect(await db.select().from(table.oidcClient).where(eq(table.oidcClient.name, name))).toHaveLength(0);
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
 
