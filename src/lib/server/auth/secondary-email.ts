@@ -44,6 +44,45 @@ export function isSecondaryEmailValid(secondaryEmail: SecondaryEmail): boolean {
   return secondaryEmail.expiresAt > new Date();
 }
 
+// The only domain verified inline for now (student status)
+export const STUDENT_EMAIL_DOMAIN = "aalto.fi";
+
+export function isStudentEmail(email: string): boolean {
+  return email.toLowerCase().endsWith(`@${STUDENT_EMAIL_DOMAIN}`);
+}
+
+/**
+ * The user's student email for the membership page: the primary email if it's on the student
+ * domain, otherwise a valid secondary one, otherwise an expired one to verify again.
+ */
+export function pickStudentEmail(primaryEmail: string, secondaryEmails: SecondaryEmail[]) {
+  const isPrimaryAalto = primaryEmail.split("@", 2)[1]?.toLowerCase() === STUDENT_EMAIL_DOMAIN;
+
+  const aaltoSecondaryEmails = secondaryEmails.filter((e) => e.domain === STUDENT_EMAIL_DOMAIN);
+  // A valid address wins over unverified or expired ones, e.g. a mistyped address left behind
+  const validSecondaryAalto = aaltoSecondaryEmails.find((e) => isSecondaryEmailValid(e));
+  const expiredSecondaryAalto = aaltoSecondaryEmails.find((e) => e.verifiedAt && !isSecondaryEmailValid(e));
+  const aaltoSecondaryEmail = validSecondaryAalto ?? expiredSecondaryAalto;
+  const hasValidSecondaryAalto = !!validSecondaryAalto;
+  const hasExpiredSecondaryAalto = !validSecondaryAalto && !!expiredSecondaryAalto;
+
+  // Primary email is always considered valid (no expiration tracking for primary)
+  // TODO: Consider adding expiration tracking for primary emails with expiring domains
+  const hasExpiredAaltoEmail = !isPrimaryAalto && hasExpiredSecondaryAalto;
+
+  return {
+    hasValidAaltoEmail: isPrimaryAalto || hasValidSecondaryAalto,
+    hasExpiredAaltoEmail,
+    aaltoEmailExpiry: isPrimaryAalto ? null : aaltoSecondaryEmail?.expiresAt,
+    validAaltoEmail: isPrimaryAalto
+      ? primaryEmail
+      : hasValidSecondaryAalto
+        ? (aaltoSecondaryEmail?.email ?? null)
+        : null,
+    expiredAaltoEmail: hasExpiredAaltoEmail ? (aaltoSecondaryEmail?.email ?? null) : null,
+  };
+}
+
 /**
  * Extract domain from email address
  * Validates email format using Valibot before extracting domain

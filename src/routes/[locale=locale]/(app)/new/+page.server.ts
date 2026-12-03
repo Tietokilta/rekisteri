@@ -4,7 +4,7 @@ import { signInHref } from "#lib/server/auth/sign-in-next.js";
 import { db } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
 import { eq, desc, gt, gte, and, isNotNull } from "drizzle-orm";
-import { getUserSecondaryEmails, isSecondaryEmailValid, needsPersonalEmail } from "#lib/server/auth/secondary-email.js";
+import { getUserSecondaryEmails, needsPersonalEmail, pickStudentEmail } from "#lib/server/auth/secondary-email.js";
 import { isPersonalEmailPromptDismissed } from "#lib/server/auth/personal-email-prompt.js";
 import { BLOCKING_MEMBER_STATUSES } from "#lib/shared/enums.js";
 import { checkAutoApprovalEligibility } from "#lib/server/payment/auto-approval.js";
@@ -66,33 +66,12 @@ export const load: PageServerLoad = async (event) => {
     })),
   );
 
-  // Check for valid aalto.fi email (primary or secondary)
-  const primaryEmailDomain = user.email.split("@", 2)[1]?.toLowerCase();
-  const isPrimaryAalto = primaryEmailDomain === "aalto.fi";
-
-  const secondaryEmails = await getUserSecondaryEmails(user.id);
-  const aaltoSecondaryEmails = secondaryEmails.filter((e) => e.domain === "aalto.fi");
-  // A valid address wins over unverified or expired ones, e.g. a mistyped address left behind
-  const validSecondaryAalto = aaltoSecondaryEmails.find((e) => isSecondaryEmailValid(e));
-  const expiredSecondaryAalto = aaltoSecondaryEmails.find((e) => e.verifiedAt && !isSecondaryEmailValid(e));
-  const aaltoSecondaryEmail = validSecondaryAalto ?? expiredSecondaryAalto;
-  const hasValidSecondaryAalto = !!validSecondaryAalto;
-  const hasExpiredSecondaryAalto = !validSecondaryAalto && !!expiredSecondaryAalto;
-
-  // Primary email is always considered valid (no expiration tracking for primary)
-  // TODO: Consider adding expiration tracking for primary emails with expiring domains
-  const hasValidAaltoEmail = isPrimaryAalto || hasValidSecondaryAalto;
-  const hasExpiredAaltoEmail = !isPrimaryAalto && hasExpiredSecondaryAalto;
-
   return {
     user,
     memberships,
     availableMemberships,
-    hasValidAaltoEmail,
-    hasExpiredAaltoEmail,
-    aaltoEmailExpiry: isPrimaryAalto ? null : aaltoSecondaryEmail?.expiresAt,
-    validAaltoEmail: isPrimaryAalto ? user.email : hasValidSecondaryAalto ? (aaltoSecondaryEmail?.email ?? null) : null,
-    expiredAaltoEmail: hasExpiredAaltoEmail ? (aaltoSecondaryEmail?.email ?? null) : null,
+    // Valid aalto.fi email (primary or secondary)
+    ...pickStudentEmail(user.email, await getUserSecondaryEmails(user.id)),
     needsPersonalEmail: !isPersonalEmailPromptDismissed(event, user.id) && (await needsPersonalEmail(user)),
   };
 };
