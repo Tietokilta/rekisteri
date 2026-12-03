@@ -4,7 +4,14 @@ import { db } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { NonEmptyArray } from "#lib/utils.js";
-import { userHasAdminAccess } from "#lib/server/auth/admin.js";
+import { userHasAdminAccess, userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
+import { findMergeSuggestions } from "#lib/server/merge-suggestions.js";
+
+/** Accounts in an open merge suggestion where only one account holds this period's membership. */
+async function loadRenewalCheckUserIds() {
+  const suggestions = await findMergeSuggestions(db);
+  return suggestions.flatMap((s) => (s.blocksRenewal ? [s.primaryUserId, s.secondaryUserId] : []));
+}
 
 async function loadMembers() {
   const subQuery = db
@@ -138,6 +145,8 @@ export const load: PageServerLoad = async (event) => {
   return {
     // Not awaited — streamed to client, triggers svelte:boundary pending state
     members: loadMembers(),
+    // Merge suggestions are for admins who can merge, like on the users page
+    renewalCheckUserIds: userHasAdminWriteAccess(event.locals.user) ? loadRenewalCheckUserIds() : Promise.resolve([]),
     membershipTypes,
     years,
     availableMemberships,

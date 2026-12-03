@@ -39,6 +39,7 @@
   <svelte:boundary>
     <MembersTableAsync
       membersPromise={data.members}
+      renewalCheckUserIdsPromise={data.renewalCheckUserIds}
       membershipTypes={data.membershipTypes}
       availableMemberships={data.availableMemberships}
       years={data.years}

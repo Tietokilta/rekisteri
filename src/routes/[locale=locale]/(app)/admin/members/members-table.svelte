@@ -32,7 +32,7 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as NativeSelect from "#lib/components/ui/native-select/index.js";
   import { toast } from "svelte-sonner";
-  import { countSelectedMembersByStatus, isMembershipPeriodEnded } from "#lib/shared/member-bulk-actions.js";
+  import { countSelectedMembersByStatus } from "#lib/shared/member-bulk-actions.js";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
@@ -69,6 +69,8 @@
     changeMemberType,
     logMemberExport,
   } from "./data.remote";
+
+  import { isNotRenewed, type RenewalEntry } from "#lib/shared/renewal.js";
 
   import type { LocalizedString, MembershipType } from "#lib/server/db/schema.js";
 
@@ -169,6 +171,8 @@
 
   type Props = {
     data: RawMemberRow[];
+    /** Accounts with an open merge suggestion that blocks renewal: check them before resigning */
+    renewalCheckUserIds: string[];
     membershipTypes: MembershipType[];
     availableMemberships: Array<{
       id: string;
@@ -182,9 +186,29 @@
     canWrite: boolean;
   };
 
-  let { data: rawData, membershipTypes, availableMemberships, years, canWrite }: Props = $props();
+  let { data: rawData, renewalCheckUserIds, membershipTypes, availableMemberships, years, canWrite }: Props = $props();
 
   const data = $derived(rawData.map(narrowMemberRow));
+
+  // Status filter value for the board's §8 round: active rows whose holder hasn't renewed
+  const NOT_RENEWED = "not_renewed";
+  const purchasableByType = $derived(new Map(membershipTypes.map((type) => [type.id, type.purchasable])));
+  function toRenewalEntry(membership: MembershipData): RenewalEntry {
+    return {
+      id: membership.id,
+      status: membership.status,
+      endTime: membership.membershipEndTime,
+      purchasable: purchasableByType.get(membership.membershipTypeId ?? "") ?? true,
+    };
+  }
+  const notRenewedIds = $derived(
+    new Set(
+      data
+        .filter((row) => isNotRenewed(toRenewalEntry(row), row.allMemberships.map(toRenewalEntry)))
+        .map((row) => row.id),
+    ),
+  );
+  const renewalCheckUsers = $derived(new Set(renewalCheckUserIds));
 
   // Helper to get localized membership type name
   function getLocalizedTypeName(name: LocalizedString | null): string {
@@ -513,8 +537,10 @@
       // Type filter
       if (selectedType !== "all" && membership.membershipTypeId !== selectedType) return false;
 
-      // Status filter
-      if (selectedStatus !== "all" && membership.status !== selectedStatus) return false;
+      // Status filter; "not renewed" keeps every membership in view to show the holder's history
+      if (selectedStatus !== "all" && selectedStatus !== NOT_RENEWED && membership.status !== selectedStatus) {
+        return false;
+      }
 
       return true;
     });
@@ -557,6 +583,9 @@
     const year = startTime.getFullYear().toString();
     return year === filterValue;
   };
+
+  const statusFilterFn = (row: TanStackRow<typeof features, MemberRow>, columnId: string, filterValue: string) =>
+    filterValue === NOT_RENEWED ? notRenewedIds.has(row.id) : row.getValue(columnId) === filterValue;
 
   // Column definitions
   const columns = $derived<ColumnDef<typeof features, MemberRow>[]>([
@@ -601,7 +630,7 @@
       header: $LL.admin.members.table.status(),
       cell: ({ row }) => row.original.status,
       enableSorting: true,
-      filterFn: filterFn_equals,
+      filterFn: statusFilterFn,
     },
     // Hidden column for filtering by year
     {
@@ -742,7 +771,9 @@
   function getSelectedMembersByStatus() {
     const selectedIds = getSelectedMemberIds();
     const selectedRows = table.getRowModel().rows.filter((row) => selectedIds.includes(row.id));
-    return countSelectedMembersByStatus(selectedRows.map((row) => row.original));
+    return countSelectedMembersByStatus(
+      selectedRows.map((row) => ({ ...row.original, notRenewed: notRenewedIds.has(row.id) })),
+    );
   }
 
   // Helper to format a member row as a display name
@@ -773,23 +804,18 @@
   }
 
   // Helper to get selected members eligible for bulk deem resigned.
-  // Only active members whose membership period has ended — this is stricter
-  // than individual deem resigned (which works on any active member) because
-  // the bulk action is specifically for the year-end cleanup per §8 p2.
-  function getSelectedDeemResignedMembers(): { ids: string[]; names: string[] } {
+  // Only active members whose membership period has ended and who haven't renewed
+  // or owe no fee — this is stricter than individual deem resigned (which works on
+  // any active member) because the bulk action is specifically for the year-end cleanup per §8 p2.
+  function getSelectedDeemResignedMembers(): { ids: string[]; names: string[]; checkFirst: boolean[] } {
     const selectedIds = getSelectedMemberIds();
-    const now = new Date();
     const eligible = table
       .getRowModel()
-      .rows.filter(
-        (row) =>
-          selectedIds.includes(row.id) &&
-          row.original.status === "active" &&
-          isMembershipPeriodEnded(row.original.membershipEndTime, now),
-      );
+      .rows.filter((row) => selectedIds.includes(row.id) && notRenewedIds.has(row.id));
     return {
       ids: eligible.map((row) => row.id),
       names: eligible.map((row) => formatMemberName(row.original)),
+      checkFirst: eligible.map((row) => row.original.userId !== null && renewalCheckUsers.has(row.original.userId)),
     };
   }
 
@@ -872,6 +898,7 @@
   // Derived values for bulk action visibility
   const selectedCount = $derived(getSelectedMemberIds().length);
   const statusCounts = $derived(getSelectedMembersByStatus());
+  const deemResignedSelection = $derived(getSelectedDeemResignedMembers());
   const canApprove = $derived(statusCounts.awaitingApproval + statusCounts.awaitingPayment > 0);
   const canDeemResigned = $derived(statusCounts.eligibleForDeemResigned > 0);
 </script>
@@ -1042,6 +1069,15 @@
         >
           {$LL.admin.members.table.awaitingPayment()}
         </Button>
+        <Button
+          variant={selectedStatus === NOT_RENEWED ? "default" : "outline"}
+          size="sm"
+          onclick={() => (selectedStatus = NOT_RENEWED)}
+          title={$LL.admin.members.table.notRenewedHint()}
+          data-testid="not-renewed-filter"
+        >
+          {$LL.admin.members.table.notRenewed()}
+        </Button>
       </div>
     </div>
   </div>
@@ -1157,9 +1193,21 @@
                 {:else if cell.column.id === "name" && isPersonMember(row.original) && (row.original.firstNames || row.original.lastName)}
                   <LegalName user={row.original} />
                 {:else if cell.column.id === "status"}
-                  <Badge variant={getStatusColor(row.original.status)}>
-                    {formatStatus(row.original.status)}
-                  </Badge>
+                  <div class="flex flex-wrap items-center gap-1">
+                    <Badge variant={getStatusColor(row.original.status)}>
+                      {formatStatus(row.original.status)}
+                    </Badge>
+                    {#if row.original.userId && renewalCheckUsers.has(row.original.userId)}
+                      <Badge
+                        variant="outline"
+                        class="border-amber-500 text-amber-700 dark:text-amber-400"
+                        title={$LL.admin.members.table.checkFirstHint()}
+                        data-testid="renewal-check-badge"
+                      >
+                        {$LL.admin.members.table.checkFirst()}
+                      </Badge>
+                    {/if}
+                  </div>
                 {:else if cell.column.id === "membershipTypeId"}
                   {@const filteredMemberships = getFilteredMemberships(row.original.allMemberships)}
                   <div class="flex items-center gap-2">
@@ -1534,9 +1582,19 @@
         {$LL.admin.members.table.confirmDeemResignedDescription()}
       </AlertDialog.Description>
     </AlertDialog.Header>
+    {#if statusCounts.renewed > 0}
+      <p class="text-sm text-muted-foreground" data-testid="deem-resigned-renewed-skipped">
+        {$LL.admin.members.table.deemResignedSkipsRenewed({ count: statusCounts.renewed })}
+      </p>
+    {/if}
     <ul class="max-h-48 list-disc overflow-y-auto pl-5 text-sm">
-      {#each getSelectedDeemResignedMembers().names as name, i (i)}
-        <li>{name}</li>
+      {#each deemResignedSelection.names as name, i (i)}
+        <li>
+          {name}
+          {#if deemResignedSelection.checkFirst[i]}
+            <span class="text-amber-700 dark:text-amber-400">({$LL.admin.members.table.checkFirst()})</span>
+          {/if}
+        </li>
       {/each}
     </ul>
     <div class="space-y-2">

@@ -674,6 +674,12 @@ Best regards,
         rejected: "Rejected",
         awaitingApproval: "Awaiting approval",
         awaitingPayment: "Awaiting payment",
+        notRenewed: "Not renewed",
+        notRenewedHint:
+          "Active members whose period has ended, with no later membership that is active or awaiting approval. Honorary members aren't shown.",
+        checkFirst: "Check first",
+        checkFirstHint:
+          "This account has a merge suggestion where only one account holds this period's membership. The member may have paid on the other account.",
 
         // Column headers
         name: "Name",
@@ -732,6 +738,7 @@ Best regards,
         confirmDeemResignedTitle: "Deem {count} members resigned",
         confirmDeemResignedDescription:
           "Are you sure you want to deem the following members resigned? The reason will be saved to the audit log.",
+        deemResignedSkipsRenewed: "Skipping {count} selected {{member|members}} who renewed or owe no fee (honorary).",
         confirm: "Confirm",
         cancel: "Cancel",
 

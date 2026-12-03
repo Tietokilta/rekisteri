@@ -23,6 +23,7 @@ import { getDisplayFirstName } from "#lib/utils.js";
 import { userHasAdminAccess, userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
 import type { InferOutput } from "valibot";
 import { stripe } from "#lib/server/payment/index.js";
+import { findRenewedOrExemptMemberIds } from "#lib/server/renewal.js";
 
 type CreateMemberData = InferOutput<typeof createMemberSchema>;
 type CreateAssociationMemberData = Extract<CreateMemberData, { type: "association" }>;
@@ -619,7 +620,9 @@ export const bulkMarkMembersResigned = command(bulkMemberIdsWithReasonSchema, as
     where: { id: { in: memberIds } },
   });
 
-  const validMembers = members.filter((m) => isValidTransition(m.status, "resigned"));
+  // Renewers and honorary members aren't up for resignation, whatever the client sent
+  const renewedIds = await findRenewedOrExemptMemberIds(db, memberIds);
+  const validMembers = members.filter((m) => isValidTransition(m.status, "resigned") && !renewedIds.has(m.id));
 
   if (validMembers.length === 0) {
     error(400, LL.admin.members.noMembersCanBeResigned());
@@ -637,6 +640,7 @@ export const bulkMarkMembersResigned = command(bulkMemberIdsWithReasonSchema, as
       {
         requestedCount: memberIds.length,
         processedCount: validIds.length,
+        renewedCount: renewedIds.size,
         reason,
       },
       tx,
@@ -647,6 +651,7 @@ export const bulkMarkMembersResigned = command(bulkMemberIdsWithReasonSchema, as
     success: true,
     message: `${validIds.length} member(s) deemed resigned`,
     processedCount: validIds.length,
+    renewedCount: renewedIds.size,
   };
 });
 
