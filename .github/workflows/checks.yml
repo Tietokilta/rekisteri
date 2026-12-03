@@ -151,12 +151,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # Started here rather than as a service, so it boots during the build instead of before the job
+      # A background step rather than a service, so the image pulls and boots during the build
       - name: Start Postgres for the sanity check
+        id: postgres
+        background: true
         run: >-
           docker run -d --name postgres -p 5432:5432
           -e POSTGRES_USER=root -e POSTGRES_PASSWORD=mysecretpassword -e POSTGRES_DB=local
-          postgres
+          postgres:17-alpine
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install Nix
         uses: nixbuild/nix-quick-install-action@ef2850366b5ded57dc77cad10392197c5ce70343
@@ -167,12 +169,25 @@ jobs:
             keep-env-derivations = true
             keep-outputs = true
       - name: Restore Nix store (saved on main only)
+        id: nix-cache
         uses: nix-community/cache-nix-action@42506e270a07908a6cb6f5ab7ba9b2e60056d6be
         with:
           # Holds the pnpm deps and build inputs, so PRs restore them from main's cache
-          primary-key: nix-build-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          primary-key: nix-build-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock', 'pnpm-lock.yaml') }}
           restore-prefixes-first-match: nix-build-${{ runner.os }}-
           save: ${{ github.ref == 'refs/heads/main' }}
+      # Nix reuses a stored fixed-output path whenever its hash matches, so a restored store would
+      # hide a pnpm deps hash that the lockfile no longer matches. Refetch unless this exact lockfile
+      # and flake already passed the check (only main saves, and only after the job succeeds).
+      - name: Check the pnpm deps hash
+        if: steps.nix-cache.outputs.hit-primary-key != 'true'
+        run: |
+          out=$(nix eval --raw .#default.pnpmDeps.outPath)
+          if nix path-info "$out" >/dev/null 2>&1; then
+            nix build .#default.pnpmDeps --rebuild -L
+          else
+            nix build .#default.pnpmDeps -L
+          fi
       - name: nix build
         run: nix build .#docker --accept-flake-config -L && cp -L result rekisteri-docker-image.tar.gz
       - name: Load Docker image
@@ -186,6 +201,7 @@ jobs:
           path: rekisteri-docker-image.tar.gz
           retention-days: 1
           compression-level: 0
+      - wait: postgres
       - name: Sanity check - Start app with migrations
         run: |
           # Run container in background with database connection
