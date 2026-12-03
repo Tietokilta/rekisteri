@@ -1,4 +1,12 @@
-import { expect, type Browser, type Page, type Route, type Request } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  type Route,
+  type Request,
+} from "@playwright/test";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { relations } from "../../src/lib/server/db/relations";
 import * as table from "../../src/lib/server/db/schema";
@@ -8,11 +16,7 @@ import { encodeBase64url, encodeHexLowerCase } from "@oslojs/encoding";
 export type TestDb = PostgresJsDatabase<typeof relations>;
 
 export const REDIRECT_URI = "http://localhost:3000/callback";
-export const AUTH_CODE_CLIENT_ID = "oidc-e2e-auth-code";
-export const AUTH_CODE_SECRET = "sec_e2e_auth_code_secret_123";
-
-export const REFRESH_CLIENT_ID = "oidc-e2e-auth-code-refresh";
-export const REFRESH_SECRET = "sec_e2e_auth_code_refresh_secret_123";
+export const ALLOW_BUTTON = /Salli pääsy|Allow access/i;
 
 export function getBaseUrl(): string {
   const port = process.env.E2E_PORT || "4173";
@@ -25,7 +29,8 @@ export function generatePkce() {
   return { verifier, challenge };
 }
 
-export async function createSessionCookie(db: TestDb, userId: string) {
+/** A Rekisteri session for the user; `createdAt` sets when they signed in (default now). */
+export async function createSessionCookie(db: TestDb, userId: string, { createdAt }: { createdAt?: Date } = {}) {
   const bytes = crypto.getRandomValues(new Uint8Array(18));
   const token = encodeBase64url(bytes);
   const sessionId = encodeHexLowerCase(crypto.createHash("sha256").update(token).digest());
@@ -35,6 +40,7 @@ export async function createSessionCookie(db: TestDb, userId: string) {
     id: sessionId,
     userId,
     expiresAt,
+    createdAt,
   });
 
   return {
@@ -69,6 +75,48 @@ export async function waitForCallbackUrl(page: Page, action?: () => Promise<unkn
   }
   const req = await page.waitForRequest((req: Request) => req.url().startsWith("http://localhost:3000/callback"));
   return new URL(req.url());
+}
+
+export function authorizeUrl(
+  clientId: string,
+  { scope = "openid", challenge = generatePkce().challenge, ...extra }: Record<string, string> = {},
+) {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: REDIRECT_URI,
+    response_type: "code",
+    scope,
+    state: "s",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    ...extra,
+  });
+  return `${getBaseUrl()}/oidc/authorize?${params}`;
+}
+
+/** Opens the URL in a fresh tab; reports whether it went straight to the app. */
+export async function openTab(context: BrowserContext, url: string) {
+  const page = await context.newPage();
+  let reachedCallback = false;
+  page.on("request", (req) => {
+    if (req.url().startsWith(REDIRECT_URI)) reachedCallback = true;
+  });
+  try {
+    await page.goto(url);
+  } catch {
+    // A redirect to the unhosted callback errors out; reachedCallback tells the story
+  }
+  return { page, reachedCallback: () => reachedCallback };
+}
+
+export async function exchangeCode(
+  request: APIRequestContext,
+  { clientId, secret, code, verifier }: { clientId: string; secret: string; code: string; verifier: string },
+) {
+  return request.post(`${getBaseUrl()}/oidc/token`, {
+    headers: { authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString("base64")}` },
+    form: { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: verifier },
+  });
 }
 
 export function decodeJwt(jwt: string) {
