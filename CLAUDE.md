@@ -177,7 +177,7 @@ Required for development:
 - Package manager: pnpm 12, pinned to the version nixpkgs ships (`pnpm_12` in flake.nix)
 - Using `rolldown-vite` instead of standard Vite (via overrides)
 - Schema changes require `pnpm db:generate` and `pnpm db:migrate`
-- For Stripe webhook testing, run `stripe listen --forward-to localhost:$PORT/api/webhook/stripe` in parallel with dev server
+- For Stripe webhook testing, run `stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:$PORT/api/webhook/stripe` in parallel with dev server
 - All server-side code lives in `src/lib/server/` or route `+page.server.ts`/`+server.ts`/`*.remote.ts` files
 - Type safety enforced with Zod schemas (often co-located with routes in `*.remote.ts` or `schema.ts` files)
 
