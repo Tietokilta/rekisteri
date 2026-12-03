@@ -1,18 +1,12 @@
 name: Checks
-# Checks for pull requests. release.yml also calls this workflow, so
-# everything that ships from main has passed the same checks first.
-#
-# Caches are saved only on main and restored everywhere: entries saved by a
-# pull request are scoped to it, are not shared with other pull requests, and
-# evict main's entries.
+# Caches are saved only on main: pull request entries are not shared and would
+# only evict main's.
 on:
   pull_request:
   workflow_dispatch:
   workflow_call:
 
-# Called from release.yml, github.workflow is the caller's name, so this group
-# uses its own prefix. A newer push to a pull request cancels its older run;
-# other runs get a group of their own and are never cancelled.
+# Runs called from release.yml get a unique group, so they are never cancelled.
 concurrency:
   group: checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

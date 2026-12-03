@@ -1,13 +1,10 @@
 name: Release
-# Everything that ships from main: run the checks, then push the Docker image
-# built by them and deploy it to Azure.
 on:
   push:
     branches:
       - main
 
-# Queue instead of cancelling, so a newer push never interrupts a deploy in
-# flight. Only the newest pending run is kept.
+# Queue instead of cancelling, so a deploy never stops halfway.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
