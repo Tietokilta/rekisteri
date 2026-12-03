@@ -12,7 +12,8 @@ import {
 } from "../utils/oidc";
 
 // Protocol rules that come from our provider configuration rather than from the login UI.
-// Browser-level flows (consent, refresh, logout, members-only) are covered by the e2e tests.
+// Sessions and members-only clients are in oidc-session.test.ts, code reuse, refresh and revoking in
+// oidc-tokens.test.ts; the consent UI is covered by the e2e tests.
 
 const CLIENT_ID = "protocol-client";
 const SECRET = "protocol-secret";
@@ -58,10 +59,44 @@ describe("OIDC protocol", () => {
       token_endpoint: `${server.baseUrl}/oidc/token`,
       userinfo_endpoint: `${server.baseUrl}/oidc/userinfo`,
       jwks_uri: `${server.baseUrl}/oidc/jwks`,
+      end_session_endpoint: `${server.baseUrl}/oidc/logout`,
       response_types_supported: ["code"],
+      // Provider-wide list; each client is still limited to "query" by its registered response_modes
+      response_modes_supported: ["form_post", "fragment", "query"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post"],
+      id_token_signing_alg_values_supported: ["RS256"],
+      authorization_response_iss_parameter_supported: true,
+      claims_parameter_supported: false,
+      request_uri_parameter_supported: false,
     });
+    expect(config.pushed_authorization_request_endpoint).toBeUndefined();
+    expect(config.dpop_signing_alg_values_supported).toBeUndefined();
+    expect(config.scopes_supported).toEqual(
+      expect.arrayContaining(["openid", "offline_access", "profile", "email", "membership"]),
+    );
+    expect(config.claims_supported).toEqual(
+      expect.arrayContaining([
+        "sub",
+        "iss",
+        "aud",
+        "iat",
+        "exp",
+        "auth_time",
+        "given_name",
+        "family_name",
+        "nickname",
+        "name",
+        "locale",
+        "aalto_email_verified",
+        "email",
+        "email_verified",
+        "verified_emails",
+        "optional_emails_allowed",
+        "active_memberships",
+      ]),
+    );
   });
 
   it("rejects the implicit flow", async () => {
