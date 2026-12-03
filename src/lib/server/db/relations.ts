@@ -4,11 +4,19 @@ import * as schema from "./schema";
 export const relations = defineRelations(schema, (r) => ({
   user: {
     members: r.many.member({ from: r.user.id, to: r.member.userId }),
+    userGroups: r.many.userGroup({ from: r.user.id, to: r.userGroup.userId }),
     sessions: r.many.session({ from: r.user.id, to: r.session.userId }),
     passkeys: r.many.passkey({ from: r.user.id, to: r.passkey.userId }),
     secondaryEmails: r.many.secondaryEmail({ from: r.user.id, to: r.secondaryEmail.userId }),
     auditLogs: r.many.auditLog({ from: r.user.id, to: r.auditLog.userId }),
     meetingAttendees: r.many.meetingAttendee({ from: r.user.id, to: r.meetingAttendee.userId }),
+  },
+  accessGroup: {
+    userGroups: r.many.userGroup({ from: r.accessGroup.id, to: r.userGroup.groupId }),
+  },
+  userGroup: {
+    user: r.one.user({ from: r.userGroup.userId, to: r.user.id, optional: false }),
+    accessGroup: r.one.accessGroup({ from: r.userGroup.groupId, to: r.accessGroup.id, optional: false }),
   },
   session: {
     user: r.one.user({ from: r.session.userId, to: r.user.id, optional: false }),

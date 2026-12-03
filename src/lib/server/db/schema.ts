@@ -63,6 +63,41 @@ export const user = snakeCase.table("user", {
   ...timestamps,
 });
 
+export const accessGroup = snakeCase.table("access_group", {
+  id: text().primaryKey(),
+  email: text().unique(),
+  name: text().notNull(),
+  description: text(),
+  // Is the group publically visible to all users or not
+  visible: boolean().notNull().default(false),
+  // Does the group require membership for users to belong to it
+  hasToBeMember: boolean().notNull().default(false),
+  ...timestamps,
+});
+
+export const userGroup = snakeCase.table(
+  "user_group",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    groupId: text()
+      .notNull()
+      .references(() => accessGroup.id, { onDelete: "cascade" }),
+    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("user_group_one_active")
+      .on(table.userId, table.groupId)
+      .where(sql`${table.endedAt} IS NULL`),
+    index("user_group_group_idx").on(table.groupId),
+    check("user_group_end_check", sql`${table.endedAt} IS NULL OR ${table.endedAt} >= ${table.startedAt}`),
+  ],
+);
+
 export const session = snakeCase.table("session", {
   id: text().primaryKey(),
   userId: text()
@@ -396,6 +431,10 @@ export type EmailOTP = typeof emailOTP.$inferSelect;
 export type Session = typeof session.$inferSelect;
 
 export type User = typeof user.$inferSelect;
+
+export type AccessGroup = typeof accessGroup.$inferSelect;
+
+export type UserGroup = typeof userGroup.$inferSelect;
 
 export type AuditLog = typeof auditLog.$inferSelect;
 
