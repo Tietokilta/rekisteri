@@ -190,7 +190,7 @@ export async function getUsersByEmails(
  *
  * Returns the number of deleted claims
  */
-export async function deleteUnverifiedSecondaryEmailClaims(email: string): Promise<number> {
+async function deleteUnverifiedSecondaryEmailClaims(email: string): Promise<number> {
   const normalizedEmail = email.toLowerCase();
 
   const result = await db
