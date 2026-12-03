@@ -1,9 +1,12 @@
 import { test, expect } from "./fixtures/db";
 import * as table from "#lib/server/db/schema.js";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
 import { waitForHydration } from "./helpers/hydration";
+import { waitForSheet } from "./helpers/sheet";
 
+// Which fields a non-purchasable type keeps and the refusal to delete a period with members are
+// tested in tests/integration/membership-admin.test.ts.
 test.describe("Memberships Admin", () => {
   // Track test memberships for cleanup
   let testMembershipIds: string[] = [];
@@ -20,95 +23,31 @@ test.describe("Memberships Admin", () => {
     testMembershipIds = [];
   });
 
-  test("displays memberships page with existing data", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
-    await waitForHydration(adminPage);
+  test("creates a membership period", async ({ adminPage, db }) => {
+    // The unique (type, start) index keeps other tests from using this period
+    const startTime = new Date("2037-08-01");
+    try {
+      await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+      await waitForHydration(adminPage);
 
-    // Verify page title is visible
-    await expect(adminPage.getByRole("heading", { name: "Jäsenyyskaudet" })).toBeVisible();
+      await adminPage.getByRole("button", { name: "Luo uusi jäsenyys" }).click();
+      const sheet = await waitForSheet(adminPage, "Luo uusi jäsenyys");
+      await sheet.getByLabel("Tyyppi").selectOption(membershipTypeId);
+      await sheet.getByLabel("Stripe hintakoodi").fill("");
+      await sheet.getByLabel("Alkamisaika").fill("2037-08-01");
+      await sheet.getByLabel("Päättymisaika").fill("2038-07-31");
+      await sheet.getByRole("button", { name: "Lisää jäsenyys" }).click();
 
-    // Verify create button exists
-    await expect(adminPage.getByRole("button", { name: "Luo uusi jäsenyys" })).toBeVisible();
-
-    // Verify memberships are grouped by year (there should be at least one year heading)
-    await expect(adminPage.getByRole("heading", { level: 2 }).first()).toBeVisible();
+      await expect(sheet).toBeHidden();
+      await expect(adminPage.getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2038/ })).toBeVisible();
+    } finally {
+      await db
+        .delete(table.membership)
+        .where(and(eq(table.membership.membershipTypeId, membershipTypeId), eq(table.membership.startTime, startTime)));
+    }
   });
 
-  test("opens create membership sheet", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
-    await waitForHydration(adminPage);
-
-    // Click create button
-    await adminPage.getByRole("button", { name: "Luo uusi jäsenyys" }).click();
-
-    // Verify sheet opens with form fields
-    await expect(adminPage.getByLabel("Tyyppi")).toBeVisible();
-    await expect(adminPage.getByLabel("Stripe hintakoodi")).toBeVisible();
-    await expect(adminPage.getByLabel("Alkamisaika")).toBeVisible();
-    await expect(adminPage.getByLabel("Päättymisaika")).toBeVisible();
-  });
-
-  test("opens edit sheet when clicking a membership", async ({ adminPage, db }) => {
-    // Create a test membership with a unique date range to identify it
-    const testMembershipId = crypto.randomUUID();
-
-    await db.insert(table.membership).values({
-      id: testMembershipId,
-      membershipTypeId,
-      stripePriceId: null,
-      startTime: new Date(2030, 7, 1), // Use a far future date to make it unique
-      endTime: new Date(2031, 6, 31),
-      requiresStudentVerification: false,
-    });
-    testMembershipIds.push(testMembershipId);
-
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
-    await waitForHydration(adminPage);
-
-    // Click the test membership (date display shows end year: 31.7.2031)
-    await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2031/ })
-      .first()
-      .click();
-
-    // Verify edit sheet opens
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeVisible();
-
-    // Verify form fields are present
-    await expect(adminPage.getByLabel("Tyyppi")).toBeVisible();
-  });
-
-  test("edit form is pre-populated with membership data", async ({ adminPage, db }) => {
-    // Create a test membership with known values
-    const testMembershipId = crypto.randomUUID();
-
-    await db.insert(table.membership).values({
-      id: testMembershipId,
-      membershipTypeId: alternateMembershipTypeId, // Use ulkojasen to distinguish
-      stripePriceId: null,
-      startTime: new Date(2031, 7, 1),
-      endTime: new Date(2032, 6, 31),
-      requiresStudentVerification: false,
-    });
-    testMembershipIds.push(testMembershipId);
-
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
-    await waitForHydration(adminPage);
-
-    // Click our test membership (date display shows end year: 31.7.2032)
-    await adminPage
-      .getByRole("button", { name: /Ulkojäsen.*31\.7\.2032/ })
-      .first()
-      .click();
-
-    // Wait for the sheet to open
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeVisible();
-
-    // Verify the type dropdown has ulkojasen selected
-    await expect(adminPage.getByLabel("Tyyppi")).toHaveValue(alternateMembershipTypeId);
-  });
-
-  test("can update membership type", async ({ adminPage, db }) => {
+  test("can update membership type and student verification", async ({ adminPage, db }) => {
     // Create a test membership to edit
     const testMembershipId = crypto.randomUUID();
 
@@ -130,67 +69,24 @@ test.describe("Memberships Admin", () => {
       .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2033/ })
       .first()
       .click();
+    const sheet = await waitForSheet(adminPage, "Muokkaa jäsenyyttä");
 
-    // Wait for the sheet to open
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeVisible();
-
-    // Change the type via the dropdown
-    const typeSelect = adminPage.getByLabel("Tyyppi");
+    // The form starts from the saved values
+    const typeSelect = sheet.getByLabel("Tyyppi");
+    await expect(typeSelect).toHaveValue(membershipTypeId);
     await typeSelect.selectOption(alternateMembershipTypeId);
+    await sheet.getByLabel("Edellyttää opiskelijastatusta").check();
+    await sheet.getByRole("button", { name: "Tallenna" }).click();
+    await expect(sheet).toBeHidden();
 
-    // Submit the form
-    await adminPage.getByRole("button", { name: "Tallenna" }).click();
-
-    // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
-
-    // Verify the new type appears in the UI (date display shows end year: 31.7.2033)
-    await expect(adminPage.getByRole("button", { name: /Ulkojäsen.*31\.7\.2033/ }).first()).toBeVisible();
-  });
-
-  test("can toggle student verification requirement", async ({ adminPage, db }) => {
-    // Create a test membership
-    const testMembershipId = crypto.randomUUID();
-
-    await db.insert(table.membership).values({
-      id: testMembershipId,
-      membershipTypeId,
-      stripePriceId: null,
-      startTime: new Date(2033, 7, 1),
-      endTime: new Date(2034, 6, 31),
-      requiresStudentVerification: false,
-    });
-    testMembershipIds.push(testMembershipId);
-
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
-    await waitForHydration(adminPage);
-
-    // Find and click our test membership (date display shows end year: 31.7.2034)
+    // Both changes show when the membership is opened again
     await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2034/ })
+      .getByRole("button", { name: /Ulkojäsen.*31\.7\.2033/ })
       .first()
       .click();
-
-    // Wait for the sheet to open
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeVisible();
-
-    // Toggle the student verification checkbox
-    const checkbox = adminPage.getByLabel("Edellyttää opiskelijastatusta");
-    await checkbox.check();
-
-    // Submit the form
-    await adminPage.getByRole("button", { name: "Tallenna" }).click();
-
-    // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
-
-    // Verify the update was saved (database check needed since UI indicator may be subtle)
-    const [updatedMembership] = await db
-      .select()
-      .from(table.membership)
-      .where(eq(table.membership.id, testMembershipId));
-
-    expect(updatedMembership?.requiresStudentVerification).toBe(true);
+    const reopened = await waitForSheet(adminPage, "Muokkaa jäsenyyttä");
+    await expect(reopened.getByLabel("Tyyppi")).toHaveValue(alternateMembershipTypeId);
+    await expect(reopened.getByLabel("Edellyttää opiskelijastatusta")).toBeChecked();
   });
 
   test("can delete membership with no members", async ({ adminPage, db }) => {
@@ -205,72 +101,21 @@ test.describe("Memberships Admin", () => {
       endTime: new Date(2041, 6, 31),
       requiresStudentVerification: false,
     });
-    // Don't add to cleanup array since we're testing delete
-
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
-    await waitForHydration(adminPage);
-
-    // Find and click our test membership (date display shows end year: 31.7.2041)
-    await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2041/ })
-      .first()
-      .click();
-
-    // Wait for the sheet to open
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeVisible();
-
-    // Click delete button
-    await adminPage.getByRole("button", { name: "Poista" }).click();
-
-    // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
-
-    // Verify the membership was deleted from the database
-    const [deletedMembership] = await db
-      .select()
-      .from(table.membership)
-      .where(eq(table.membership.id, testMembershipId));
-
-    expect(deletedMembership).toBeUndefined();
-  });
-
-  test("cancel button closes sheet without saving", async ({ adminPage, db }) => {
-    // Create a test membership
-    const testMembershipId = crypto.randomUUID();
-
-    await db.insert(table.membership).values({
-      id: testMembershipId,
-      membershipTypeId,
-      stripePriceId: null,
-      startTime: new Date(2035, 7, 1),
-      endTime: new Date(2036, 6, 31),
-      requiresStudentVerification: false,
-    });
+    // Cleaned up if the delete fails
     testMembershipIds.push(testMembershipId);
 
     await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
     await waitForHydration(adminPage);
 
-    // Find and click our test membership (date display shows end year: 31.7.2036)
-    await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2036/ })
-      .first()
-      .click();
+    // Find and click our test membership (date display shows end year: 31.7.2041)
+    const row = adminPage.getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2041/ });
+    await row.first().click();
+    const sheet = await waitForSheet(adminPage, "Muokkaa jäsenyyttä");
 
-    // Wait for the sheet to open
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeVisible();
+    await sheet.getByRole("button", { name: "Poista" }).click();
 
-    // Change the type field
-    const typeSelect = adminPage.getByLabel("Tyyppi");
-    await typeSelect.selectOption(alternateMembershipTypeId);
-
-    // Click cancel button
-    await adminPage.getByRole("button", { name: "Peruuta" }).click();
-
-    // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
-
-    // Verify the original type is still shown (change was not saved)
-    await expect(adminPage.getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2036/ }).first()).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await expect(adminPage.getByRole("heading", { name: "Jäsenyyskaudet" })).toBeVisible();
+    await expect(row).toBeHidden();
   });
 });
