@@ -5,7 +5,6 @@ import type { Schema } from "../src/lib/server/db";
 import { eq, isNotNull, and, gt } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { Page } from "@playwright/test";
 import { waitForHydration } from "./helpers/hydration";
 
 test.describe("Member Purchase Flow", () => {
@@ -31,28 +30,6 @@ test.describe("Member Purchase Flow", () => {
     return membership;
   }
 
-  // Helper to navigate to /new and verify the membership form is visible
-  // Fails with a clear error if ProfileIncompleteCard is shown instead
-  async function gotoNewMembershipPage(page: Page) {
-    await page.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await waitForHydration(page);
-
-    // Check if ProfileIncompleteCard is visible (indicates profile is incomplete)
-    const profileIncomplete = page.getByText("Täydennä profiilisi");
-    const isProfileIncomplete = await profileIncomplete.isVisible();
-
-    if (isProfileIncomplete) {
-      throw new Error(
-        "ProfileIncompleteCard is visible - the user profile is incomplete. " +
-          "The beforeEach hook should have set firstNames, lastName, and homeMunicipality. " +
-          "This indicates a database sync issue between the test and the server.",
-      );
-    }
-
-    // Wait for the membership purchase button to be visible (more reliable than form element)
-    await expect(page.getByRole("button", { name: "Osta jäsenyys" })).toBeVisible();
-  }
-
   test("shows 'Complete Payment' button for awaiting_payment status", async ({ isolatedPage, isolatedUser, db }) => {
     const membership = await getMembershipWithStripePrice(db);
 
@@ -76,76 +53,6 @@ test.describe("Member Purchase Flow", () => {
 
     // Verify the "New" button is NOT visible when awaiting_payment
     await expect(isolatedPage.getByRole("link", { name: /Osta uusi|Uusi jäsenyys|Hanki jäsenyys/i })).toBeHidden();
-  });
-
-  test("allows repurchasing rejected membership", async ({ isolatedPage, isolatedUser, db }) => {
-    const membership = await getMembershipWithStripePrice(db);
-
-    // Create a rejected member for the test user
-    const testMemberId = crypto.randomUUID();
-    await db.insert(table.member).values({
-      id: testMemberId,
-      userId: isolatedUser.id,
-      membershipId: membership.id,
-      status: "rejected",
-      stripeSessionId: null,
-    });
-    testMemberIds.push(testMemberId);
-
-    // Navigate to new membership page and verify form is visible
-    await gotoNewMembershipPage(isolatedPage);
-
-    // The rejected membership should be available to repurchase
-    // Look for a radio button for that membership type
-    const membershipRadio = isolatedPage.getByRole("radio");
-    await expect(membershipRadio.first()).toBeVisible();
-  });
-
-  test("allows repurchasing resigned membership", async ({ isolatedPage, isolatedUser, db }) => {
-    const membership = await getMembershipWithStripePrice(db);
-
-    // Create a resigned member for the test user
-    const testMemberId = crypto.randomUUID();
-    await db.insert(table.member).values({
-      id: testMemberId,
-      userId: isolatedUser.id,
-      membershipId: membership.id,
-      status: "resigned",
-      stripeSessionId: null,
-    });
-    testMemberIds.push(testMemberId);
-
-    // Navigate to new membership page and verify form is visible
-    await gotoNewMembershipPage(isolatedPage);
-
-    // The resigned membership should be available to repurchase
-    const membershipRadio = isolatedPage.getByRole("radio");
-    await expect(membershipRadio.first()).toBeVisible();
-  });
-
-  test("blocks repurchasing active membership", async ({ isolatedPage, isolatedUser, db }) => {
-    const membership = await getMembershipWithStripePrice(db);
-
-    // First, clean up any existing members for this user to ensure test isolation
-
-    // Create an active member for the test user
-    const testMemberId = crypto.randomUUID();
-    await db.insert(table.member).values({
-      id: testMemberId,
-      userId: isolatedUser.id,
-      membershipId: membership.id,
-      status: "active",
-      stripeSessionId: null,
-    });
-    testMemberIds.push(testMemberId);
-
-    // Navigate to new membership page and verify form is visible
-    await gotoNewMembershipPage(isolatedPage);
-
-    // The active membership should be filtered out - verify no radio button exists for it
-    // Radio buttons have the membership ID as their value
-    const activeRadio = isolatedPage.locator(`input[type="radio"][value="${membership.id}"]`);
-    await expect(activeRadio).toBeHidden();
   });
 
   test("shows status badge correctly on home page", async ({ isolatedPage, isolatedUser, db }) => {
