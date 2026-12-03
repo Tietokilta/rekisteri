@@ -14,10 +14,7 @@ import {
 } from "#lib/server/auth/email.js";
 import { ExpiringTokenBucket } from "#lib/server/auth/rate-limit.js";
 import { createSession, generateSessionToken, setSessionTokenCookie } from "#lib/server/auth/session.js";
-import { getUserByEmail, deleteUnverifiedSecondaryEmailClaims } from "#lib/server/auth/secondary-email.js";
-import { generateUserId } from "#lib/server/auth/utils.js";
-import * as table from "#lib/server/db/schema.js";
-import { db } from "#lib/server/db/index.js";
+import { findOrCreateUserForEmail } from "#lib/server/auth/secondary-email.js";
 import { consumeSignInNext, signInRestartHref } from "#lib/server/auth/sign-in-next.js";
 import { auditLogin, auditLoginFailed } from "#lib/server/audit.js";
 import { verifyCodeSchema } from "./schema";
@@ -66,39 +63,7 @@ export const verifyCode = form(verifyCodeSchema, async ({ code }, issue) => {
     return invalid(issue.code(LL.auth.incorrectCode()));
   }
 
-  // Check both primary and VERIFIED secondary emails
-  // SECURITY: Only verified secondary emails can be used for authentication
-  const existingUser = await getUserByEmail(otp.email);
-
-  let userId: string;
-  if (existingUser) {
-    userId = existingUser.id;
-  } else {
-    // SECURITY: Delete any unverified secondary email claims for this email
-    // This prevents email squatting attacks where an attacker adds someone else's
-    // email as a secondary email to hijack their account when they sign up
-    await deleteUnverifiedSecondaryEmailClaims(otp.email);
-
-    // Use upsert with RETURNING to handle race conditions atomically.
-    // ON CONFLICT DO UPDATE ensures RETURNING works even if row already exists.
-    // This handles concurrent sign-in requests for the same email.
-    const [user] = await db
-      .insert(table.user)
-      .values({
-        id: generateUserId(),
-        email: otp.email,
-      })
-      .onConflictDoUpdate({
-        target: table.user.email,
-        set: { lastActiveAt: new Date() }, // Update last active on concurrent login
-      })
-      .returning({ id: table.user.id });
-
-    if (!user) {
-      error(500, LL.error.serverError());
-    }
-    userId = user.id;
-  }
+  const userId = await findOrCreateUserForEmail(otp.email);
 
   const token = generateSessionToken();
   await createSession(token, userId);

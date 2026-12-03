@@ -58,7 +58,7 @@
   {/snippet}
   <div class="space-y-3">
     <!-- Primary Email -->
-    <Item.Root variant="muted" size="sm">
+    <Item.Root variant="muted" size="sm" data-testid="primary-email">
       <Item.Media variant="icon">
         <Mail class="text-muted-foreground" />
       </Item.Media>

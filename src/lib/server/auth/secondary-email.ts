@@ -7,6 +7,7 @@ import type { SecondaryEmail, User } from "../db/schema";
 import type { RequestEvent } from "@sveltejs/kit";
 import { auditEmailChange } from "../audit";
 import { invalidateOtherSessions } from "./session";
+import { generateUserId } from "./utils";
 
 /**
  * Domains that require periodic re-verification
@@ -198,6 +199,43 @@ export async function deleteUnverifiedSecondaryEmailClaims(email: string): Promi
     .returning();
 
   return result.length;
+}
+
+/**
+ * The account to sign in to with an email the user just proved they control,
+ * creating one if no account has it as its primary or verified secondary email.
+ */
+export async function findOrCreateUserForEmail(email: string): Promise<string> {
+  // SECURITY: Only verified secondary emails can be used for authentication
+  const existingUser = await getUserByEmail(email);
+  if (existingUser) {
+    return existingUser.id;
+  }
+
+  // SECURITY: Delete any unverified secondary email claims for this email
+  // This prevents email squatting attacks where an attacker adds someone else's
+  // email as a secondary email to hijack their account when they sign up
+  await deleteUnverifiedSecondaryEmailClaims(email);
+
+  // Use upsert with RETURNING to handle race conditions atomically.
+  // ON CONFLICT DO UPDATE ensures RETURNING works even if row already exists.
+  // This handles concurrent sign-in requests for the same email.
+  const [user] = await db
+    .insert(table.user)
+    .values({
+      id: generateUserId(),
+      email: email.toLowerCase(),
+    })
+    .onConflictDoUpdate({
+      target: table.user.email,
+      set: { lastActiveAt: new Date() }, // Update last active on concurrent login
+    })
+    .returning({ id: table.user.id });
+
+  if (!user) {
+    throw new Error("Failed to create user");
+  }
+  return user.id;
 }
 
 /**
