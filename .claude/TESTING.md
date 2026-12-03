@@ -8,8 +8,8 @@ Single reference for writing and changing tests in `rekisteri` (Vitest unit, Vit
 
 | Level | Location | Scope |
 |---|---|---|
-| Vitest unit | `tests/` | Pure logic: parsers, date math, schemas, predicates, state selection, cookie/redirect helpers with fake jars. No Docker. |
-| Vitest integration | `tests/` | Real Postgres rules: SQL queries, constraints, triggers, transactions, server guards, multi-table writes, and OIDC HTTP protocol/claims. |
+| Vitest unit | `tests/unit/` | Pure logic: parsers, date math, schemas, predicates, state selection, cookie/redirect helpers with fake jars. No Docker. |
+| Vitest integration | `tests/integration/` | Real Postgres rules: SQL queries, constraints, triggers, transactions, server guards, multi-table writes, and OIDC HTTP protocol/claims. |
 | Playwright `e2e` | `e2e/` | Browser-only wiring and critical user journeys: form → remote → UI re-render, focus/a11y/pointer behaviour, client state machines, storage across reloads, live subscriptions, i18n routing, camera/passkey ceremonies. |
 
 - Extract pure rules from `.svelte` components and `*.remote.ts` handlers into `src/lib/` so permutations live in unit tests instead of booting Postgres or a browser.
@@ -77,7 +77,8 @@ E2E runs sharded across CI jobs and is moving to `fullyParallel` (spreading test
 
 ### Vitest (`tests/`)
 
-- **Database**: DB-backed files call `createTestDatabase()` from `tests/utils/db.ts` in `beforeAll` (a migrated Postgres testcontainer) and `stopTestDatabase()` in `afterAll`. Pure test files import nothing from `tests/utils/db.ts`.
+- **Two projects**: `unit` (`tests/unit/`) never starts Docker. `integration` (`tests/integration/`) starts one Postgres container per run in `tests/utils/global-setup.ts` and migrates a template database once. A file that only needs pure code belongs in `unit`, even if it sits next to DB-backed tests of the same feature.
+- **Database**: Integration files call `createTestDatabase()` from `tests/utils/db.ts` in `beforeAll`, which clones the template into a database of their own, and `stopTestDatabase()` in `afterAll`. Files run in parallel, so isolation comes from that per-file database; within a file, tests share it and must use unique ids rather than rely on order.
 - **Environment overrides**: Under Vitest, `$app/env/private` is snapshotted at startup, so mutating `process.env` does not reach it. Mock `#lib/server/env.js` (or update parsed `env` before importing consumers, as `tests/utils/oidc.ts` does).
 
 ### Playwright (`e2e/`)

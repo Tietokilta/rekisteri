@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDatabase, stopTestDatabase, type TestDatabase } from "./utils/db";
+import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import * as table from "#lib/server/db/schema.js";
-import { checkAutoApprovalEligibility } from "../src/lib/server/payment/auto-approval";
+import { checkAutoApprovalEligibility } from "../../src/lib/server/payment/auto-approval";
 
 // Helper to create a membership type
 async function createMembershipType(db: TestDatabase["db"], id: string) {

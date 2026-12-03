@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
-import * as table from "../src/lib/server/db/schema";
+import * as table from "../../src/lib/server/db/schema";
 import {
   REDIRECT_URI,
   authorize,
@@ -9,7 +9,7 @@ import {
   generatePkce,
   startOidcTestServer,
   type OidcTestServer,
-} from "./utils/oidc";
+} from "../utils/oidc";
 
 // Protocol rules that come from our provider configuration rather than from the login UI.
 // Browser-level flows (consent, refresh, logout, members-only) are covered by the e2e tests.
@@ -174,7 +174,7 @@ describe("OIDC protocol", () => {
   });
 
   it("cleanupExpiredTokens removes expired OIDC entities and keeps live ones", async () => {
-    const { cleanupExpiredTokens } = await import("../src/lib/server/db/cleanup");
+    const { cleanupExpiredTokens } = await import("../../src/lib/server/db/cleanup");
     await server.db.insert(table.oidcEntity).values([
       { id: "expired-entity", kind: "AccessToken", payload: {}, expiresAt: new Date(Date.now() - 60_000) },
       { id: "live-entity", kind: "AccessToken", payload: {}, expiresAt: new Date(Date.now() + 60_000) },

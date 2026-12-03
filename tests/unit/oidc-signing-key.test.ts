@@ -5,10 +5,10 @@ import {
   getCookieKeys,
   getSigningKeys,
   parseSigningKeys,
-} from "../src/lib/server/oidc/provider";
-import { readSignedCookie } from "../src/lib/server/oidc/interaction";
+} from "../../src/lib/server/oidc/provider";
+import { readSignedCookie } from "../../src/lib/server/oidc/interaction";
 import { createHmac } from "node:crypto";
-import { env } from "../src/lib/server/env";
+import { env } from "../../src/lib/server/env";
 
 // Run as a built server, so NODE_ENV and TEST decide whether a key is required
 vi.mock("$app/env", () => ({ dev: false, building: false, browser: false, version: "test" }));

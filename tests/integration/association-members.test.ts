@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDatabase, stopTestDatabase, type TestDatabase } from "./utils/db";
+import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import * as table from "#lib/server/db/schema.js";
 import { eq } from "drizzle-orm";
 

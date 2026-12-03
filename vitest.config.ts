@@ -6,10 +6,22 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
-      include: ["tests/**/*.test.ts"],
-      testTimeout: 60_000, // Testcontainers can be slow to start
-      hookTimeout: 60_000,
-      fileParallelism: false,
+      projects: [
+        {
+          extends: true,
+          test: { name: "unit", include: ["tests/unit/**/*.test.ts"] },
+        },
+        {
+          extends: true,
+          test: {
+            name: "integration",
+            include: ["tests/integration/**/*.test.ts"],
+            // One Postgres container per run; each file gets its own database
+            globalSetup: ["tests/utils/global-setup.ts"],
+            hookTimeout: 30_000,
+          },
+        },
+      ],
     },
   }),
 );

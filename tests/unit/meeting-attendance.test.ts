@@ -9,7 +9,7 @@ import {
   resolveMeetingEvents,
   type MeetingEvent,
   type MeetingEventCorrection,
-} from "../src/lib/shared/meeting-attendance";
+} from "../../src/lib/shared/meeting-attendance";
 
 const time = (minute: number) => new Date(`2026-10-01T12:${String(minute).padStart(2, "0")}:00Z`);
 const event = (

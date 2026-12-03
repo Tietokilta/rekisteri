@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDatabase, stopTestDatabase, type TestDatabase } from "./utils/db";
+import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import * as table from "#lib/server/db/schema.js";
 import type { MemberStatus } from "#lib/shared/enums.js";
 import {
@@ -8,8 +8,8 @@ import {
   findMergeSuggestions,
   recordMergeDismissal,
   type MergeSuggestion,
-} from "../src/lib/server/merge-suggestions";
-import { mergeUsers } from "../src/lib/server/user-merge";
+} from "../../src/lib/server/merge-suggestions";
+import { mergeUsers } from "../../src/lib/server/user-merge";
 
 const now = new Date("2026-11-28T12:00:00Z");
 const lastPeriod = { startTime: new Date("2025-08-01"), endTime: new Date("2026-07-31") };
