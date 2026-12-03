@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { db } from "#lib/server/db/index.js";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { Schema } from "#lib/server/db/index.js";
 import { notifyMeetingChanged } from "./live";
 import { membershipTypeAt } from "#lib/server/membership/status.js";
 import * as table from "#lib/server/db/schema.js";
@@ -46,7 +47,8 @@ function earliestEventTime(meeting: typeof table.meeting.$inferSelect) {
   );
 }
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Db = PostgresJsDatabase<Schema>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 async function sameTarget(tx: Tx, attendeeId: string, target: AttendanceTarget) {
   if ("attendeeId" in target) return attendeeId === target.attendeeId;
@@ -55,7 +57,7 @@ async function sameTarget(tx: Tx, attendeeId: string, target: AttendanceTarget) 
   return !attendee?.userId && attendee?.displayName === target.guestName.trim();
 }
 
-export async function recordMeetingEvent(input: NewAttendanceEvent) {
+export async function recordMeetingEvent(db: Db, input: NewAttendanceEvent) {
   return db.transaction(async (tx) => {
     // Lock first so a concurrent retry with the same ID waits and then sees the stored event
     const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, input.meetingId)).for("update");
@@ -186,16 +188,19 @@ export async function recordMeetingEvent(input: NewAttendanceEvent) {
   });
 }
 
-export async function correctMeetingEvent(input: {
-  eventId: string;
-  meetingId: string;
-  actorId: string;
-  reason: string;
-  operation: "replace" | "void" | "restore";
-  attendeeId?: string;
-  direction?: "in" | "out";
-  effectiveAt?: Date;
-}) {
+export async function correctMeetingEvent(
+  db: Db,
+  input: {
+    eventId: string;
+    meetingId: string;
+    actorId: string;
+    reason: string;
+    operation: "replace" | "void" | "restore";
+    attendeeId?: string;
+    direction?: "in" | "out";
+    effectiveAt?: Date;
+  },
+) {
   const reason = input.reason.trim();
   if (!reason || reason.length > 500) throw new Error("A correction reason is required (up to 500 characters)");
   return db.transaction(async (tx) => {
@@ -281,13 +286,16 @@ async function auditAttendeeUpdate(
   });
 }
 
-export async function updateMeetingAttendee(input: {
-  meetingId: string;
-  attendeeId: string;
-  actorId: string;
-  target: { userId: string } | { guestName: string };
-  reason: string;
-}) {
+export async function updateMeetingAttendee(
+  db: Db,
+  input: {
+    meetingId: string;
+    attendeeId: string;
+    actorId: string;
+    target: { userId: string } | { guestName: string };
+    reason: string;
+  },
+) {
   const reason = input.reason.trim();
   if (!reason || reason.length > 500) throw new Error("A correction reason is required (up to 500 characters)");
   return db.transaction(async (tx) => {
@@ -393,7 +401,7 @@ export async function updateMeetingAttendee(input: {
   });
 }
 
-export async function getMeetingState(meetingId: string, startsAt: Date | null, at?: Date) {
+export async function getMeetingState(db: Db, meetingId: string, startsAt: Date | null, at?: Date) {
   const [attendees, events, corrections, recesses] = await Promise.all([
     db.query.meetingAttendee.findMany({ where: { meetingId }, orderBy: { displayName: "asc" } }),
     db.query.meetingAttendanceEvent.findMany({
@@ -454,7 +462,12 @@ export async function getMeetingState(meetingId: string, startsAt: Date | null, 
   };
 }
 
-export async function startMeetingRecess(meetingId: string, actorId: string, mode: "track_exits" | "reset_all") {
+export async function startMeetingRecess(
+  db: Db,
+  meetingId: string,
+  actorId: string,
+  mode: "track_exits" | "reset_all",
+) {
   return db.transaction(async (tx) => {
     const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, meetingId)).for("update");
     if (!meeting?.startsAt || meeting.closedAt) throw new Error("Meeting must be open and started");
@@ -478,7 +491,7 @@ export async function startMeetingRecess(meetingId: string, actorId: string, mod
   });
 }
 
-export async function endMeetingRecess(meetingId: string, actorId: string) {
+export async function endMeetingRecess(db: Db, meetingId: string, actorId: string) {
   return db.transaction(async (tx) => {
     const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, meetingId)).for("update");
     if (!meeting || meeting.closedAt) throw new Error("Meeting is closed or missing");
@@ -503,16 +516,19 @@ export async function endMeetingRecess(meetingId: string, actorId: string) {
   });
 }
 
-export async function editMeetingRecess(input: {
-  meetingId: string;
-  recessId: string;
-  actorId: string;
-  mode: "track_exits" | "reset_all";
-  startedAt: Date;
-  endedAt: Date | null;
-  cancelled: boolean;
-  reason: string;
-}) {
+export async function editMeetingRecess(
+  db: Db,
+  input: {
+    meetingId: string;
+    recessId: string;
+    actorId: string;
+    mode: "track_exits" | "reset_all";
+    startedAt: Date;
+    endedAt: Date | null;
+    cancelled: boolean;
+    reason: string;
+  },
+) {
   if (!input.reason.trim()) throw new Error("Correction reason required");
   return db.transaction(async (tx) => {
     const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, input.meetingId)).for("update");
@@ -578,5 +594,114 @@ export async function editMeetingRecess(input: {
       },
     });
     return tx.update(table.meetingRecess).set(changes).where(eq(table.meetingRecess.id, recess.id)).returning();
+  });
+}
+
+export async function editMeetingTimes(
+  db: Db,
+  input: { meetingId: string; actorId: string; scheduledStartsAt: Date; startsAt: Date | null },
+) {
+  const { scheduledStartsAt, startsAt } = input;
+  if (startsAt && startsAt > new Date(Date.now() + 60_000)) throw new Error("Actual start cannot be in the future");
+  await db.transaction(async (tx) => {
+    const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, input.meetingId)).for("update");
+    if (!meeting) throw new Error("Meeting not found");
+    await notifyMeetingChanged(tx, meeting.id);
+    if (meeting.closedAt && (!startsAt || startsAt > meeting.closedAt)) {
+      throw new Error("Actual start must be before meeting closure");
+    }
+    const recesses = await tx.query.meetingRecess.findMany({ where: { meetingId: meeting.id } });
+    const firstRecess = recesses
+      .filter((recess) => !recess.cancelledAt)
+      .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime())[0];
+    if (firstRecess && (!startsAt || startsAt > firstRecess.startedAt)) {
+      throw new Error("Actual start must be before the first recess");
+    }
+    if (meeting.startsAt && !startsAt) {
+      const firstEvent = await tx.query.meetingAttendanceEvent.findFirst({ where: { meetingId: meeting.id } });
+      if (firstEvent) throw new Error("Actual start cannot be cleared after recording attendance");
+    }
+    await tx.update(table.meeting).set({ scheduledStartsAt, startsAt }).where(eq(table.meeting.id, meeting.id));
+    await tx.insert(table.auditLog).values({
+      id: crypto.randomUUID(),
+      userId: input.actorId,
+      action: "meeting.times_update",
+      targetType: "meeting",
+      targetId: meeting.id,
+      metadata: {
+        previousScheduledStartsAt: meeting.scheduledStartsAt?.toISOString() ?? null,
+        previousStartsAt: meeting.startsAt?.toISOString() ?? null,
+        scheduledStartsAt: scheduledStartsAt.toISOString(),
+        startsAt: startsAt?.toISOString() ?? null,
+      },
+    });
+  });
+}
+
+/** Starts the meeting now; does nothing once it has started or closed. */
+export async function recordMeetingStart(db: Db, meetingId: string, actorId: string) {
+  await db.transaction(async (tx) => {
+    const now = new Date();
+    const [started] = await tx
+      .update(table.meeting)
+      .set({ startsAt: now })
+      .where(and(eq(table.meeting.id, meetingId), isNull(table.meeting.startsAt), isNull(table.meeting.closedAt)))
+      .returning({ id: table.meeting.id });
+    if (!started) return;
+    await notifyMeetingChanged(tx, started.id);
+    await tx.insert(table.auditLog).values({
+      id: crypto.randomUUID(),
+      userId: actorId,
+      action: "meeting.times_update",
+      targetType: "meeting",
+      targetId: started.id,
+      metadata: { previousStartsAt: null, startsAt: now.toISOString() },
+    });
+  });
+}
+
+export async function recordMeetingClose(db: Db, meetingId: string, actorId: string) {
+  await db.transaction(async (tx) => {
+    const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, meetingId)).for("update");
+    if (!meeting?.startsAt || meeting.closedAt) throw new Error("Meeting must be open and started");
+    await notifyMeetingChanged(tx, meeting.id);
+    const [active] = await tx
+      .select({ id: table.meetingRecess.id })
+      .from(table.meetingRecess)
+      .where(
+        and(
+          eq(table.meetingRecess.meetingId, meeting.id),
+          isNull(table.meetingRecess.endedAt),
+          isNull(table.meetingRecess.cancelledAt),
+        ),
+      );
+    if (active) throw new Error("End the recess before closing the meeting");
+    const closedAt = new Date();
+    await tx.update(table.meeting).set({ closedAt }).where(eq(table.meeting.id, meeting.id));
+    await tx.insert(table.auditLog).values({
+      id: crypto.randomUUID(),
+      userId: actorId,
+      action: "meeting.close",
+      targetType: "meeting",
+      targetId: meeting.id,
+      metadata: { closedAt: closedAt.toISOString() },
+    });
+  });
+}
+
+export async function recordMeetingReopen(db: Db, meetingId: string, actorId: string) {
+  await db.transaction(async (tx) => {
+    const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, meetingId)).for("update");
+    if (!meeting?.closedAt) throw new Error("Meeting is not closed");
+    await notifyMeetingChanged(tx, meeting.id);
+    await tx.update(table.meeting).set({ closedAt: null }).where(eq(table.meeting.id, meeting.id));
+    await tx.insert(table.auditLog).values({
+      id: crypto.randomUUID(),
+      userId: actorId,
+      action: "meeting.reopen",
+      targetType: "meeting",
+      targetId: meeting.id,
+      metadata: { previousClosedAt: meeting.closedAt.toISOString() },
+    });
   });
 }

@@ -10,7 +10,7 @@ export const load: PageServerLoad = async (event) => {
   const meeting = await db.query.meeting.findFirst({ where: { id: event.params.id } });
   if (!meeting) error(404, "Meeting not found");
   const [state, types] = await Promise.all([
-    getMeetingState(meeting.id, meeting.startsAt),
+    getMeetingState(db, meeting.id, meeting.startsAt),
     db.select({ id: table.membershipType.id, name: table.membershipType.name }).from(table.membershipType),
   ]);
   return { meeting, ...state, types, canWrite: userHasAdminWriteAccess(event.locals.user) };

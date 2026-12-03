@@ -1,18 +1,20 @@
 import { error } from "@sveltejs/kit";
 import { command, form, getRequestEvent } from "$app/server";
-import { and, eq, isNull } from "drizzle-orm";
 import { db } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
 import {
   correctMeetingEvent,
   editMeetingRecess,
+  editMeetingTimes,
   endMeetingRecess,
+  recordMeetingClose,
   recordMeetingEvent,
+  recordMeetingReopen,
+  recordMeetingStart,
   startMeetingRecess,
   updateMeetingAttendee,
   type AttendanceTarget,
 } from "#lib/server/attendance/meeting.js";
-import { notifyMeetingChanged } from "#lib/server/attendance/live.js";
 import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
 import { verifyQrToken } from "#lib/server/attendance/qr-token.js";
 import { getLL } from "#lib/server/i18n.js";
@@ -55,44 +57,12 @@ export const createMeeting = form(createMeetingSchema, async (data) => {
 
 export const updateMeetingTimes = form(updateMeetingTimesSchema, async (data): Promise<FormResult> => {
   const actorId = requireActor();
-  const scheduledStartsAt = new Date(data.scheduledStartsAt);
-  const startsAt = data.startsAt ? new Date(data.startsAt) : null;
-  if (startsAt && startsAt > new Date(Date.now() + 60_000)) {
-    return { success: false, message: "Actual start cannot be in the future" };
-  }
   try {
-    await db.transaction(async (tx) => {
-      const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, data.meetingId)).for("update");
-      if (!meeting) throw new Error("Meeting not found");
-      await notifyMeetingChanged(tx, meeting.id);
-      if (meeting.closedAt && (!startsAt || startsAt > meeting.closedAt)) {
-        throw new Error("Actual start must be before meeting closure");
-      }
-      const recesses = await tx.query.meetingRecess.findMany({ where: { meetingId: meeting.id } });
-      const firstRecess = recesses
-        .filter((recess) => !recess.cancelledAt)
-        .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime())[0];
-      if (firstRecess && (!startsAt || startsAt > firstRecess.startedAt)) {
-        throw new Error("Actual start must be before the first recess");
-      }
-      if (meeting.startsAt && !startsAt) {
-        const firstEvent = await tx.query.meetingAttendanceEvent.findFirst({ where: { meetingId: meeting.id } });
-        if (firstEvent) throw new Error("Actual start cannot be cleared after recording attendance");
-      }
-      await tx.update(table.meeting).set({ scheduledStartsAt, startsAt }).where(eq(table.meeting.id, meeting.id));
-      await tx.insert(table.auditLog).values({
-        id: crypto.randomUUID(),
-        userId: actorId,
-        action: "meeting.times_update",
-        targetType: "meeting",
-        targetId: meeting.id,
-        metadata: {
-          previousScheduledStartsAt: meeting.scheduledStartsAt?.toISOString() ?? null,
-          previousStartsAt: meeting.startsAt?.toISOString() ?? null,
-          scheduledStartsAt: scheduledStartsAt.toISOString(),
-          startsAt: startsAt?.toISOString() ?? null,
-        },
-      });
+    await editMeetingTimes(db, {
+      meetingId: data.meetingId,
+      actorId,
+      scheduledStartsAt: new Date(data.scheduledStartsAt),
+      startsAt: data.startsAt ? new Date(data.startsAt) : null,
     });
   } catch (cause) {
     return { success: false, message: message(cause, "Could not update meeting times") };
@@ -102,55 +72,13 @@ export const updateMeetingTimes = form(updateMeetingTimesSchema, async (data): P
 
 export const startMeeting = command(meetingIdSchema, async ({ meetingId }) => {
   const actorId = requireActor();
-  await db.transaction(async (tx) => {
-    const now = new Date();
-    const [started] = await tx
-      .update(table.meeting)
-      .set({ startsAt: now })
-      .where(and(eq(table.meeting.id, meetingId), isNull(table.meeting.startsAt), isNull(table.meeting.closedAt)))
-      .returning({ id: table.meeting.id });
-    if (!started) return;
-    await notifyMeetingChanged(tx, started.id);
-    await tx.insert(table.auditLog).values({
-      id: crypto.randomUUID(),
-      userId: actorId,
-      action: "meeting.times_update",
-      targetType: "meeting",
-      targetId: started.id,
-      metadata: { previousStartsAt: null, startsAt: now.toISOString() },
-    });
-  });
+  await recordMeetingStart(db, meetingId, actorId);
 });
 
 export const closeMeeting = command(meetingIdSchema, async ({ meetingId }) => {
   const actorId = requireActor();
   try {
-    await db.transaction(async (tx) => {
-      const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, meetingId)).for("update");
-      if (!meeting?.startsAt || meeting.closedAt) throw new Error("Meeting must be open and started");
-      await notifyMeetingChanged(tx, meeting.id);
-      const [active] = await tx
-        .select({ id: table.meetingRecess.id })
-        .from(table.meetingRecess)
-        .where(
-          and(
-            eq(table.meetingRecess.meetingId, meeting.id),
-            isNull(table.meetingRecess.endedAt),
-            isNull(table.meetingRecess.cancelledAt),
-          ),
-        );
-      if (active) throw new Error("End the recess before closing the meeting");
-      const closedAt = new Date();
-      await tx.update(table.meeting).set({ closedAt }).where(eq(table.meeting.id, meeting.id));
-      await tx.insert(table.auditLog).values({
-        id: crypto.randomUUID(),
-        userId: actorId,
-        action: "meeting.close",
-        targetType: "meeting",
-        targetId: meeting.id,
-        metadata: { closedAt: closedAt.toISOString() },
-      });
-    });
+    await recordMeetingClose(db, meetingId, actorId);
   } catch (cause) {
     error(400, message(cause, "Could not close meeting"));
   }
@@ -159,20 +87,7 @@ export const closeMeeting = command(meetingIdSchema, async ({ meetingId }) => {
 export const reopenMeeting = command(meetingIdSchema, async ({ meetingId }) => {
   const actorId = requireActor();
   try {
-    await db.transaction(async (tx) => {
-      const [meeting] = await tx.select().from(table.meeting).where(eq(table.meeting.id, meetingId)).for("update");
-      if (!meeting?.closedAt) throw new Error("Meeting is not closed");
-      await notifyMeetingChanged(tx, meeting.id);
-      await tx.update(table.meeting).set({ closedAt: null }).where(eq(table.meeting.id, meeting.id));
-      await tx.insert(table.auditLog).values({
-        id: crypto.randomUUID(),
-        userId: actorId,
-        action: "meeting.reopen",
-        targetType: "meeting",
-        targetId: meeting.id,
-        metadata: { previousClosedAt: meeting.closedAt.toISOString() },
-      });
-    });
+    await recordMeetingReopen(db, meetingId, actorId);
   } catch (cause) {
     error(400, message(cause, "Could not reopen meeting"));
   }
@@ -181,7 +96,7 @@ export const reopenMeeting = command(meetingIdSchema, async ({ meetingId }) => {
 export const startRecess = command(startRecessSchema, async ({ meetingId, mode }) => {
   const actorId = requireActor();
   try {
-    await startMeetingRecess(meetingId, actorId, mode);
+    await startMeetingRecess(db, meetingId, actorId, mode);
   } catch (cause) {
     error(400, message(cause, "Could not start recess"));
   }
@@ -190,7 +105,7 @@ export const startRecess = command(startRecessSchema, async ({ meetingId, mode }
 export const endRecess = command(meetingIdSchema, async ({ meetingId }) => {
   const actorId = requireActor();
   try {
-    await endMeetingRecess(meetingId, actorId);
+    await endMeetingRecess(db, meetingId, actorId);
   } catch (cause) {
     error(400, message(cause, "Could not end recess"));
   }
@@ -204,7 +119,7 @@ export const recordAttendance = command(recordAttendanceSchema, async (data) => 
       ? { userId: data.userId }
       : { guestName: data.guestName ?? "" };
   try {
-    const recorded = await recordMeetingEvent({
+    const recorded = await recordMeetingEvent(db, {
       id: data.eventId,
       meetingId: data.meetingId,
       actorId,
@@ -226,7 +141,7 @@ export const scanAttendance = command(scanAttendanceSchema, async (data) => {
   if (!userId) error(422, LL.admin.verifyQr.invalidQr());
 
   try {
-    const recorded = await recordMeetingEvent({
+    const recorded = await recordMeetingEvent(db, {
       id: data.eventId,
       meetingId: data.meetingId,
       actorId,
@@ -253,7 +168,7 @@ export const scanAttendance = command(scanAttendanceSchema, async (data) => {
 export const addMissedAction = form(addMissedActionSchema, async (data): Promise<FormResult> => {
   const actorId = requireActor();
   try {
-    await recordMeetingEvent({
+    await recordMeetingEvent(db, {
       id: data.eventId,
       meetingId: data.meetingId,
       actorId,
@@ -272,7 +187,7 @@ export const addMissedAction = form(addMissedActionSchema, async (data): Promise
 export const correctEvent = form(correctEventSchema, async (data): Promise<FormResult> => {
   const actorId = requireActor();
   try {
-    await correctMeetingEvent({
+    await correctMeetingEvent(db, {
       eventId: data.eventId,
       meetingId: data.meetingId,
       actorId,
@@ -291,7 +206,7 @@ export const correctEvent = form(correctEventSchema, async (data): Promise<FormR
 export const quickCorrectEvent = command(quickCorrectEventSchema, async (data) => {
   const actorId = requireActor();
   try {
-    const correction = await correctMeetingEvent({
+    const correction = await correctMeetingEvent(db, {
       eventId: data.eventId,
       meetingId: data.meetingId,
       actorId,
@@ -307,7 +222,7 @@ export const quickCorrectEvent = command(quickCorrectEventSchema, async (data) =
 export const editRecess = form(editRecessSchema, async (data): Promise<FormResult> => {
   const actorId = requireActor();
   try {
-    await editMeetingRecess({
+    await editMeetingRecess(db, {
       meetingId: data.meetingId,
       recessId: data.recessId,
       actorId,
@@ -326,7 +241,7 @@ export const editRecess = form(editRecessSchema, async (data): Promise<FormResul
 export const updateAttendee = form(updateAttendeeSchema, async (data): Promise<FormResult> => {
   const actorId = requireActor();
   try {
-    await updateMeetingAttendee({
+    await updateMeetingAttendee(db, {
       meetingId: data.meetingId,
       attendeeId: data.attendeeId,
       actorId,
