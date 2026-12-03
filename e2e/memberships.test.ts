@@ -67,7 +67,7 @@ test.describe("Memberships Admin", () => {
 
     // Click the test membership (date display shows end year: 31.7.2031)
     await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*2031/ })
+      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2031/ })
       .first()
       .click();
 
@@ -97,7 +97,7 @@ test.describe("Memberships Admin", () => {
 
     // Click our test membership (date display shows end year: 31.7.2032)
     await adminPage
-      .getByRole("button", { name: /Ulkojäsen.*2032/ })
+      .getByRole("button", { name: /Ulkojäsen.*31\.7\.2032/ })
       .first()
       .click();
 
@@ -127,7 +127,7 @@ test.describe("Memberships Admin", () => {
 
     // Find and click our test membership (date display shows end year: 31.7.2033)
     await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*2033/ })
+      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2033/ })
       .first()
       .click();
 
@@ -145,7 +145,7 @@ test.describe("Memberships Admin", () => {
     await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
 
     // Verify the new type appears in the UI (date display shows end year: 31.7.2033)
-    await expect(adminPage.getByRole("button", { name: /Ulkojäsen.*2033/ }).first()).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: /Ulkojäsen.*31\.7\.2033/ }).first()).toBeVisible();
   });
 
   test("can toggle student verification requirement", async ({ adminPage, db }) => {
@@ -167,7 +167,7 @@ test.describe("Memberships Admin", () => {
 
     // Find and click our test membership (date display shows end year: 31.7.2034)
     await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*2034/ })
+      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2034/ })
       .first()
       .click();
 
@@ -212,7 +212,7 @@ test.describe("Memberships Admin", () => {
 
     // Find and click our test membership (date display shows end year: 31.7.2041)
     await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*2041/ })
+      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2041/ })
       .first()
       .click();
 
@@ -253,7 +253,7 @@ test.describe("Memberships Admin", () => {
 
     // Find and click our test membership (date display shows end year: 31.7.2036)
     await adminPage
-      .getByRole("button", { name: /Varsinainen jäsen.*2036/ })
+      .getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2036/ })
       .first()
       .click();
 
@@ -271,6 +271,6 @@ test.describe("Memberships Admin", () => {
     await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
 
     // Verify the original type is still shown (change was not saved)
-    await expect(adminPage.getByRole("button", { name: /Varsinainen jäsen.*2036/ }).first()).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: /Varsinainen jäsen.*31\.7\.2036/ }).first()).toBeVisible();
   });
 });
