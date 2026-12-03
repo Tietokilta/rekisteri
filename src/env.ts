@@ -45,6 +45,9 @@ export const variables = defineEnvVars({
   // UNSAFE: Disable rate limits for e2e tests (never set in production!)
   UNSAFE_DISABLE_RATE_LIMITS: { schema: v.optional(booleanish, "false") },
 
+  // Test mode only: file that emails are appended to as JSON lines, so e2e tests can read them
+  TEST_EMAIL_OUTBOX: { schema: optionalString },
+
   // Database
   DATABASE_URL: {
     schema: v.pipe(

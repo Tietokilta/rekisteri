@@ -184,6 +184,36 @@ const en = {
 
   // Emails
   emails: {
+    accountMergedOwner: {
+      subject: "{organizationName}: an email address was added to your account",
+      body: `{movedEmail} was added to your account ({accountEmail}) and can now be used to sign in.
+Time: {when}
+
+If this was you, you don't need to do anything.
+
+If you didn't do this, remove the address from your account:
+{emailsUrl}
+
+Removing it also signs out other devices. On the same page, check for any passkeys you don't recognize.
+
+Need help? Contact the board: {contactEmail}
+
+{organizationName}`,
+    },
+    accountMergedMoved: {
+      subject: "{organizationName}: your email address was moved to another account",
+      body: `Your email address {movedEmail} was moved to the account {accountEmail} and now signs you in there. Your previous empty account was deleted.
+Time: {when}
+
+If this was you, you don't need to do anything.
+
+If you didn't do this, sign in and remove your address from the account:
+{emailsUrl}
+
+Or contact the board: {contactEmail}
+
+{organizationName}`,
+    },
     otp: {
       subject: "{organizationName} Membership Registry Sign In Code",
       body: `Your login code is: {code}

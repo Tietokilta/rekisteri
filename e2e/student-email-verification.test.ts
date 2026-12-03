@@ -7,6 +7,7 @@ import { route } from "../src/lib/ROUTES";
 import { generateUserId } from "../src/lib/server/auth/utils";
 import { hashClientSecret } from "../src/lib/server/oidc/secret";
 import type { Schema } from "../src/lib/server/db";
+import { sentEmailsTo } from "./helpers/outbox";
 
 async function getStudentMembership(db: PostgresJsDatabase<Schema>) {
   const [membership] = await db
@@ -93,7 +94,7 @@ test.describe("Student email verification on the membership page", () => {
     await expect(isolatedPage.getByText(/syötä aalto\.fi-sähköpostiosoitteesi/i)).toBeVisible();
   });
 
-  test("offers to merge the empty account into the one that already owns the address", async ({
+  test("offers to merge the empty account into the one that already owns the address, and emails both", async ({
     isolatedPage,
     isolatedUser,
     db,
@@ -141,6 +142,36 @@ test.describe("Student email verification on the membership page", () => {
         .from(table.auditLog)
         .where(and(eq(table.auditLog.userId, ownerId), eq(table.auditLog.action, "auth.account_switch")));
       expect(audit?.metadata).toMatchObject({ fromUserId: isolatedUser.id, deletedFromAccount: true });
+
+      // Each address gets its own email, saying when and on what device, what to do and who to contact
+      const sentWith = (to: string, subject: string) => () =>
+        sentEmailsTo(to).filter((sent) => sent.subject.endsWith(subject));
+      // Like "28.11.2026 klo 19.42 (Chrome, Linux)"; the device depends on the browser
+      const when = String.raw`\d{1,2}\.\d{1,2}\.\d{4} klo \d{1,2}\.\d{2}( \([^()]+\))?`;
+      const contact = /yhteyttä hallitukseen: \S+@\S+/;
+      const emailsLink = /^https?:\/\/\S+\/fi\/settings\/account#emails$/m;
+
+      const ownerEmails = sentWith(email, "tilillesi lisättiin sähköpostiosoite");
+      await expect.poll(() => ownerEmails().length).toBe(1);
+      const ownerText = ownerEmails()[0]?.text ?? "";
+      expect(ownerText).toContain(
+        `Tilillesi ${email} lisättiin sähköpostiosoite ${isolatedUser.email}, jolla voi nyt kirjautua tilillesi.`,
+      );
+      expect(ownerText).toMatch(new RegExp(`^Aika: ${when}$`, "m"));
+      expect(ownerText).toContain("Jos teit tämän itse, sinun ei tarvitse tehdä mitään.");
+      expect(ownerText).toMatch(emailsLink);
+      expect(ownerText).toContain("Poistaminen kirjaa samalla muut laitteet ulos.");
+      expect(ownerText).toContain("avainkoodeja");
+      expect(ownerText).toMatch(contact);
+
+      const movedEmails = sentWith(isolatedUser.email, "sähköpostiosoitteesi siirrettiin toiselle tilille");
+      await expect.poll(() => movedEmails().length).toBe(1);
+      const movedText = movedEmails()[0]?.text ?? "";
+      expect(movedText).toContain(`Sähköpostiosoitteesi ${isolatedUser.email} siirrettiin tilille ${email},`);
+      expect(movedText).toMatch(new RegExp(`^Aika: ${when}$`, "m"));
+      expect(movedText).toContain("Jos teit tämän itse, sinun ei tarvitse tehdä mitään.");
+      expect(movedText).toMatch(emailsLink);
+      expect(movedText).toMatch(contact);
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
       await deleteUser(db, ownerId);
@@ -185,6 +216,12 @@ test.describe("Student email verification on the membership page", () => {
 
       const [leftAccount] = await db.select().from(table.user).where(eq(table.user.id, isolatedUser.id));
       expect(leftAccount).toBeDefined();
+
+      // Switching without merging emails no one
+      expect(sentEmailsTo(isolatedUser.email)).toHaveLength(0);
+      expect(
+        sentEmailsTo(email).filter((sent) => sent.subject.endsWith("tiliisi lisättiin kirjautumisosoite")),
+      ).toHaveLength(0);
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
       await deleteUser(db, ownerId);

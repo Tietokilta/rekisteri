@@ -184,6 +184,36 @@ const fi = {
 
   // Emails
   emails: {
+    accountMergedOwner: {
+      subject: "{organizationName}: tilillesi lisättiin sähköpostiosoite",
+      body: `Tilillesi {accountEmail} lisättiin sähköpostiosoite {movedEmail}, jolla voi nyt kirjautua tilillesi.
+Aika: {when}
+
+Jos teit tämän itse, sinun ei tarvitse tehdä mitään.
+
+Jos et tehnyt tätä, poista osoite tililtäsi:
+{emailsUrl}
+
+Poistaminen kirjaa samalla muut laitteet ulos. Tarkista samalta sivulta myös, ettei tilillä ole tuntemattomia avainkoodeja.
+
+Tarvitsetko apua? Ota yhteyttä hallitukseen: {contactEmail}
+
+{organizationName}`,
+    },
+    accountMergedMoved: {
+      subject: "{organizationName}: sähköpostiosoitteesi siirrettiin toiselle tilille",
+      body: `Sähköpostiosoitteesi {movedEmail} siirrettiin tilille {accountEmail}, jolle kirjaudut nyt tällä osoitteella. Aiempi tyhjä tilisi poistettiin.
+Aika: {when}
+
+Jos teit tämän itse, sinun ei tarvitse tehdä mitään.
+
+Jos et tehnyt tätä, kirjaudu sisään ja poista osoitteesi tililtä:
+{emailsUrl}
+
+Voit myös ottaa yhteyttä hallitukseen: {contactEmail}
+
+{organizationName}`,
+    },
     otp: {
       subject: "{organizationName:string}: jäsenrekisterin sisäänkirjautumiskoodi",
       body: `Kirjautumiskoodisi on: {code:string}
