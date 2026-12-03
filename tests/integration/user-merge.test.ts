@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq, inArray, is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
-import { createTestDatabase, stopTestDatabase, type TestDatabase } from "./utils/db";
+import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import * as table from "#lib/server/db/schema.js";
 import { mergeUsers, mergeUserColumns, USER_REFERENCE_RULES, UserMergeBlockedError } from "#lib/server/user-merge.js";
 

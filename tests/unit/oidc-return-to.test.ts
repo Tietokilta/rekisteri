@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Cookies } from "@sveltejs/kit";
-import { rememberReturnTo, takeReturnTo } from "../src/lib/server/oidc/return-to";
+import { rememberReturnTo, takeReturnTo } from "../../src/lib/server/oidc/return-to";
 
 function cookieJar(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));

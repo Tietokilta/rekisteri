@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { isOidcPath } from "../src/oidc-mount";
-import { hashClientSecret, verifyClientSecret } from "../src/lib/server/oidc/secret";
+import { isOidcPath } from "../../src/oidc-mount";
+import { hashClientSecret, verifyClientSecret } from "../../src/lib/server/oidc/secret";
 
 describe("OIDC mount", () => {
   it("routes only the protocol endpoints to the provider", () => {

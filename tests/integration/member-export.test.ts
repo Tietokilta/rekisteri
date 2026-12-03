@@ -10,7 +10,7 @@ import {
 } from "#lib/utils/export.js";
 import type { MemberStatus, PreferredLanguage } from "#lib/shared/enums.js";
 import { MAILING_LISTS, type MailingList } from "#lib/shared/mailing-lists.js";
-import { createTestDatabase, stopTestDatabase, type TestDatabase } from "./utils/db";
+import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import * as table from "#lib/server/db/schema.js";
 import { eq, sql } from "drizzle-orm";
 

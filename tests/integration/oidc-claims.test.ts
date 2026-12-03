@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import * as table from "../src/lib/server/db/schema";
+import * as table from "../../src/lib/server/db/schema";
 import {
   createClient,
   decodeJwtPayload,
@@ -7,7 +7,7 @@ import {
   startOidcTestServer,
   userinfo,
   type OidcTestServer,
-} from "./utils/oidc";
+} from "../utils/oidc";
 
 const CLIENT_ID = "claims-client";
 const SECRET = "claims-secret";

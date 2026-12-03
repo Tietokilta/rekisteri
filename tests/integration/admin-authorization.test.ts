@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDatabase, stopTestDatabase, type TestDatabase } from "./utils/db";
+import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import * as table from "#lib/server/db/schema.js";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -8,8 +8,8 @@ import {
   hasAdminWriteAccess,
   isReadOnlyAdmin,
   type AdminRole,
-} from "../src/lib/shared/enums";
-import { userHasAdminAccess, userHasAdminWriteAccess, userIsReadOnlyAdmin } from "../src/lib/server/auth/admin";
+} from "../../src/lib/shared/enums";
+import { userHasAdminAccess, userHasAdminWriteAccess, userIsReadOnlyAdmin } from "../../src/lib/server/auth/admin";
 
 /**
  * Admin authorization tests.
