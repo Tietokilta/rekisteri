@@ -2,6 +2,7 @@ import { test, expect } from "./fixtures/db";
 import * as table from "#lib/server/db/schema.js";
 import { eq } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
+import { waitForHydration } from "./helpers/hydration";
 
 test.describe("Memberships Admin", () => {
   // Track test memberships for cleanup
@@ -20,9 +21,8 @@ test.describe("Memberships Admin", () => {
   });
 
   test("displays memberships page with existing data", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Verify page title is visible
     await expect(adminPage.getByRole("heading", { name: "Jäsenyyskaudet" })).toBeVisible();
@@ -35,9 +35,8 @@ test.describe("Memberships Admin", () => {
   });
 
   test("opens create membership sheet", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click create button
     await adminPage.getByRole("button", { name: "Luo uusi jäsenyys" }).click();
@@ -63,9 +62,8 @@ test.describe("Memberships Admin", () => {
     });
     testMembershipIds.push(testMembershipId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click the test membership (date display shows end year: 31.7.2031)
     await adminPage
@@ -94,9 +92,8 @@ test.describe("Memberships Admin", () => {
     });
     testMembershipIds.push(testMembershipId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click our test membership (date display shows end year: 31.7.2032)
     await adminPage
@@ -125,9 +122,8 @@ test.describe("Memberships Admin", () => {
     });
     testMembershipIds.push(testMembershipId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Find and click our test membership (date display shows end year: 31.7.2033)
     await adminPage
@@ -146,7 +142,7 @@ test.describe("Memberships Admin", () => {
     await adminPage.getByRole("button", { name: "Tallenna" }).click();
 
     // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).not.toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
 
     // Verify the new type appears in the UI (date display shows end year: 31.7.2033)
     await expect(adminPage.getByRole("button", { name: /Ulkojäsen.*2033/ }).first()).toBeVisible();
@@ -166,9 +162,8 @@ test.describe("Memberships Admin", () => {
     });
     testMembershipIds.push(testMembershipId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Find and click our test membership (date display shows end year: 31.7.2034)
     await adminPage
@@ -187,7 +182,7 @@ test.describe("Memberships Admin", () => {
     await adminPage.getByRole("button", { name: "Tallenna" }).click();
 
     // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).not.toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
 
     // Verify the update was saved (database check needed since UI indicator may be subtle)
     const [updatedMembership] = await db
@@ -212,9 +207,8 @@ test.describe("Memberships Admin", () => {
     });
     // Don't add to cleanup array since we're testing delete
 
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Find and click our test membership (date display shows end year: 31.7.2041)
     await adminPage
@@ -229,7 +223,7 @@ test.describe("Memberships Admin", () => {
     await adminPage.getByRole("button", { name: "Poista" }).click();
 
     // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).not.toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
 
     // Verify the membership was deleted from the database
     const [deletedMembership] = await db
@@ -254,9 +248,8 @@ test.describe("Memberships Admin", () => {
     });
     testMembershipIds.push(testMembershipId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/memberships", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Find and click our test membership (date display shows end year: 31.7.2036)
     await adminPage
@@ -275,7 +268,7 @@ test.describe("Memberships Admin", () => {
     await adminPage.getByRole("button", { name: "Peruuta" }).click();
 
     // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).not.toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyyttä" })).toBeHidden();
 
     // Verify the original type is still shown (change was not saved)
     await expect(adminPage.getByRole("button", { name: /Varsinainen jäsen.*2036/ }).first()).toBeVisible();

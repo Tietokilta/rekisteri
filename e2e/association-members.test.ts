@@ -1,9 +1,11 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/db";
 import { route } from "../src/lib/ROUTES";
 import * as table from "#lib/server/db/schema.js";
 import { eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { relations } from "../src/lib/server/db/relations";
+import { waitForHydration } from "./helpers/hydration";
 
 /**
  * E2E tests for association (yhteisö) member functionality.
@@ -27,7 +29,7 @@ async function seededMembershipId(db: PostgresJsDatabase<typeof relations>) {
   const membership = await db.query.membership.findFirst({
     where: { membershipTypeId: "varsinainen-jasen", startTime: { eq: new Date(`${membershipYear - 1}-08-01`) } },
   });
-  if (!membership) throw new Error("Seeded membership not found");
+  assert(membership, "Seeded membership not found");
   return membership.id;
 }
 
@@ -51,9 +53,8 @@ test.describe("Association members", () => {
   test("can create an association member via the admin form", async ({ adminPage, db }) => {
     const orgName = `Test Association ${crypto.randomUUID().slice(0, 8)} ry`;
 
-    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Open the "Add member" sheet
     await adminPage.getByRole("button", { name: "Lisää jäsen" }).click();
@@ -74,9 +75,8 @@ test.describe("Association members", () => {
     await expect(adminPage.getByText("Jäsen lisätty onnistuneesti")).toBeVisible({ timeout: 10_000 });
 
     // Verify the member appears in the table
-    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }));
+    await waitForHydration(adminPage);
     await adminPage.getByPlaceholder(/Hae/).fill(orgName.slice(0, 15));
     await expect(adminPage.getByText(orgName)).toBeVisible();
 
@@ -85,7 +85,8 @@ test.describe("Association members", () => {
     const member = await db.query.member.findFirst({
       where: { organizationName: orgName },
     });
-    if (member) createdMemberIds.push(member.id);
+    assert(member, "Created member not found");
+    createdMemberIds.push(member.id);
   });
 
   test("can create a person member via the admin form", async ({ adminPage, db }) => {
@@ -94,9 +95,8 @@ test.describe("Association members", () => {
     const firstNames = `TestFirst${uniqueId}`;
     const lastName = `TestLast${uniqueId}`;
 
-    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Open the "Add member" sheet
     await adminPage.getByRole("button", { name: "Lisää jäsen" }).click();
@@ -119,9 +119,8 @@ test.describe("Association members", () => {
     await expect(adminPage.getByText("Jäsen lisätty onnistuneesti")).toBeVisible({ timeout: 10_000 });
 
     // Verify the member appears in the table
-    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }));
+    await waitForHydration(adminPage);
     await adminPage.getByPlaceholder(/Hae/).fill(firstNames);
     await expect(adminPage.getByText(firstNames)).toBeVisible();
 
@@ -130,13 +129,14 @@ test.describe("Association members", () => {
     const user = await db.query.user.findFirst({
       where: { email: email },
     });
-    if (!user) return;
+    assert(user, "Created user not found");
     createdUserIds.push(user.id);
 
     const member = await db.query.member.findFirst({
       where: { userId: user.id },
     });
-    if (member) createdMemberIds.push(member.id);
+    assert(member, "Created member not found");
+    createdMemberIds.push(member.id);
   });
 
   test("association members appear in the members table with organization name", async ({ adminPage, db }) => {
@@ -145,7 +145,7 @@ test.describe("Association members", () => {
     // Get any available membership
 
     const membership = await db.query.membership.findFirst();
-    if (!membership) throw new Error("No membership found for test");
+    assert(membership, "No membership found for test");
 
     // Create association member directly in DB
     const memberId = crypto.randomUUID();
@@ -159,9 +159,8 @@ test.describe("Association members", () => {
     createdMemberIds.push(memberId);
 
     // Navigate to members page
-    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Search for the organization to find it (table has pagination)
     await adminPage.getByPlaceholder(/Hae/).fill(orgName.slice(0, 15));
@@ -174,7 +173,7 @@ test.describe("Association members", () => {
     const orgName = `Searchable Guild ${crypto.randomUUID().slice(0, 8)} ry`;
 
     const membership = await db.query.membership.findFirst();
-    if (!membership) throw new Error("No membership found for test");
+    assert(membership, "No membership found for test");
 
     const memberId = crypto.randomUUID();
     await db.insert(table.member).values({
@@ -186,9 +185,8 @@ test.describe("Association members", () => {
     });
     createdMemberIds.push(memberId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Search for the organization
     await adminPage.getByPlaceholder(/Hae/).fill(orgName.slice(0, 15));
@@ -226,11 +224,11 @@ test.describe("Non-purchasable membership types", () => {
   });
 
   test("non-purchasable membership types do not appear on the purchase page", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/new", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // The non-purchasable type should NOT be visible
-    await expect(adminPage.getByText(`Ei-ostettava ${testMembershipTypeId}`)).not.toBeVisible();
+    await expect(adminPage.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(adminPage.getByText(`Ei-ostettava ${testMembershipTypeId}`)).toBeHidden();
   });
 });

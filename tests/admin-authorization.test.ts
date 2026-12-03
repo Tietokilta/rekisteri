@@ -106,11 +106,9 @@ describe("Role hierarchy", () => {
   });
 
   it("write access implies read access", () => {
-    for (const role of ADMIN_ROLE_VALUES) {
-      if (hasAdminWriteAccess(role)) {
-        expect(hasAdminAccess(role)).toBe(true);
-      }
-    }
+    const writers = ADMIN_ROLE_VALUES.filter((role) => hasAdminWriteAccess(role));
+    expect(writers.length).toBeGreaterThan(0);
+    expect(writers.filter((role) => !hasAdminAccess(role))).toEqual([]);
   });
 
   it("all roles are covered in ADMIN_ROLE_VALUES", () => {

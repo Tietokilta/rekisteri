@@ -356,7 +356,9 @@ describe("merge suggestions", () => {
     const admin = await createUser({ adminRole: "admin" });
     await db.delete(table.user).where(eq(table.user.id, admin));
 
-    await expect(recordMergeDismissal(db, a, b, admin)).rejects.toThrow();
+    await expect(recordMergeDismissal(db, a, b, admin)).rejects.toMatchObject({
+      cause: { constraint_name: "user_merge_dismissal_dismissed_by_user_id_fkey" },
+    });
   });
 
   it("ranks a shared address with a matching name above one without", async () => {

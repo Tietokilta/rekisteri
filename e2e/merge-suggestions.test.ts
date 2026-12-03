@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/auth";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -15,7 +16,7 @@ test.describe("Suggested merges", () => {
 
   test.beforeAll(async () => {
     const dbUrl = process.env.DATABASE_URL_TEST;
-    if (!dbUrl) throw new Error("DATABASE_URL_TEST not set");
+    assert(dbUrl, "DATABASE_URL_TEST not set");
     client = postgres(dbUrl);
     db = drizzle({ client, relations });
   });

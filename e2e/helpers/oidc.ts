@@ -73,7 +73,7 @@ export async function waitForCallbackUrl(page: Page, action?: () => Promise<unkn
 
 export function decodeJwt(jwt: string) {
   const parts = jwt.split(".");
-  expect(parts.length).toBe(3);
+  expect(parts).toHaveLength(3);
 
   const headerPart = parts[0] || "";
   const payloadPart = parts[1] || "";

@@ -3,7 +3,7 @@
   "entry": ["src/index.{ts,tsx,js,jsx}", "src/main.{ts,tsx,js,jsx}", "src/start-with-migrations.ts"],
   "ignorePatterns": ["src/lib/ROUTES.ts"],
   "ignoreUnresolvedImports": ["./server/handler.js"],
-  "ignoreDependencies": ["prettier-plugin-tailwindcss"],
+  "ignoreDependencies": ["prettier-plugin-tailwindcss", "eslint-plugin-playwright"],
   "ignoreExports": [
     {
       "file": "src/lib/components/ui/**/index.ts",

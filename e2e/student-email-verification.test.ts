@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/isolated-user";
 import type { Page } from "@playwright/test";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -7,6 +8,7 @@ import { route } from "../src/lib/ROUTES";
 import { generateUserId } from "../src/lib/server/auth/utils";
 import { hashClientSecret } from "../src/lib/server/oidc/secret";
 import type { Schema } from "../src/lib/server/db";
+import { waitForHydration } from "./helpers/hydration";
 
 async function getStudentMembership(db: PostgresJsDatabase<Schema>) {
   const [membership] = await db
@@ -20,12 +22,13 @@ async function getStudentMembership(db: PostgresJsDatabase<Schema>) {
       ),
     )
     .limit(1);
-  if (!membership) throw new Error("No student-verification membership with Stripe price found in seed data");
+  assert(membership, "No student-verification membership with Stripe price found in seed data");
   return membership;
 }
 
 async function openStudentVerification(page: Page, membershipId: string) {
-  await page.goto(route("/[locale=locale]/new", { locale: "fi" }), { waitUntil: "networkidle" });
+  await page.goto(route("/[locale=locale]/new", { locale: "fi" }));
+  await waitForHydration(page);
   await page.locator(`input[type="radio"][value="${membershipId}"]`).check();
 }
 
@@ -35,7 +38,7 @@ async function sendAndEnterCode(page: Page, db: PostgresJsDatabase<Schema>, emai
   await expect(page.getByText(/lähetimme 8-merkkisen koodin/i)).toBeVisible();
 
   const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
-  if (!otp) throw new Error("OTP not found");
+  assert(otp, "OTP not found");
   await page.getByTestId("student-email-otp").pressSequentially(otp.code);
 }
 
@@ -156,7 +159,7 @@ test.describe("Student email verification on the membership page", () => {
       .from(table.membership)
       .where(eq(table.membership.membershipTypeId, membership.membershipTypeId))
       .limit(1);
-    if (!pastMembership) throw new Error("No membership found");
+    assert(pastMembership, "No membership found");
     await db.insert(table.member).values({
       id: crypto.randomUUID(),
       userId: isolatedUser.id,
@@ -285,7 +288,7 @@ test.describe("Student email verification on the membership page", () => {
       }
 
       const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
-      if (!otp) throw new Error("OTP not found");
+      assert(otp, "OTP not found");
       await otpInput.pressSequentially(otp.code);
       await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
       await expectSignedInAs(isolatedPage, email);
@@ -369,7 +372,7 @@ test.describe("Student email verification on the membership page", () => {
         .select()
         .from(table.emailOTP)
         .where(and(eq(table.emailOTP.email, email), gt(table.emailOTP.expiresAt, new Date())));
-      if (!otp) throw new Error("New OTP not found");
+      assert(otp, "New OTP not found");
       await isolatedPage.getByTestId("student-email-otp").pressSequentially(otp.code);
       await isolatedPage.getByRole("button", { name: /yhdistä tilit/i }).click();
       await expectSignedInAs(isolatedPage, email);
@@ -416,7 +419,7 @@ test.describe("Student email verification on the membership page", () => {
       await isolatedPage.getByRole("button", { name: /lähetä uusi koodi/i }).click();
       await expect(isolatedPage.getByText(/lähetimme uuden koodin/i)).toBeVisible();
       const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
-      if (!otp) throw new Error("OTP not found");
+      assert(otp, "OTP not found");
       await otpInput.press("ControlOrMeta+a");
       await otpInput.press("Backspace");
       await otpInput.pressSequentially(otp.code);
@@ -471,7 +474,7 @@ test.describe("Adding an email in settings", () => {
       await isolatedPage.waitForURL(/settings\/emails\/verify/);
 
       const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
-      if (!otp) throw new Error("OTP not found");
+      assert(otp, "OTP not found");
       await isolatedPage.getByTestId("otp-input").pressSequentially(otp.code);
 
       await expect(isolatedPage.getByTestId("email-account-conflict")).toBeVisible();

@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/auth";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -13,7 +14,7 @@ test.describe("User Merge Feature", () => {
 
   test.beforeAll(async () => {
     const dbUrl = process.env.DATABASE_URL_TEST;
-    if (!dbUrl) throw new Error("DATABASE_URL_TEST not set");
+    assert(dbUrl, "DATABASE_URL_TEST not set");
     client = postgres(dbUrl);
     db = drizzle({ client, relations });
   });
@@ -128,7 +129,7 @@ test.describe("User Merge Feature", () => {
         .from(table.membership)
         .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
         .limit(1);
-      if (!membership) throw new Error("Membership not found");
+      assert(membership, "Membership not found");
       membershipId = membership.id;
     });
 
@@ -421,7 +422,7 @@ test.describe("User Merge Feature", () => {
       await adminPage.getByTestId("merge-submit-button").click();
 
       // Wait for wizard to close (indicates merge succeeded)
-      await expect(adminPage.getByTestId("merge-wizard")).not.toBeVisible();
+      await expect(adminPage.getByTestId("merge-wizard")).toBeHidden();
 
       // Wait for success toast to confirm operation completed
       await expect(adminPage.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
@@ -447,12 +448,12 @@ test.describe("User Merge Feature", () => {
         .where(
           and(eq(table.secondaryEmail.userId, primaryUser.id), eq(table.secondaryEmail.email, secondaryUser.email)),
         );
-      expect(secondaryEmails.length).toBe(1);
+      expect(secondaryEmails).toHaveLength(1);
       expect(secondaryEmails[0]?.verifiedAt).not.toBeNull();
 
       // 4. All memberships should now belong to primary user
       const members = await db.select().from(table.member).where(eq(table.member.userId, primaryUser.id));
-      expect(members.length).toBe(2); // Should have both memberships now
+      expect(members).toHaveLength(2); // Should have both memberships now
 
       const membershipIds = members.map((m) => m.membershipId);
       expect(membershipIds).toContain(membership2024);
@@ -465,7 +466,7 @@ test.describe("User Merge Feature", () => {
         .where(
           and(eq(table.secondaryEmail.userId, primaryUser.id), eq(table.secondaryEmail.email, secondaryEmailAddress)),
         );
-      expect(transferredSecondaryEmails.length).toBe(1);
+      expect(transferredSecondaryEmails).toHaveLength(1);
 
       // 6. Audit log should contain merge entry
       const auditLogs = await db
@@ -473,7 +474,7 @@ test.describe("User Merge Feature", () => {
         .from(table.auditLog)
         .where(and(eq(table.auditLog.action, "user.merge"), eq(table.auditLog.targetId, primaryUser.id)))
         .limit(1);
-      expect(auditLogs.length).toBe(1);
+      expect(auditLogs).toHaveLength(1);
       expect(auditLogs[0]?.metadata).toMatchObject({
         primaryUserEmail: primaryUser.email,
         secondaryUserEmail: secondaryUser.email,
@@ -553,7 +554,7 @@ test.describe("User Merge Feature", () => {
       await adminPage.getByTestId("merge-wizard-close").click();
 
       // Wizard should be gone
-      await expect(adminPage.getByTestId("merge-wizard")).not.toBeVisible();
+      await expect(adminPage.getByTestId("merge-wizard")).toBeHidden();
 
       // Should be able to open it again
       await adminPage
@@ -794,7 +795,7 @@ test.describe("User Merge Feature", () => {
       await emailInputs.first().fill(primaryUser.email);
       await emailInputs.last().fill(secondaryUser.email);
       await adminPage.getByTestId("merge-submit-button").click();
-      await expect(mergeWizard).not.toBeVisible();
+      await expect(mergeWizard).toBeHidden();
 
       const attendees = await db
         .select()

@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/auth";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -12,7 +13,7 @@ test.describe("Admin Bulk Actions", () => {
 
   test.beforeAll(async () => {
     const dbUrl = process.env.DATABASE_URL_TEST;
-    if (!dbUrl) throw new Error("DATABASE_URL_TEST not set");
+    assert(dbUrl, "DATABASE_URL_TEST not set");
     client = postgres(dbUrl);
     db = drizzle({ client, relations });
   });
@@ -37,7 +38,7 @@ test.describe("Admin Bulk Actions", () => {
       await expect(rowCheckboxes.first()).toBeVisible();
 
       // Initially no toolbar should be visible
-      await expect(adminPage.getByTestId("bulk-action-toolbar")).not.toBeVisible();
+      await expect(adminPage.getByTestId("bulk-action-toolbar")).toBeHidden();
 
       // Click select all
       await selectAllCheckbox.click();
@@ -53,7 +54,7 @@ test.describe("Admin Bulk Actions", () => {
       await expect(adminPage.getByRole("heading", { name: "Jäsenrekisteri" })).toBeVisible();
 
       // Initially no toolbar
-      await expect(adminPage.getByTestId("bulk-action-toolbar")).not.toBeVisible();
+      await expect(adminPage.getByTestId("bulk-action-toolbar")).toBeHidden();
 
       // Select first row
       const firstRowCheckbox = adminPage.getByTestId("row-select-checkbox").first();
@@ -83,7 +84,7 @@ test.describe("Admin Bulk Actions", () => {
       await adminPage.getByRole("button", { name: "Tyhjennä valinta" }).click();
 
       // Toolbar should disappear
-      await expect(adminPage.getByTestId("bulk-action-toolbar")).not.toBeVisible();
+      await expect(adminPage.getByTestId("bulk-action-toolbar")).toBeHidden();
     });
   });
 
@@ -119,7 +120,7 @@ test.describe("Admin Bulk Actions", () => {
         .from(table.membership)
         .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
         .limit(1);
-      if (!membership) throw new Error("Membership not found");
+      assert(membership, "Membership not found");
       membershipId = membership.id;
 
       // Create members with awaiting_approval status
@@ -127,7 +128,7 @@ test.describe("Admin Bulk Actions", () => {
       await db.insert(table.member).values(
         testUsers.map((u, i) => {
           const id = memberIds[i];
-          if (!id) throw new Error("Member ID not found");
+          assert(id, "Member ID not found");
           return {
             id,
             userId: u.id,
@@ -164,7 +165,9 @@ test.describe("Admin Bulk Actions", () => {
       const firstTestUser = testUsers[0];
       const secondTestUser = testUsers[1];
       const thirdTestUser = testUsers[2];
-      if (!firstTestUser || !secondTestUser || !thirdTestUser) throw new Error("Test user not found");
+      assert(firstTestUser, "Test user not found");
+      assert(secondTestUser, "Test user not found");
+      assert(thirdTestUser, "Test user not found");
       await expect(adminPage.getByText(firstTestUser.email)).toBeVisible();
       await expect(adminPage.getByText(secondTestUser.email)).toBeVisible();
       await expect(adminPage.getByText(thirdTestUser.email)).toBeVisible();
@@ -185,13 +188,13 @@ test.describe("Admin Bulk Actions", () => {
       await adminPage.getByRole("button", { name: "Vahvista" }).click();
 
       // Wait for toolbar to disappear (indicates action completed)
-      await expect(adminPage.getByTestId("bulk-action-toolbar")).not.toBeVisible();
+      await expect(adminPage.getByTestId("bulk-action-toolbar")).toBeHidden();
 
       // Verify via UI: members should no longer appear in "awaiting approval" filter
       // (they are now active, so they won't match the current filter)
-      await expect(adminPage.getByText(firstTestUser.email)).not.toBeVisible();
-      await expect(adminPage.getByText(secondTestUser.email)).not.toBeVisible();
-      await expect(adminPage.getByText(thirdTestUser.email)).not.toBeVisible();
+      await expect(adminPage.getByText(firstTestUser.email)).toBeHidden();
+      await expect(adminPage.getByText(secondTestUser.email)).toBeHidden();
+      await expect(adminPage.getByText(thirdTestUser.email)).toBeHidden();
 
       // Additionally verify they appear in the "active" filter
       await adminPage.getByRole("button", { name: "Aktiivinen" }).click();
@@ -227,7 +230,7 @@ test.describe("Admin Bulk Actions", () => {
         .from(table.membership)
         .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
         .limit(1);
-      if (!membership) throw new Error("Membership not found");
+      assert(membership, "Membership not found");
       membershipId = membership.id;
 
       memberId = generateUserId();
@@ -262,7 +265,7 @@ test.describe("Admin Bulk Actions", () => {
       await expect(adminPage.getByTestId("bulk-approve-button")).toBeVisible();
 
       // Should NOT see deem resigned button (member is awaiting approval, not active)
-      await expect(adminPage.getByTestId("bulk-deem-resigned-button")).not.toBeVisible();
+      await expect(adminPage.getByTestId("bulk-deem-resigned-button")).toBeHidden();
     });
 
     test("shows deem resigned button for active members", async ({ adminPage }) => {
@@ -289,7 +292,7 @@ test.describe("Admin Bulk Actions", () => {
       await expect(adminPage.getByTestId("bulk-deem-resigned-button")).toBeVisible();
 
       // Should NOT see approve button
-      await expect(adminPage.getByTestId("bulk-approve-button")).not.toBeVisible();
+      await expect(adminPage.getByTestId("bulk-approve-button")).toBeHidden();
     });
 
     test("no bulk actions for resigned members", async ({ adminPage }) => {
@@ -314,8 +317,8 @@ test.describe("Admin Bulk Actions", () => {
 
       // Should see toolbar but no action buttons (only clear selection)
       await expect(adminPage.getByTestId("bulk-action-toolbar")).toBeVisible();
-      await expect(adminPage.getByTestId("bulk-approve-button")).not.toBeVisible();
-      await expect(adminPage.getByTestId("bulk-deem-resigned-button")).not.toBeVisible();
+      await expect(adminPage.getByTestId("bulk-approve-button")).toBeHidden();
+      await expect(adminPage.getByTestId("bulk-deem-resigned-button")).toBeHidden();
     });
   });
 
@@ -350,7 +353,7 @@ test.describe("Admin Bulk Actions", () => {
         .from(table.membership)
         .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
         .limit(1);
-      if (!membership) throw new Error("Membership not found");
+      assert(membership, "Membership not found");
       membershipId = membership.id;
 
       memberIds = [generateUserId(), generateUserId()];
@@ -394,7 +397,8 @@ test.describe("Admin Bulk Actions", () => {
       // Wait for results
       const user0 = testUsers[0];
       const user1 = testUsers[1];
-      if (!user0 || !user1) throw new Error("Test users not found");
+      assert(user0, "Test users not found");
+      assert(user1, "Test users not found");
       await expect(adminPage.getByText(user0.email)).toBeVisible();
       await expect(adminPage.getByText(user1.email)).toBeVisible();
 

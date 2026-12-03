@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/db";
 import * as table from "../src/lib/server/db/schema";
 import { eq } from "drizzle-orm";
@@ -26,7 +27,7 @@ function authUrl(challenge = generatePkce().challenge) {
 
 async function giveActiveMembership(db: TestDb) {
   const [membershipType] = await db.select().from(table.membershipType).limit(1);
-  if (!membershipType) throw new Error("Seed data has no membership types");
+  assert(membershipType, "Seed data has no membership types");
   const membershipId = crypto.randomUUID();
   // Random start keeps (type, start time) unique across runs
   const startTime = new Date(Date.now() - 86_400_000 - Math.floor(Math.random() * 1_000_000));

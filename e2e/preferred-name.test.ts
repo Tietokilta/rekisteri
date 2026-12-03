@@ -2,6 +2,7 @@ import { test, expect } from "./fixtures/isolated-user";
 import * as table from "#lib/server/db/schema.js";
 import { inArray } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
+import { waitForHydration } from "./helpers/hydration";
 
 test.describe("Preferred name", () => {
   test("is used instead of first names once set, and cleared back to them", async ({
@@ -9,9 +10,8 @@ test.describe("Preferred name", () => {
     isolatedUser,
     db,
   }) => {
-    await isolatedPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await isolatedPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }));
+    await waitForHydration(isolatedPage);
     const sidebar = isolatedPage.locator("[data-slot='sidebar']");
     await expect(sidebar.getByText("Test User")).toBeVisible();
 
@@ -41,7 +41,8 @@ test.describe("Preferred name in admin lists", () => {
     ].map((u) => ({ ...u, lastName: `Lista${suffix}`, email: `${u.id}@example.com`, adminRole: "none" as const }));
     await db.insert(table.user).values(users);
     try {
-      await adminPage.goto(route("/[locale=locale]/admin/users", { locale: "fi" }), { waitUntil: "networkidle" });
+      await adminPage.goto(route("/[locale=locale]/admin/users", { locale: "fi" }));
+      await waitForHydration(adminPage);
       await adminPage.getByPlaceholder("Hae käyttäjiä...").fill(`Lista${suffix}`);
       const called = adminPage.getByRole("row").filter({ hasText: "Juho Matti" }).getByTestId("called-name");
       await expect(called).toHaveText("Matti");

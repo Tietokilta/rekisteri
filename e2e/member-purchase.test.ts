@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/db";
 import * as table from "#lib/server/db/schema.js";
 import type { Schema } from "../src/lib/server/db";
@@ -5,6 +6,7 @@ import { eq, isNotNull, and, gt } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { Page } from "@playwright/test";
+import { waitForHydration } from "./helpers/hydration";
 
 test.describe("Member Purchase Flow", () => {
   // Track test members for cleanup
@@ -46,16 +48,15 @@ test.describe("Member Purchase Flow", () => {
       .from(table.membership)
       .where(and(isNotNull(table.membership.stripePriceId), gt(table.membership.endTime, new Date())))
       .limit(1);
-    if (!membership) throw new Error("No membership with Stripe price found");
+    assert(membership, "No membership with Stripe price found");
     return membership;
   }
 
   // Helper to navigate to /new and verify the membership form is visible
   // Fails with a clear error if ProfileIncompleteCard is shown instead
   async function gotoNewMembershipPage(page: Page) {
-    await page.goto(route("/[locale=locale]/new", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await page.goto(route("/[locale=locale]/new", { locale: "fi" }));
+    await waitForHydration(page);
 
     // Check if ProfileIncompleteCard is visible (indicates profile is incomplete)
     const profileIncomplete = page.getByText("Täydennä profiilisi");
@@ -88,15 +89,14 @@ test.describe("Member Purchase Flow", () => {
     testMemberIds.push(testMemberId);
 
     // Navigate to home page
-    await adminPage.goto(route("/[locale=locale]", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Verify the "Complete Payment" / "Jatka maksua" button is visible
     await expect(adminPage.getByRole("button", { name: "Jatka maksua" })).toBeVisible();
 
     // Verify the "New" button is NOT visible when awaiting_payment
-    await expect(adminPage.getByRole("link", { name: /Osta uusi|Uusi jäsenyys|Hanki jäsenyys/i })).not.toBeVisible();
+    await expect(adminPage.getByRole("link", { name: /Osta uusi|Uusi jäsenyys|Hanki jäsenyys/i })).toBeHidden();
   });
 
   test("allows repurchasing rejected membership", async ({ adminPage, adminUser, db }) => {
@@ -167,7 +167,7 @@ test.describe("Member Purchase Flow", () => {
     // The active membership should be filtered out - verify no radio button exists for it
     // Radio buttons have the membership ID as their value
     const activeRadio = adminPage.locator(`input[type="radio"][value="${membership.id}"]`);
-    await expect(activeRadio).not.toBeVisible();
+    await expect(activeRadio).toBeHidden();
   });
 
   test("shows status badge correctly on home page", async ({ adminPage, adminUser, db }) => {
@@ -185,9 +185,8 @@ test.describe("Member Purchase Flow", () => {
     testMemberIds.push(testMemberId);
 
     // Navigate to home page
-    await adminPage.goto(route("/[locale=locale]", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Verify the awaiting approval badge/status is visible
     await expect(adminPage.getByText("Odottaa hyväksyntää")).toBeVisible();
@@ -208,9 +207,8 @@ test.describe("Member Purchase Flow", () => {
     testMemberIds.push(testMemberId);
 
     // Navigate to home page
-    await adminPage.goto(route("/[locale=locale]", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Verify the "Renew membership" / "Uusi jäsenyys" button is visible
     await expect(adminPage.getByRole("link", { name: "Uusi jäsenyys" })).toBeVisible();

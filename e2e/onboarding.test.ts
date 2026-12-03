@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/isolated-user";
 import type { Page } from "@playwright/test";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -20,7 +21,7 @@ async function signInWithEmailCode(
   await page.waitForURL(/sign-in\/email/);
 
   const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
-  if (!otp) throw new Error("OTP not found");
+  assert(otp, "OTP not found");
   await page.locator('[data-slot="input-otp"]').pressSequentially(otp.code);
 }
 
@@ -79,7 +80,7 @@ test.describe("First-time user flow", () => {
         `${route("/[locale=locale]/sign-in", { locale: "fi" })}?next=${encodeURIComponent("//evil.example/fi")}`,
       );
       await signInWithEmailCode(page, db, email);
-      await page.waitForURL(/\/fi$/);
+      await expect(page).toHaveURL(/\/fi$/);
     } finally {
       await context.close();
       await deleteUserByEmail(db, email);
@@ -106,7 +107,7 @@ test.describe("First-time user flow", () => {
     await page.getByRole("button", { name: /jatka/i }).click();
     await page.waitForURL(/sign-in\/method/);
     await page.getByRole("button", { name: /käytä toista sähköpostiosoitetta/i }).click();
-    await page.waitForURL(/\/fi\/sign-in\?next=%2Ffi%2Fnew$/);
+    await expect(page).toHaveURL(/\/fi\/sign-in\?next=%2Ffi%2Fnew$/);
   });
 
   test("an abandoned sign-in doesn't decide where a later one goes", async ({ browser, db }) => {
@@ -118,7 +119,7 @@ test.describe("First-time user flow", () => {
       await page.goto(`${route("/[locale=locale]/sign-in", { locale: "fi" })}?next=%2Ffi%2Fnew`);
       await page.goto(route("/[locale=locale]/sign-in", { locale: "fi" }));
       await signInWithEmailCode(page, db, email);
-      await page.waitForURL(/\/fi$/);
+      await expect(page).toHaveURL(/\/fi$/);
     } finally {
       await context.close();
       await deleteUserByEmail(db, email);
@@ -128,7 +129,7 @@ test.describe("First-time user flow", () => {
   test("switching language keeps the next parameter", async ({ page }) => {
     await page.goto(`${route("/[locale=locale]/sign-in", { locale: "fi" })}?next=%2Ffi%2Fnew`);
     await page.getByRole("radio", { name: "en" }).click();
-    await page.waitForURL(/\/en\/sign-in\?next=%2Ffi%2Fnew/);
+    await expect(page).toHaveURL(/\/en\/sign-in\?next=%2Ffi%2Fnew/);
   });
 });
 

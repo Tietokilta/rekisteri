@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect, type UserInfo } from "./fixtures/auth";
 import { WebAuthnHelper } from "./fixtures/webauthn";
 import postgres from "postgres";
@@ -30,7 +31,7 @@ test.describe("Passkey Management", () => {
 
   test.beforeAll(async () => {
     const dbUrl = process.env.DATABASE_URL_TEST;
-    if (!dbUrl) throw new Error("DATABASE_URL_TEST not set");
+    assert(dbUrl, "DATABASE_URL_TEST not set");
     client = postgres(dbUrl);
     db = drizzle({ client, relations });
 
@@ -118,7 +119,7 @@ test.describe("Passkey Management", () => {
 
     // Verify new name
     await expect(adminPage.getByText(newName)).toBeVisible();
-    await expect(adminPage.getByText(originalName)).not.toBeVisible();
+    await expect(adminPage.getByText(originalName)).toBeHidden();
   });
 
   test("should delete passkey after confirmation", async ({ adminPage }) => {
@@ -141,7 +142,7 @@ test.describe("Passkey Management", () => {
     await expect(confirm).toBeHidden();
 
     // Verify removed - should show the empty state
-    await expect(adminPage.getByText(passkeyName)).not.toBeVisible();
+    await expect(adminPage.getByText(passkeyName)).toBeHidden();
     await expect(adminPage.getByTestId("no-passkeys")).toHaveText(/ei avainkoodeja/i);
   });
 });
@@ -154,7 +155,7 @@ test.describe("Passkey Authentication", () => {
 
   test.beforeAll(async () => {
     const dbUrl = process.env.DATABASE_URL_TEST;
-    if (!dbUrl) throw new Error("DATABASE_URL_TEST not set");
+    assert(dbUrl, "DATABASE_URL_TEST not set");
     client = postgres(dbUrl);
     db = drizzle({ client, relations });
 

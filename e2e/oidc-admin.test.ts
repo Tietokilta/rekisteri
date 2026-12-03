@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/db";
 import * as table from "../src/lib/server/db/schema";
 import { eq } from "drizzle-orm";
@@ -42,7 +43,7 @@ test.describe("OIDC applications admin", () => {
     const secret = (await secretDialog.locator("code").textContent())?.trim() ?? "";
     expect(secret).toMatch(/^sec_/);
     const [client] = await db.select().from(table.oidcClient).where(eq(table.oidcClient.name, name));
-    if (!client) throw new Error("Client was not created");
+    assert(client, "Client was not created");
     expect(client.scopes).toEqual(expect.arrayContaining(["openid", "profile", "offline_access"]));
     expect(client.redirectUris).toEqual([REDIRECT_URI]);
     expect(client.requireActiveMembership).toBe(false);
