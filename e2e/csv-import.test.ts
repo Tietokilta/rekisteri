@@ -496,6 +496,9 @@ New,Person,Espoo,${unverifiedEmail},varsinainen-jasen,2025-08-01`;
   });
 
   test.describe("Legacy Membership Creation", () => {
+    // Several tests here create the same legacy membership (e.g. 2019-08-01), so keep them in order on one worker
+    test.describe.configure({ mode: "default" });
+
     // Track memberships created for cleanup
     let testMembershipIds: string[] = [];
 
@@ -503,17 +506,22 @@ New,Person,Espoo,${unverifiedEmail},varsinainen-jasen,2025-08-01`;
     // The adminPage browser context can cache SvelteKit's server responses.
     const importPageUrl = () => `${route("/[locale=locale]/admin/members/import", { locale: "fi" })}?_=${Date.now()}`;
 
-    test.beforeEach(async () => {
-      // Clean up any non-seed memberships from previous failed test runs.
-      // Seed data starts at 2022, so anything before that is test-created.
-      const allMemberships = await db.select().from(table.membership);
-      const toDelete = allMemberships.filter((m) => m.startTime < new Date("2022-01-01"));
-
-      for (const m of toDelete) {
-        await db.delete(table.member).where(eq(table.member.membershipId, m.id));
-        await db.delete(table.membership).where(eq(table.membership.id, m.id));
-      }
-    });
+    /** Last year's seeded varsinainen-jasen membership, which no test creates or deletes */
+    async function seededMembershipId() {
+      const now = new Date();
+      const membershipYear = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+      const [seeded] = await db
+        .select({ id: table.membership.id })
+        .from(table.membership)
+        .where(
+          and(
+            eq(table.membership.membershipTypeId, "varsinainen-jasen"),
+            eq(table.membership.startTime, new Date(`${membershipYear - 1}-08-01`)),
+          ),
+        );
+      assert(seeded, "Seeded membership not found");
+      return seeded.id;
+    }
 
     test.afterEach(async () => {
       // Clean up created memberships
@@ -682,9 +690,8 @@ Test,User,Helsinki,${email},varsinainen-jasen,2016-08-01`;
       const selectDropdown = adminPage.locator("select").first();
       await expect(selectDropdown).toBeVisible();
 
-      // Get all options and select one (not the first "Valitse jäsenyys..." option)
-      // Select an existing membership (2022 varsinainen jäsen)
-      await selectDropdown.selectOption({ index: 1 }); // Select second option (first real membership)
+      // Link to a seeded membership by id: picking by position could pick another file's membership
+      await selectDropdown.selectOption(await seededMembershipId());
 
       // Should now show "Yhdistetty" (Linked) badge
       await expect(adminPage.getByTestId("badge-linked")).toBeVisible();

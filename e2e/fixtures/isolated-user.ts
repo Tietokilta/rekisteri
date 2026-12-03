@@ -78,6 +78,8 @@ export const test = dbTest.extend<IsolatedUserFixtures>({
     // Cleanup: delete user's data in correct order (foreign key constraints)
     await db.delete(table.member).where(eq(table.member.userId, userId));
     await db.delete(table.session).where(eq(table.session.userId, userId));
+    // Actions the user took (e.g. deleting an email) are audited, and audit rows don't cascade
+    await db.delete(table.auditLog).where(eq(table.auditLog.userId, userId));
     await db.delete(table.user).where(eq(table.user.id, userId));
   },
 

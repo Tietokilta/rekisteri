@@ -50,6 +50,9 @@ async function open(context: BrowserContext, url: string) {
   return { page, reachedCallback: () => reachedCallback };
 }
 
+// Tests reuse the fixed client and user ids above and recreate them, so run them in order on one worker
+test.describe.configure({ mode: "default" });
+
 test.describe("OIDC consent and fresh login", () => {
   test.beforeEach(async ({ db }) => {
     await db.delete(table.oidcClient).where(eq(table.oidcClient.clientId, CLIENT_ID));

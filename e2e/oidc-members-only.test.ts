@@ -55,6 +55,9 @@ async function startSignIn(context: BrowserContext, challenge?: string) {
   return { page, reachedCallback: () => reachedCallback };
 }
 
+// Tests reuse the fixed client and user ids above and recreate them, so run them in order on one worker
+test.describe.configure({ mode: "default" });
+
 test.describe("OIDC members-only clients", () => {
   let membershipIds: string[] = [];
 

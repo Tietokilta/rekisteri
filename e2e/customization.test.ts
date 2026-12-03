@@ -2,6 +2,9 @@ import { desc, eq } from "drizzle-orm";
 import * as table from "../src/lib/server/db/schema";
 import { test, expect } from "./fixtures/db";
 
+// Every test saves the single app_customization row, so run them in order on one worker
+test.describe.configure({ mode: "default" });
+
 test.describe("App Customization", () => {
   test("admin can update general branding", async ({ adminPage, adminUser, db }) => {
     await adminPage.goto("/en/admin/settings");

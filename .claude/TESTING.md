@@ -54,7 +54,7 @@ await expect(isolatedPage.getByText(/1\.8\.2051/)).toBeHidden();
 
 ## 4. Test isolation and parallelism
 
-E2E runs sharded across CI jobs and is moving to `fullyParallel` (spreading tests within a file across workers). Every test must pass in any order alongside every other test.
+E2E runs with `fullyParallel` (tests within one file spread across workers) and is sharded across CI jobs, so every test must pass in any order alongside every other test, including the others in its own file.
 
 - **Unique data**: Generate IDs and emails with `crypto.randomUUID()` (`Date.now()` collides within one millisecond, and fixed values collide across workers).
 - **Tracked cleanup**: Delete only the specific IDs the test created — never broad sweeps in `beforeEach` (e.g. deleting all memberships before 2022 races with parallel workers) or `LIKE` pattern deletes.
