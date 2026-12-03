@@ -126,7 +126,7 @@ describe("member_user_or_org CHECK constraint", () => {
         membershipId,
         status: "active",
       }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ cause: { constraint_name: "member_user_or_org" } });
   });
 
   it("rejects a member with neither userId nor organizationName set", async () => {
@@ -140,7 +140,7 @@ describe("member_user_or_org CHECK constraint", () => {
         membershipId,
         status: "active",
       }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ cause: { constraint_name: "member_user_or_org" } });
   });
 });
 

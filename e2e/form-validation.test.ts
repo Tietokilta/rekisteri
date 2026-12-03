@@ -1,9 +1,11 @@
 import { test, expect } from "./fixtures/auth";
 import { route } from "../src/lib/ROUTES";
+import { waitForHydration } from "./helpers/hydration";
 
 test.describe("Form Validation UX - Reward Early, Validate Late", () => {
   test("should not show validation errors while typing initially", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }), { waitUntil: "networkidle" });
+    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     const firstNamesInput = adminPage.getByTestId("firstNames-input");
     const firstNamesError = adminPage.getByTestId("firstNames-error");
@@ -18,20 +20,21 @@ test.describe("Form Validation UX - Reward Early, Validate Late", () => {
     await firstNamesInput.pressSequentially("T", { delay: 50 });
 
     // Error should NOT be visible while typing (before blur)
-    await expect(firstNamesError).not.toBeVisible();
+    await expect(firstNamesError).toBeHidden();
 
     // Continue typing
     await firstNamesInput.pressSequentially("est", { delay: 50 });
 
     // Still no error while typing
-    await expect(firstNamesError).not.toBeVisible();
+    await expect(firstNamesError).toBeHidden();
 
     // Restore original value
     await firstNamesInput.fill(originalValue);
   });
 
   test("should show validation errors on blur for empty required field", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }), { waitUntil: "networkidle" });
+    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     const firstNamesInput = adminPage.getByTestId("firstNames-input");
     const firstNamesError = adminPage.getByTestId("firstNames-error");
@@ -44,7 +47,7 @@ test.describe("Form Validation UX - Reward Early, Validate Late", () => {
     await firstNamesInput.clear();
 
     // No error yet (haven't blurred)
-    await expect(firstNamesError).not.toBeVisible();
+    await expect(firstNamesError).toBeHidden();
 
     // Blur by clicking another field
     await lastNameInput.click();
@@ -59,7 +62,8 @@ test.describe("Form Validation UX - Reward Early, Validate Late", () => {
   });
 
   test("should validate on input after initial validation (reward early)", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }), { waitUntil: "networkidle" });
+    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     const firstNamesInput = adminPage.getByTestId("firstNames-input");
     const firstNamesError = adminPage.getByTestId("firstNames-error");
@@ -80,7 +84,7 @@ test.describe("Form Validation UX - Reward Early, Validate Late", () => {
     await firstNamesInput.pressSequentially("Test", { delay: 50 });
 
     // Error should disappear while typing (reward early - immediate feedback when fixing)
-    await expect(firstNamesError).not.toBeVisible();
+    await expect(firstNamesError).toBeHidden();
 
     // Restore original value
     await firstNamesInput.fill(originalValue);
@@ -88,7 +92,8 @@ test.describe("Form Validation UX - Reward Early, Validate Late", () => {
   });
 
   test("should show error again if field becomes invalid after being valid", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }), { waitUntil: "networkidle" });
+    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     const firstNamesInput = adminPage.getByTestId("firstNames-input");
     const firstNamesError = adminPage.getByTestId("firstNames-error");
@@ -104,7 +109,7 @@ test.describe("Form Validation UX - Reward Early, Validate Late", () => {
 
     // Fix the error
     await firstNamesInput.fill("Valid");
-    await expect(firstNamesError).not.toBeVisible();
+    await expect(firstNamesError).toBeHidden();
 
     // Clear again - since we're in "validated" mode, it should show error on input
     await firstNamesInput.clear();
@@ -118,7 +123,8 @@ test.describe("Form Validation UX - Reward Early, Validate Late", () => {
   });
 
   test("should show the localized error when saving an empty field without touching it", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }), { waitUntil: "networkidle" });
+    await adminPage.goto(route("/[locale=locale]/settings/profile", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Empty the field without focusing it, as for a new user's blank profile
     await adminPage.getByTestId("firstNames-input").evaluate((input: HTMLInputElement) => {
@@ -135,6 +141,6 @@ test.describe("Form Validation UX - Reward Early, Validate Late", () => {
     await expect(firstNamesInput).toBeFocused();
     await expect(firstNamesInput).toHaveAccessibleDescription("Tämä kenttä on pakollinen");
     await firstNamesInput.pressSequentially("Test");
-    await expect(adminPage.getByTestId("firstNames-error")).not.toBeVisible();
+    await expect(adminPage.getByTestId("firstNames-error")).toBeHidden();
   });
 });

@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/db";
 import type { Page } from "@playwright/test";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -117,6 +118,7 @@ async function installQrCamera(page: Page, token: string) {
 
 async function showQrAgain(page: Page) {
   await page.evaluate(() => (Reflect.get(globalThis, "setTestQrVisible") as (value: boolean) => void)(false));
+  // oxlint-disable-next-line playwright/no-wait-for-timeout -- outlasts the scanner's 1500 ms repeat cooldown; page.clock would also freeze the fake camera
   await page.waitForTimeout(1800);
   await page.evaluate(() => (Reflect.get(globalThis, "setTestQrVisible") as (value: boolean) => void)(true));
 }
@@ -189,7 +191,7 @@ test.describe("Meeting attendance", () => {
     await expect(attendeeRow(adminPage, user.displayName)).toContainText("Paikalla");
     await expect(adminPage.getByTestId("present-count")).toHaveText("Paikalla: 0 jäsentä, 1 vierasta");
     const [meeting] = await db.select().from(table.meeting).where(eq(table.meeting.id, id));
-    if (!meeting?.startsAt) throw new Error("Meeting did not start");
+    assert(meeting?.startsAt, "Meeting did not start");
     const response = await adminPage.request.get(`${meetingUrl(id)}/export`);
     expect(response.ok()).toBe(true);
     const startedAt = new Intl.DateTimeFormat("sv-SE", {
@@ -412,7 +414,7 @@ test.describe("Meeting attendance", () => {
       await Promise.all(
         pages.map(async (page, index) => {
           const token = tokens[index];
-          if (!token) throw new Error("Missing test QR token");
+          assert(token, "Missing test QR token");
           await installQrCamera(page, token);
           await page.goto(meetingUrl(id));
           await page.route("**/_app/remote/**", (request) =>
@@ -1216,7 +1218,7 @@ test.describe("Meeting attendance", () => {
       .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
       .orderBy(table.membership.startTime)
       .limit(1);
-    if (!membership) throw new Error("Membership not found");
+    assert(membership, "Membership not found");
     const user = await createUser(db);
     userIds.push(user.id);
     const memberId = crypto.randomUUID();
@@ -1263,7 +1265,7 @@ test.describe("Meeting attendance", () => {
     await adminPage.goto(meetingUrl(id));
     const guestName = (await db.select().from(table.meetingAttendee).where(eq(table.meetingAttendee.id, guestRowId)))[0]
       ?.displayName;
-    if (!guestName) throw new Error("Guest not found");
+    assert(guestName, "Guest not found");
 
     const sheet = await editAttendee(adminPage, guestName);
     await sheet.getByLabel("Vieraan nimi tai jäsenen haku").fill(user.lastName);

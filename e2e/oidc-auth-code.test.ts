@@ -259,12 +259,6 @@ test.describe("OIDC Authorization Code Flow (E2E)", () => {
     await context.close();
   });
 
-  test("user logs out (user should be asked to login in the next test)", async ({ browser }) => {
-    const context = await createTestContext(browser);
-    await context.clearCookies();
-    await context.close();
-  });
-
   test("user not logged in, user has given consent (the code should be returned and id_token verified)", async ({
     browser,
     db,
@@ -310,12 +304,6 @@ test.describe("OIDC Authorization Code Flow (E2E)", () => {
     const idClaims = validateIdTokenSecurityAndClaims(tokenData.id_token, clientId, adminUser.id);
     expect(idClaims.sub).toBe(adminUser.id);
 
-    await context.close();
-  });
-
-  test("user logs out", async ({ browser }) => {
-    const context = await createTestContext(browser);
-    await context.clearCookies();
     await context.close();
   });
 

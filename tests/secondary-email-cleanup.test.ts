@@ -60,7 +60,9 @@ describe("Secondary email cleanup and uniqueness", () => {
       const userId = await createUser("unique-test@example.com");
       await insertSecondaryEmail(userId, "dupe@example.com");
 
-      await expect(insertSecondaryEmail(userId, "dupe@example.com")).rejects.toThrow();
+      await expect(insertSecondaryEmail(userId, "dupe@example.com")).rejects.toMatchObject({
+        cause: { constraint_name: "unique_user_secondary_email" },
+      });
     });
 
     it("should allow different users to have the same unverified email", async () => {

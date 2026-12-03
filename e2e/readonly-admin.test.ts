@@ -37,7 +37,7 @@ test.describe("Read-only Admin Access", () => {
     await readonlyAdminPage.goto("/fi/admin/members/import");
     // SSR is disabled for admin routes, so the error renders client-side (status 200).
     // The important assertion is that the import form itself is not shown.
-    await expect(readonlyAdminPage.getByTestId("import-members-page")).not.toBeVisible();
+    await expect(readonlyAdminPage.getByTestId("import-members-page")).toBeHidden();
   });
 });
 
@@ -46,8 +46,8 @@ test.describe("Read-only Admin Hidden Actions", () => {
     await readonlyAdminPage.goto("/fi/admin/members");
     await expect(readonlyAdminPage.getByTestId("admin-members-page")).toBeVisible();
 
-    await expect(readonlyAdminPage.getByTestId("add-member-button")).not.toBeVisible();
-    await expect(readonlyAdminPage.getByTestId("import-members-button")).not.toBeVisible();
+    await expect(readonlyAdminPage.getByTestId("add-member-button")).toBeHidden();
+    await expect(readonlyAdminPage.getByTestId("import-members-button")).toBeHidden();
   });
 
   test("cannot see row checkboxes on members page", async ({ readonlyAdminPage }) => {
@@ -55,21 +55,21 @@ test.describe("Read-only Admin Hidden Actions", () => {
     await expect(readonlyAdminPage.getByTestId("admin-members-page")).toBeVisible();
     await expect(readonlyAdminPage.getByRole("table")).toBeVisible();
 
-    await expect(readonlyAdminPage.getByTestId("select-all-checkbox")).not.toBeVisible();
+    await expect(readonlyAdminPage.getByTestId("select-all-checkbox")).toBeHidden();
   });
 
   test("cannot see Create button on memberships page", async ({ readonlyAdminPage }) => {
     await readonlyAdminPage.goto("/fi/admin/memberships");
     await expect(readonlyAdminPage.getByTestId("admin-memberships-page")).toBeVisible();
 
-    await expect(readonlyAdminPage.getByTestId("create-membership-button")).not.toBeVisible();
+    await expect(readonlyAdminPage.getByTestId("create-membership-button")).toBeHidden();
   });
 
   test("cannot see Create button on membership types page", async ({ readonlyAdminPage }) => {
     await readonlyAdminPage.goto("/fi/admin/membership-types");
     await expect(readonlyAdminPage.getByTestId("admin-membership-types-page")).toBeVisible();
 
-    await expect(readonlyAdminPage.getByTestId("create-membership-type-button")).not.toBeVisible();
+    await expect(readonlyAdminPage.getByTestId("create-membership-type-button")).toBeHidden();
   });
 
   test("cannot see actions column or role selector on users page", async ({ readonlyAdminPage }) => {
@@ -78,8 +78,8 @@ test.describe("Read-only Admin Hidden Actions", () => {
     await expect(readonlyAdminPage.getByRole("table").first()).toBeVisible();
 
     // Actions column and role selectors should not be visible for readonly admin
-    await expect(readonlyAdminPage.getByTestId("actions-column")).not.toBeVisible();
-    await expect(readonlyAdminPage.getByTestId("role-selector")).not.toBeVisible();
+    await expect(readonlyAdminPage.getByTestId("actions-column")).toBeHidden();
+    await expect(readonlyAdminPage.getByTestId("role-selector")).toBeHidden();
   });
 });
 

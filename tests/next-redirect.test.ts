@@ -36,7 +36,7 @@ describe("resolveNext", () => {
       "javascript:alert(1)",
       "fi/new",
     ]) {
-      expect(resolveNext(value, "fi"), value).toBeNull();
+      expect.soft(resolveNext(value, "fi"), value).toBeNull();
     }
   });
 });

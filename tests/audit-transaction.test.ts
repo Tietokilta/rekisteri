@@ -74,7 +74,7 @@ describe("createAuditLog inside a transaction", () => {
           throw error;
         }
       }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ cause: { constraint_name: "audit_log_user_id_user_id_fk" } });
 
     // createAuditLog itself must surface the failure, not swallow it
     expect(auditError).toBeDefined();

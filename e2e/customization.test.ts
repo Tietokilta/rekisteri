@@ -8,8 +8,7 @@ test.describe("App Customization", () => {
 
     // Update app name and accent color
     const newAppName = "Test Registry " + Math.random().toString(36).slice(7);
-    const currentAccentColor = await adminPage.inputValue("#accentColor");
-    const newAccentColor = currentAccentColor.toLowerCase() === "#ff0000" ? "#00ff00" : "#ff0000";
+    const newAccentColor = `#${crypto.randomUUID().slice(0, 6)}`;
 
     await adminPage.fill("#appNameEN", newAppName);
     await adminPage.fill("#accentColor", newAccentColor);
@@ -297,16 +296,6 @@ test.describe("App Customization", () => {
       readonlyAdminPage.locator("text=/You have read-only access|Sinulla on vain lukuoikeus/"),
     ).toBeVisible();
 
-    // Try to submit anyway (if button is not disabled)
-    const saveButton = readonlyAdminPage.getByTestId("save-customizations");
-
-    const isDisabled = await saveButton.isDisabled();
-
-    if (isDisabled) return;
-    const [response] = await Promise.all([
-      readonlyAdminPage.waitForResponse((res) => res.status() === 404),
-      saveButton.click(),
-    ]);
-    expect(response.status()).toBe(404);
+    await expect(readonlyAdminPage.getByTestId("save-customizations")).toBeDisabled();
   });
 });

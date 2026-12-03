@@ -2,6 +2,7 @@ import { test, expect } from "./fixtures/db";
 import * as table from "#lib/server/db/schema.js";
 import { eq } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
+import { waitForHydration } from "./helpers/hydration";
 
 test.describe("Membership Types Admin", () => {
   // Track test membership types for cleanup
@@ -16,9 +17,8 @@ test.describe("Membership Types Admin", () => {
   });
 
   test("displays membership types page with existing data", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Verify page title is visible
     await expect(adminPage.getByRole("heading", { name: "Jäsenyystyypit" })).toBeVisible();
@@ -31,9 +31,8 @@ test.describe("Membership Types Admin", () => {
   });
 
   test("opens create membership type sheet", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click create button
     await adminPage.getByRole("button", { name: "Luo uusi tyyppi" }).click();
@@ -50,9 +49,8 @@ test.describe("Membership Types Admin", () => {
     const testId = `test-type-${crypto.randomUUID().slice(0, 8)}`;
     testMembershipTypeIds.push(testId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click create button
     await adminPage.getByRole("button", { name: "Luo uusi tyyppi" }).click();
@@ -68,7 +66,7 @@ test.describe("Membership Types Admin", () => {
     await adminPage.getByRole("button", { name: "Luo", exact: true }).click();
 
     // Wait for the sheet to close
-    await expect(adminPage.getByLabel("Tunniste")).not.toBeVisible();
+    await expect(adminPage.getByLabel("Tunniste")).toBeHidden();
 
     // Verify the new type appears in the UI
     await expect(adminPage.getByRole("button", { name: /Testityyppi/ })).toBeVisible();
@@ -84,9 +82,8 @@ test.describe("Membership Types Admin", () => {
     });
     testMembershipTypeIds.push(testId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click the test membership type
     await adminPage.getByRole("button", { name: /Muokkaustyyppi/ }).click();
@@ -109,9 +106,8 @@ test.describe("Membership Types Admin", () => {
     });
     testMembershipTypeIds.push(testId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click the test membership type
     await adminPage.getByRole("button", { name: /Lukittu ID/ }).click();
@@ -135,9 +131,8 @@ test.describe("Membership Types Admin", () => {
     });
     testMembershipTypeIds.push(testId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click the test membership type
     await adminPage.getByRole("button", { name: /Vanha nimi/ }).click();
@@ -152,11 +147,11 @@ test.describe("Membership Types Admin", () => {
     await adminPage.getByRole("button", { name: "Tallenna" }).click();
 
     // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyystyyppiä" })).not.toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyystyyppiä" })).toBeHidden();
 
     // Verify the updated name appears in the UI
     await expect(adminPage.getByRole("button", { name: /Uusi nimi/ })).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: /Vanha nimi/ })).not.toBeVisible();
+    await expect(adminPage.getByRole("button", { name: /Vanha nimi/ })).toBeHidden();
   });
 
   test("can delete membership type with no memberships", async ({ adminPage, db }) => {
@@ -170,9 +165,8 @@ test.describe("Membership Types Admin", () => {
     });
     // Don't add to cleanup array since we're testing delete
 
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click the test membership type (use unique name to avoid collision with leftover data)
     await adminPage.getByRole("button", { name: new RegExp(testId) }).click();
@@ -184,16 +178,15 @@ test.describe("Membership Types Admin", () => {
     await adminPage.getByRole("button", { name: "Poista" }).click();
 
     // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyystyyppiä" })).not.toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyystyyppiä" })).toBeHidden();
 
     // Verify the membership type no longer appears in the UI
-    await expect(adminPage.getByRole("button", { name: new RegExp(testId) })).not.toBeVisible();
+    await expect(adminPage.getByRole("button", { name: new RegExp(testId) })).toBeHidden();
   });
 
   test("cannot delete membership type with memberships", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click an existing membership type from seed data that has memberships
     await adminPage.getByRole("button", { name: /Varsinainen jäsen/ }).click();
@@ -202,7 +195,7 @@ test.describe("Membership Types Admin", () => {
     await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyystyyppiä" })).toBeVisible();
 
     // Verify delete button is not present (only shown when membershipCount === 0)
-    await expect(adminPage.getByRole("button", { name: "Poista" })).not.toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "Poista" })).toBeHidden();
 
     // Verify the "cannot delete" message is shown
     await expect(adminPage.getByText("Jäsenyystyyppiä ei voi poistaa")).toBeVisible();
@@ -218,9 +211,8 @@ test.describe("Membership Types Admin", () => {
     });
     testMembershipTypeIds.push(testId);
 
-    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/membership-types", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Click the test membership type
     await adminPage.getByRole("button", { name: /Peruutustyyppi/ }).click();
@@ -235,7 +227,7 @@ test.describe("Membership Types Admin", () => {
     await adminPage.getByRole("button", { name: "Peruuta" }).click();
 
     // Wait for the sheet to close
-    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyystyyppiä" })).not.toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "Muokkaa jäsenyystyyppiä" })).toBeHidden();
 
     // Verify the original name is still shown (change was not saved)
     await expect(adminPage.getByRole("button", { name: /Peruutustyyppi/ })).toBeVisible();

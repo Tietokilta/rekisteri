@@ -2,6 +2,7 @@ import { test, expect } from "./fixtures/isolated-user";
 import * as table from "#lib/server/db/schema.js";
 import { eq } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
+import { waitForHydration } from "./helpers/hydration";
 
 // External member: no student verification, so a description is required
 const membershipTypeId = "ulkojasen";
@@ -31,7 +32,8 @@ test.describe("Membership purchase errors", () => {
       requiresStudentVerification: false,
     });
 
-    await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }), { waitUntil: "networkidle" });
+    await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
+    await waitForHydration(isolatedPage);
     await isolatedPage.getByRole("radio", { name: /1\.8\.2091/ }).check();
     await isolatedPage.getByLabel("Perustelut jäsenhakemukselle").fill("Haluan liittyä");
 
@@ -59,7 +61,8 @@ test.describe("Membership purchase errors", () => {
       requiresStudentVerification: false,
     });
 
-    await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }), { waitUntil: "networkidle" });
+    await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
+    await waitForHydration(isolatedPage);
     await isolatedPage.getByRole("radio", { name: /1\.8\.2093/ }).check();
     await isolatedPage.getByLabel("Perustelut jäsenhakemukselle").fill("Haluan liittyä");
 

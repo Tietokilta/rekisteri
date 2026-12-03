@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { test, expect } from "./fixtures/auth";
 import path from "node:path";
 import fs from "node:fs";
@@ -10,6 +11,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { createVerifiedSecondaryEmail, createUnverifiedSecondaryEmail } from "./helpers/secondary-email";
 import { route } from "../src/lib/ROUTES";
 import type { Schema } from "#lib/server/db/index.js";
+import { waitForHydration } from "./helpers/hydration";
 
 test.describe("CSV Import", () => {
   let client: ReturnType<typeof postgres>;
@@ -25,7 +27,7 @@ test.describe("CSV Import", () => {
 
   test.beforeAll(async () => {
     const dbUrl = process.env.DATABASE_URL_TEST;
-    if (!dbUrl) throw new Error("DATABASE_URL_TEST not set");
+    assert(dbUrl, "DATABASE_URL_TEST not set");
     client = postgres(dbUrl);
     db = drizzle({ client, relations });
   });
@@ -69,17 +71,11 @@ test.describe("CSV Import", () => {
 
   // Test file upload with actual CSV file
   test("CSV import shows correct preview", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Upload CSV file using setInputFiles (simpler approach)
     const csvPath = path.join(process.cwd(), "e2e/fixtures/sample-import.csv");
-
-    // Check if file exists before uploading
-    if (!fs.existsSync(csvPath)) {
-      throw new Error(`Sample CSV not found at ${csvPath}`);
-    }
 
     const fileInput = adminPage.locator('input[type="file"]');
     await fileInput.setInputFiles(csvPath);
@@ -98,9 +94,8 @@ test.describe("CSV Import", () => {
 
   // Test validation with invalid columns using a temporary file
   test("CSV import validates incorrect column format", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Create a temporary CSV file with wrong columns
     const tempPath = path.join(process.cwd(), `temp-invalid-${crypto.randomUUID()}.csv`);
@@ -119,9 +114,8 @@ value1,value2,value3`;
   });
 
   test("CSV import validates invalid email format", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Create a temporary CSV file with invalid email
     const tempPath = path.join(process.cwd(), `temp-invalid-email-${crypto.randomUUID()}.csv`);
@@ -139,9 +133,8 @@ Test,User,Helsinki,not-an-email,varsinainen-jasen,2025-08-01`;
   });
 
   test("CSV import validates invalid membership type ID", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Create a temporary CSV file with non-existent membership type
     const tempPath = path.join(process.cwd(), `temp-invalid-type-${crypto.randomUUID()}.csv`);
@@ -159,9 +152,8 @@ Test,User,Helsinki,test@example.com,nonexistent-type,2025-08-01`;
   });
 
   test("CSV import shows available membership types", async ({ adminPage }) => {
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Verify membership type IDs are listed in the instructions
     await expect(adminPage.getByText("varsinainen-jasen")).toBeVisible();
@@ -179,9 +171,8 @@ Test,User,Helsinki,${email},varsinainen-jasen,2025-08-01
 Test,User,Helsinki,${email},ulkojasen,2025-08-01`,
     );
 
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     await adminPage.locator('input[type="file"]').setInputFiles(tempPath);
     await expect(adminPage.getByText("Tuonnin esikatselu")).toBeVisible({ timeout: 10_000 });
 
@@ -237,9 +228,8 @@ Test,User,Helsinki,${email},${regularTypeId},2012-01-01
 Test,User,Helsinki,${email},${externalTypeId},2013-01-01`,
     );
 
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     await adminPage.locator('input[type="file"]').setInputFiles(tempPath);
     await expect(adminPage.getByText("Tuonnin esikatselu")).toBeVisible({ timeout: 10_000 });
 
@@ -248,7 +238,7 @@ Test,User,Helsinki,${email},${externalTypeId},2013-01-01`,
     await expect(adminPage.getByText("Tuotiin 2 / 2 jäsentä")).toBeVisible({ timeout: 10_000 });
     const [importedUser] = await db.select().from(table.user).where(eq(table.user.email, email));
     expect(importedUser).toBeDefined();
-    if (!importedUser) throw new Error("Imported user not found");
+    assert(importedUser, "Imported user not found");
     testUserIds.push(importedUser.id);
 
     const importedMemberships = await db.select().from(table.member).where(eq(table.member.userId, importedUser.id));
@@ -270,7 +260,7 @@ Test,User,Helsinki,${email},${externalTypeId},2013-01-01`,
         ),
       );
     expect(existingMembership).toBeDefined();
-    if (!existingMembership) throw new Error("Seeded 2025 membership not found");
+    assert(existingMembership, "Seeded 2025 membership not found");
 
     await db.insert(table.user).values({
       id: testUserId,
@@ -296,9 +286,8 @@ Test,User,Helsinki,${email},${externalTypeId},2013-01-01`,
 Changed,Name,Helsinki,${email},ulkojasen,2025-08-01`,
     );
 
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     await adminPage.locator('input[type="file"]').setInputFiles(tempPath);
     await expect(adminPage.getByText("Tuonnin esikatselu")).toBeVisible({ timeout: 10_000 });
 
@@ -345,9 +334,8 @@ Test,User,Helsinki,${secondaryEmail},varsinainen-jasen,2025-08-01`;
     fs.writeFileSync(tempPath, csvContent);
 
     // 4. Navigate to import page and upload CSV
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     const fileInput = adminPage.locator('input[type="file"]');
     await fileInput.setInputFiles(tempPath);
 
@@ -364,7 +352,7 @@ Test,User,Helsinki,${secondaryEmail},varsinainen-jasen,2025-08-01`;
     // 6. Verify the user was NOT created with secondary email as primary
     // (Don't check total user count - races with parallel tests)
     const duplicateUser = await db.select().from(table.user).where(eq(table.user.email, secondaryEmail));
-    expect(duplicateUser.length).toBe(0);
+    expect(duplicateUser).toHaveLength(0);
 
     // 8. Verify membership was attached to the EXISTING test user
     const testUserMembers = await db.select().from(table.member).where(eq(table.member.userId, testUserId));
@@ -410,9 +398,8 @@ New,Person,Espoo,${unverifiedEmail},varsinainen-jasen,2025-08-01`;
     fs.writeFileSync(tempPath, csvContent);
 
     // 4. Navigate to import page and upload CSV
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     const fileInput = adminPage.locator('input[type="file"]');
     await fileInput.setInputFiles(tempPath);
 
@@ -435,9 +422,8 @@ New,Person,Espoo,${unverifiedEmail},varsinainen-jasen,2025-08-01`;
     expect(newUser?.lastName).toBe("Person");
 
     // 7. Track the newly created user for cleanup
-    if (newUser) {
-      testUserIds.push(newUser.id);
-    }
+    assert(newUser, "newUser not found");
+    testUserIds.push(newUser.id);
   });
 
   test("CSV import handles large batches (2000 rows)", async ({ adminPage }) => {
@@ -460,9 +446,8 @@ New,Person,Espoo,${unverifiedEmail},varsinainen-jasen,2025-08-01`;
     fs.writeFileSync(tempPath, csvContent);
 
     // Navigate to import page and upload CSV
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     const fileInput = adminPage.locator('input[type="file"]');
     await fileInput.setInputFiles(tempPath);
 
@@ -488,7 +473,7 @@ New,Person,Espoo,${unverifiedEmail},varsinainen-jasen,2025-08-01`;
       .from(table.user)
       .where(inArray(table.user.email, generatedEmails.slice(0, 10))); // Check first 10
 
-    expect(createdUsers.length).toBe(10);
+    expect(createdUsers).toHaveLength(10);
 
     // Track all created users for cleanup
     const allCreatedUsers = await db.select().from(table.user).where(inArray(table.user.email, generatedEmails));
@@ -507,7 +492,7 @@ New,Person,Espoo,${unverifiedEmail},varsinainen-jasen,2025-08-01`;
         ),
       );
 
-    expect(createdMembers.length).toBe(rowCount);
+    expect(createdMembers).toHaveLength(rowCount);
   });
 
   test.describe("Legacy Membership Creation", () => {
@@ -550,9 +535,8 @@ New,Person,Espoo,${unverifiedEmail},varsinainen-jasen,2025-08-01`;
 Test,User,Helsinki,${email},varsinainen-jasen,2019-08-01`;
       fs.writeFileSync(tempPath, csvContent);
 
-      await adminPage.goto(importPageUrl(), {
-        waitUntil: "networkidle",
-      });
+      await adminPage.goto(importPageUrl());
+      await waitForHydration(adminPage);
 
       const fileInput = adminPage.locator('input[type="file"]');
       await fileInput.setInputFiles(tempPath);
@@ -589,9 +573,8 @@ Test,User,Helsinki,${email},varsinainen-jasen,2019-08-01`;
       expect(createdMembership?.membershipTypeId).toBe("varsinainen-jasen");
 
       // Track for cleanup
-      if (createdMembership) {
-        testMembershipIds.push(createdMembership.id);
-      }
+      assert(createdMembership, "createdMembership not found");
+      testMembershipIds.push(createdMembership.id);
 
       // Now execute the import
       const importButton = adminPage.getByRole("button", { name: /tuo.*jäsen|import.*member/i });
@@ -601,9 +584,8 @@ Test,User,Helsinki,${email},varsinainen-jasen,2019-08-01`;
 
       // Track created user for cleanup
       const [createdUser] = await db.select().from(table.user).where(eq(table.user.email, email));
-      if (createdUser) {
-        testUserIds.push(createdUser.id);
-      }
+      assert(createdUser, "createdUser not found");
+      testUserIds.push(createdUser.id);
     });
 
     test("Create All Missing Memberships batch creates multiple legacy memberships", async ({ adminPage }) => {
@@ -621,9 +603,8 @@ Bob,Jones,Tampere,${email2},ulkojasen,1998-08-01
 Charlie,Brown,Espoo,${email3},varsinainen-jasen,1997-08-01`;
       fs.writeFileSync(tempPath, csvContent);
 
-      await adminPage.goto(importPageUrl(), {
-        waitUntil: "networkidle",
-      });
+      await adminPage.goto(importPageUrl());
+      await waitForHydration(adminPage);
 
       const fileInput = adminPage.locator('input[type="file"]');
       await fileInput.setInputFiles(tempPath);
@@ -654,7 +635,7 @@ Charlie,Brown,Espoo,${email3},varsinainen-jasen,1997-08-01`;
         .where(inArray(table.membership.startTime, [new Date("1997-08-01"), new Date("1998-08-01")]));
 
       // Should have 3 new memberships
-      expect(createdMemberships.length).toBe(3);
+      expect(createdMemberships).toHaveLength(3);
 
       // All should be legacy (no Stripe price)
       for (const m of createdMemberships) {
@@ -688,9 +669,8 @@ Charlie,Brown,Espoo,${email3},varsinainen-jasen,1997-08-01`;
 Test,User,Helsinki,${email},varsinainen-jasen,2016-08-01`;
       fs.writeFileSync(tempPath, csvContent);
 
-      await adminPage.goto(importPageUrl(), {
-        waitUntil: "networkidle",
-      });
+      await adminPage.goto(importPageUrl());
+      await waitForHydration(adminPage);
 
       const fileInput = adminPage.locator('input[type="file"]');
       await fileInput.setInputFiles(tempPath);
@@ -723,9 +703,8 @@ Test,User,Helsinki,${email},varsinainen-jasen,2016-08-01`;
 
       // Track created user for cleanup
       const [createdUser] = await db.select().from(table.user).where(eq(table.user.email, email));
-      if (createdUser) {
-        testUserIds.push(createdUser.id);
-      }
+      assert(createdUser, "createdUser not found");
+      testUserIds.push(createdUser.id);
     });
 
     test("imports members with memberships spanning 2018-2026 including outside seeded data", async ({ adminPage }) => {
@@ -779,9 +758,8 @@ Pitkä,Historia,Oulu,${testEmails[5]},varsinainen-jasen,2025-08-01`;
       tempFiles.push(csvPath); // Track for cleanup
       fs.writeFileSync(csvPath, csvContent);
 
-      await adminPage.goto(importPageUrl(), {
-        waitUntil: "networkidle",
-      });
+      await adminPage.goto(importPageUrl());
+      await waitForHydration(adminPage);
 
       const fileInput = adminPage.locator('input[type="file"]');
       await fileInput.setInputFiles(csvPath);
@@ -792,17 +770,16 @@ Pitkä,Historia,Oulu,${testEmails[5]},varsinainen-jasen,2025-08-01`;
       // Should have unmatched memberships needing resolution
       // The CSV has memberships from 2018-2021 that don't exist
       const needsResolution = adminPage.getByText("Ratkaisua tarvitaan");
-      if (await needsResolution.isVisible()) {
-        await expect(adminPage.getByRole("heading", { name: "Puuttuvat jäsenyydet" })).toBeVisible();
+      await expect(needsResolution).toBeVisible();
+      await expect(adminPage.getByRole("heading", { name: "Puuttuvat jäsenyydet" })).toBeVisible();
 
-        // Create all missing memberships at once
-        const createAllButton = adminPage.getByRole("button", { name: "Luo kaikki puuttuvat jäsenyydet" });
-        await expect(createAllButton).toBeVisible();
-        await createAllButton.click();
+      // Create all missing memberships at once
+      const createAllButton = adminPage.getByRole("button", { name: "Luo kaikki puuttuvat jäsenyydet" });
+      await expect(createAllButton).toBeVisible();
+      await createAllButton.click();
 
-        // Wait for all to be created - should see multiple "Luotu!" badges
-        await expect(adminPage.getByText("Luotu!").first()).toBeVisible({ timeout: 30_000 });
-      }
+      // Wait for all to be created - should see multiple "Luotu!" badges
+      await expect(adminPage.getByText("Luotu!").first()).toBeVisible({ timeout: 30_000 });
 
       // After resolution, created memberships should show "Luotu!" (Created) status
       await expect(adminPage.getByTestId("badge-created").first()).toBeVisible();
@@ -821,7 +798,7 @@ Pitkä,Historia,Oulu,${testEmails[5]},varsinainen-jasen,2025-08-01`;
       const createdUsers = await db.select().from(table.user).where(inArray(table.user.email, testEmails));
 
       // All 6 users should be created
-      expect(createdUsers.length).toBe(6);
+      expect(createdUsers).toHaveLength(6);
 
       // Track for cleanup
       for (const user of createdUsers) {
@@ -840,7 +817,7 @@ Pitkä,Historia,Oulu,${testEmails[5]},varsinainen-jasen,2025-08-01`;
         );
 
       // The CSV has 28 rows, so 28 member records should be created
-      expect(createdMembers.length).toBe(28);
+      expect(createdMembers).toHaveLength(28);
 
       // Verify some newly created legacy memberships exist
       const legacyMemberships = await db
@@ -874,9 +851,8 @@ Pitkä,Historia,Oulu,${testEmails[5]},varsinainen-jasen,2025-08-01`;
 Test,User,Helsinki,${email},varsinainen-jasen,2015-08-01`;
       fs.writeFileSync(tempPath, csvContent);
 
-      await adminPage.goto(importPageUrl(), {
-        waitUntil: "networkidle",
-      });
+      await adminPage.goto(importPageUrl());
+      await waitForHydration(adminPage);
 
       const fileInput = adminPage.locator('input[type="file"]');
       await fileInput.setInputFiles(tempPath);
@@ -900,9 +876,8 @@ Test,User,Helsinki,${email},varsinainen-jasen,2015-08-01`;
       expect(createdMembership?.endTime.toISOString().split("T", 1)[0]).toBe("2016-07-31");
 
       // Track for cleanup
-      if (createdMembership) {
-        testMembershipIds.push(createdMembership.id);
-      }
+      assert(createdMembership, "createdMembership not found");
+      testMembershipIds.push(createdMembership.id);
     });
   });
 
@@ -919,9 +894,8 @@ NotAllowed,User,Espoo,${email2},varsinainen-jasen,2025-08-01,false
 Empty,User,Tampere,${email3},varsinainen-jasen,2025-08-01,`;
     fs.writeFileSync(tempPath, csvContent);
 
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     const fileInput = adminPage.locator('input[type="file"]');
     await fileInput.setInputFiles(tempPath);
 
@@ -943,7 +917,8 @@ Empty,User,Tampere,${email3},varsinainen-jasen,2025-08-01,`;
 
     // Track for cleanup
     for (const u of [user1, user2, user3]) {
-      if (u) testUserIds.push(u.id);
+      assert(u, "u not found");
+      testUserIds.push(u.id);
     }
   });
 
@@ -970,9 +945,8 @@ Empty,User,Tampere,${email3},varsinainen-jasen,2025-08-01,`;
 Updated,Name,Espoo,${email},varsinainen-jasen,2025-08-01,false`;
     fs.writeFileSync(tempPath, csvContent);
 
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     const fileInput = adminPage.locator('input[type="file"]');
     await fileInput.setInputFiles(tempPath);
 
@@ -1001,9 +975,8 @@ Updated,Name,Espoo,${email},varsinainen-jasen,2025-08-01,false`;
 ${email},varsinainen-jasen,2025-08-01,Reorder,Test,Vantaa`;
     fs.writeFileSync(tempPath, csvContent);
 
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     const fileInput = adminPage.locator('input[type="file"]');
     await fileInput.setInputFiles(tempPath);
 
@@ -1021,7 +994,8 @@ ${email},varsinainen-jasen,2025-08-01,Reorder,Test,Vantaa`;
     expect(user?.lastName).toBe("Test");
     expect(user?.homeMunicipality).toBe("Vantaa");
 
-    if (user) testUserIds.push(user.id);
+    assert(user, "user not found");
+    testUserIds.push(user.id);
   });
 
   test("CSV import is idempotent (running twice doesn't duplicate)", async ({ adminPage }) => {
@@ -1041,9 +1015,8 @@ Charlie,Brown,Espoo,${email3},varsinainen-jasen,2025-08-01`;
     fs.writeFileSync(tempPath, csvContent);
 
     // First import
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
     const fileInput = adminPage.locator('input[type="file"]');
     await fileInput.setInputFiles(tempPath);
 
@@ -1060,7 +1033,7 @@ Charlie,Brown,Espoo,${email3},varsinainen-jasen,2025-08-01`;
       .from(table.user)
       .where(inArray(table.user.email, [email1, email2, email3]));
 
-    expect(usersAfterFirstImport.length).toBe(3);
+    expect(usersAfterFirstImport).toHaveLength(3);
 
     // Track for cleanup
     for (const user of usersAfterFirstImport) {
@@ -1077,12 +1050,11 @@ Charlie,Brown,Espoo,${email3},varsinainen-jasen,2025-08-01`;
         ),
       );
 
-    expect(membersAfterFirstImport.length).toBe(3);
+    expect(membersAfterFirstImport).toHaveLength(3);
 
     // Second import (same CSV)
-    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }), {
-      waitUntil: "networkidle",
-    });
+    await adminPage.goto(route("/[locale=locale]/admin/members/import", { locale: "fi" }));
+    await waitForHydration(adminPage);
 
     // Re-query elements after navigation to avoid stale references
     const fileInput2 = adminPage.locator('input[type="file"]');
@@ -1112,8 +1084,8 @@ Charlie,Brown,Espoo,${email3},varsinainen-jasen,2025-08-01`;
       );
 
     // Verify no duplicates were created
-    expect(usersAfterSecondImport.length).toBe(3); // Same as before
-    expect(membersAfterSecondImport.length).toBe(3); // Same as before
+    expect(usersAfterSecondImport).toHaveLength(3); // Same as before
+    expect(membersAfterSecondImport).toHaveLength(3); // Same as before
 
     // Verify user details were updated (not duplicated)
     const [user1] = await db.select().from(table.user).where(eq(table.user.email, email1));

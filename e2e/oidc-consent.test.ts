@@ -109,6 +109,7 @@ test.describe("OIDC consent and fresh login", () => {
 
     // Signing in creates a new session, which completes the login with an honest auth_time
     // (sign-in times are compared at one-second resolution)
+    // oxlint-disable-next-line playwright/no-wait-for-timeout -- auth_time has one-second resolution on the server
     await forced.page.waitForTimeout(1100);
     await context.addCookies([await createSessionCookie(db, USER_ID)]);
     // (navigate rather than reload: reloading would resubmit the logout POST)

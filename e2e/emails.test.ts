@@ -1,4 +1,7 @@
-import { test, expect, type UserInfo } from "./fixtures/auth";
+import assert from "node:assert";
+import type { UserInfo } from "./fixtures/auth";
+import { test, expect } from "./fixtures/isolated-user";
+import { waitForHydration } from "./helpers/hydration";
 import type { Page } from "@playwright/test";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -36,7 +39,7 @@ test.describe("Secondary Email OTP Flow", () => {
 
   const verifyEmailWithOTP = async (page: Page, email: string) => {
     const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email.toLowerCase()));
-    if (!otp) throw new Error("OTP not found");
+    assert(otp, "OTP not found");
 
     await page.locator('[data-slot="input-otp"]').pressSequentially(otp.code);
     await page.waitForURL(/\/settings\/account(\?.*)?#emails$/);
@@ -44,7 +47,7 @@ test.describe("Secondary Email OTP Flow", () => {
 
   test.beforeAll(async () => {
     const dbUrl = process.env.DATABASE_URL_TEST;
-    if (!dbUrl) throw new Error("DATABASE_URL_TEST not set");
+    assert(dbUrl, "DATABASE_URL_TEST not set");
     client = postgres(dbUrl);
     db = drizzle({ client, relations });
 
@@ -187,7 +190,7 @@ test.describe("Secondary Email OTP Flow", () => {
       await victimPage.waitForURL(/sign-in\/email/);
 
       const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, targetEmail.toLowerCase()));
-      if (!otp) throw new Error("OTP not found for victim login");
+      assert(otp, "OTP not found for victim login");
       await victimPage.locator('[data-slot="input-otp"]').pressSequentially(otp.code);
 
       await victimPage.waitForURL(/\/fi$/);
@@ -219,24 +222,19 @@ test.describe("Secondary Email OTP Flow", () => {
     await adminPage.fill('input[type="email"]', testEmail);
     await adminPage.getByTestId("submit-add-email").click();
 
-    await adminPage.waitForURL(/settings\/emails\/verify/);
+    await expect(adminPage).toHaveURL(/settings\/emails\/verify/);
   });
 
-  test("should reject adding email that is already a primary email", async ({ adminPage, adminUser }) => {
-    const primaryEmail = adminUser.email;
+  test("should reject adding email that is already a primary email", async ({ isolatedPage, isolatedUser }) => {
+    const primaryEmail = isolatedUser.email;
 
-    await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.email, primaryEmail.toLowerCase()));
-    await db.delete(table.emailOTP).where(eq(table.emailOTP.email, primaryEmail.toLowerCase()));
+    await isolatedPage.goto(route("/[locale=locale]/settings/emails/add", { locale: "fi" }));
+    await waitForHydration(isolatedPage);
+    await isolatedPage.fill('input[type="email"]', primaryEmail);
+    await isolatedPage.getByTestId("submit-add-email").click();
 
-    await adminPage.goto(route("/[locale=locale]/settings/emails/add", { locale: "fi" }));
-    await adminPage.getByTestId("submit-add-email").waitFor({ state: "visible" });
-    await adminPage.fill('input[type="email"]', primaryEmail);
-    await adminPage.getByTestId("submit-add-email").click();
-
-    // Verify we didn't navigate to verify page (rejection happened)
-    // Allow time for any potential redirect to occur
-    await adminPage.waitForTimeout(500);
-    await expect(adminPage).not.toHaveURL(/settings\/emails\/verify/);
+    await expect(isolatedPage.getByTestId("add-email-error")).toHaveText(/jo ensisijainen/);
+    await expect(isolatedPage).not.toHaveURL(/settings\/emails\/verify/);
 
     // Verify no secondary email was created (the actual requirement)
     const secondaryEmails = await db
@@ -312,9 +310,6 @@ test.describe("Secondary Email OTP Flow", () => {
       .getByRole("alertdialog")
       .getByRole("button", { name: /vaihda ensisijaiseksi/i })
       .click();
-
-    // Wait for the page to update
-    await adminPage.waitForTimeout(500);
 
     // Verify the new primary email is shown as primary
     const primarySection = adminPage.locator('[data-slot="item"]').first();

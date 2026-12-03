@@ -2,6 +2,7 @@ import { test, expect } from "./fixtures/isolated-user";
 import * as table from "#lib/server/db/schema.js";
 import { eq } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
+import { waitForHydration } from "./helpers/hydration";
 
 // Use existing membership type from seed data
 const membershipTypeId = "ulkojasen"; // External member - no student verification required
@@ -37,7 +38,7 @@ test.describe("Membership Overlap Blocking", () => {
     });
 
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await isolatedPage.waitForLoadState("networkidle");
+    await waitForHydration(isolatedPage);
 
     // Verify the membership is shown (date format: d.M.yyyy in Finnish)
     await expect(isolatedPage.getByText(/1\.8\.2050/)).toBeVisible();
@@ -70,10 +71,11 @@ test.describe("Membership Overlap Blocking", () => {
     });
 
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await isolatedPage.waitForLoadState("networkidle");
+    await waitForHydration(isolatedPage);
 
     // Verify the membership is NOT shown (blocked by active membership)
-    await expect(isolatedPage.getByText(/1\.8\.2051/)).not.toBeVisible();
+    await expect(isolatedPage.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(isolatedPage.getByText(/1\.8\.2051/)).toBeHidden();
   });
 
   test("shows membership when user has rejected membership for same period", async ({
@@ -103,7 +105,7 @@ test.describe("Membership Overlap Blocking", () => {
     });
 
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await isolatedPage.waitForLoadState("networkidle");
+    await waitForHydration(isolatedPage);
 
     // Verify the membership IS shown (rejected memberships don't block)
     await expect(isolatedPage.getByText(/1\.8\.2052/)).toBeVisible();
@@ -136,7 +138,7 @@ test.describe("Membership Overlap Blocking", () => {
     });
 
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await isolatedPage.waitForLoadState("networkidle");
+    await waitForHydration(isolatedPage);
 
     // Verify the membership IS shown (resigned memberships don't block)
     await expect(isolatedPage.getByText(/1\.8\.2053/)).toBeVisible();
@@ -169,10 +171,11 @@ test.describe("Membership Overlap Blocking", () => {
     });
 
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await isolatedPage.waitForLoadState("networkidle");
+    await waitForHydration(isolatedPage);
 
     // Verify the membership is NOT shown (awaiting_payment blocks)
-    await expect(isolatedPage.getByText(/1\.8\.2054/)).not.toBeVisible();
+    await expect(isolatedPage.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(isolatedPage.getByText(/1\.8\.2054/)).toBeHidden();
   });
 
   test("hides membership when user has awaiting_approval membership for same period", async ({
@@ -202,10 +205,11 @@ test.describe("Membership Overlap Blocking", () => {
     });
 
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await isolatedPage.waitForLoadState("networkidle");
+    await waitForHydration(isolatedPage);
 
     // Verify the membership is NOT shown (awaiting_approval blocks)
-    await expect(isolatedPage.getByText(/1\.8\.2055/)).not.toBeVisible();
+    await expect(isolatedPage.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(isolatedPage.getByText(/1\.8\.2055/)).toBeHidden();
   });
 
   test("blocks future memberships when user has active membership ending later", async ({
@@ -246,11 +250,12 @@ test.describe("Membership Overlap Blocking", () => {
     });
 
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await isolatedPage.waitForLoadState("networkidle");
+    await waitForHydration(isolatedPage);
 
     // The future membership (2071-2072) should be blocked because its start time
     // is before the active membership's end time (July 2072)
-    await expect(isolatedPage.getByText(/1\.8\.2071/)).not.toBeVisible();
+    await expect(isolatedPage.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(isolatedPage.getByText(/1\.8\.2071/)).toBeHidden();
   });
 
   test("allows future memberships when they start after active membership ends", async ({
@@ -291,7 +296,7 @@ test.describe("Membership Overlap Blocking", () => {
     });
 
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
-    await isolatedPage.waitForLoadState("networkidle");
+    await waitForHydration(isolatedPage);
 
     // The future membership (2081-2082) should be available because it starts
     // on or after the active membership ends
