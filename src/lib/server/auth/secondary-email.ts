@@ -1,6 +1,7 @@
 import { and, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import * as v from "valibot";
-import { db } from "../db";
+import { db, type Schema } from "../db";
+import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
 import * as table from "../db/schema";
 import type { SecondaryEmail, User } from "../db/schema";
 import type { RequestEvent } from "@sveltejs/kit";
@@ -104,7 +105,10 @@ export async function getUserByEmail(email: string): Promise<User | null> {
  *
  * SECURITY: Only verified secondary emails are considered
  */
-export async function getUsersByEmails(emails: string[]): Promise<Map<string, User>> {
+export async function getUsersByEmails(
+  executor: PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>,
+  emails: string[],
+): Promise<Map<string, User>> {
   if (emails.length === 0) {
     return new Map();
   }
@@ -113,14 +117,14 @@ export async function getUsersByEmails(emails: string[]): Promise<Map<string, Us
   const emailToUser = new Map<string, User>();
 
   // Batch query primary emails
-  const primaryUsers = await db.select().from(table.user).where(inArray(table.user.email, normalizedEmails));
+  const primaryUsers = await executor.select().from(table.user).where(inArray(table.user.email, normalizedEmails));
 
   for (const user of primaryUsers) {
     emailToUser.set(user.email, user);
   }
 
   // Batch query VERIFIED secondary emails
-  const secondaryResults = await db
+  const secondaryResults = await executor
     .select({
       email: table.secondaryEmail.email,
       user: table.user,
