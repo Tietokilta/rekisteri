@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { locale } from "#lib/i18n/i18n-svelte.js";
   import "../../app.css";
   import { ModeWatcher } from "mode-watcher";
@@ -6,6 +7,11 @@
   import type { LayoutData } from "./$types";
 
   let { data, children }: { data: LayoutData; children: import("svelte").Snippet } = $props();
+
+  // e2e tests wait for this before using UI that needs JavaScript
+  onMount(() => {
+    document.documentElement.dataset.hydrated = "";
+  });
 </script>
 
 <svelte:head>

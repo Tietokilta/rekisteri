@@ -1,11 +1,13 @@
 import { and, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import * as v from "valibot";
-import { db } from "../db";
+import { db, type Schema } from "../db";
+import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
 import * as table from "../db/schema";
 import type { SecondaryEmail, User } from "../db/schema";
 import type { RequestEvent } from "@sveltejs/kit";
 import { auditEmailChange } from "../audit";
 import { invalidateOtherSessions } from "./session";
+import { generateUserId } from "./utils";
 
 /**
  * Domains that require periodic re-verification
@@ -41,6 +43,45 @@ export function isSecondaryEmailValid(secondaryEmail: SecondaryEmail): boolean {
 
   // Check if expired
   return secondaryEmail.expiresAt > new Date();
+}
+
+// The only domain verified inline for now (student status)
+export const STUDENT_EMAIL_DOMAIN = "aalto.fi";
+
+export function isStudentEmail(email: string): boolean {
+  return email.toLowerCase().endsWith(`@${STUDENT_EMAIL_DOMAIN}`);
+}
+
+/**
+ * The user's student email for the membership page: the primary email if it's on the student
+ * domain, otherwise a valid secondary one, otherwise an expired one to verify again.
+ */
+export function pickStudentEmail(primaryEmail: string, secondaryEmails: SecondaryEmail[]) {
+  const isPrimaryAalto = primaryEmail.split("@", 2)[1]?.toLowerCase() === STUDENT_EMAIL_DOMAIN;
+
+  const aaltoSecondaryEmails = secondaryEmails.filter((e) => e.domain === STUDENT_EMAIL_DOMAIN);
+  // A valid address wins over unverified or expired ones, e.g. a mistyped address left behind
+  const validSecondaryAalto = aaltoSecondaryEmails.find((e) => isSecondaryEmailValid(e));
+  const expiredSecondaryAalto = aaltoSecondaryEmails.find((e) => e.verifiedAt && !isSecondaryEmailValid(e));
+  const aaltoSecondaryEmail = validSecondaryAalto ?? expiredSecondaryAalto;
+  const hasValidSecondaryAalto = !!validSecondaryAalto;
+  const hasExpiredSecondaryAalto = !validSecondaryAalto && !!expiredSecondaryAalto;
+
+  // Primary email is always considered valid (no expiration tracking for primary)
+  // TODO: Consider adding expiration tracking for primary emails with expiring domains
+  const hasExpiredAaltoEmail = !isPrimaryAalto && hasExpiredSecondaryAalto;
+
+  return {
+    hasValidAaltoEmail: isPrimaryAalto || hasValidSecondaryAalto,
+    hasExpiredAaltoEmail,
+    aaltoEmailExpiry: isPrimaryAalto ? null : aaltoSecondaryEmail?.expiresAt,
+    validAaltoEmail: isPrimaryAalto
+      ? primaryEmail
+      : hasValidSecondaryAalto
+        ? (aaltoSecondaryEmail?.email ?? null)
+        : null,
+    expiredAaltoEmail: hasExpiredAaltoEmail ? (aaltoSecondaryEmail?.email ?? null) : null,
+  };
 }
 
 /**
@@ -104,7 +145,10 @@ export async function getUserByEmail(email: string): Promise<User | null> {
  *
  * SECURITY: Only verified secondary emails are considered
  */
-export async function getUsersByEmails(emails: string[]): Promise<Map<string, User>> {
+export async function getUsersByEmails(
+  executor: PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>,
+  emails: string[],
+): Promise<Map<string, User>> {
   if (emails.length === 0) {
     return new Map();
   }
@@ -113,14 +157,14 @@ export async function getUsersByEmails(emails: string[]): Promise<Map<string, Us
   const emailToUser = new Map<string, User>();
 
   // Batch query primary emails
-  const primaryUsers = await db.select().from(table.user).where(inArray(table.user.email, normalizedEmails));
+  const primaryUsers = await executor.select().from(table.user).where(inArray(table.user.email, normalizedEmails));
 
   for (const user of primaryUsers) {
     emailToUser.set(user.email, user);
   }
 
   // Batch query VERIFIED secondary emails
-  const secondaryResults = await db
+  const secondaryResults = await executor
     .select({
       email: table.secondaryEmail.email,
       user: table.user,
@@ -146,7 +190,7 @@ export async function getUsersByEmails(emails: string[]): Promise<Map<string, Us
  *
  * Returns the number of deleted claims
  */
-export async function deleteUnverifiedSecondaryEmailClaims(email: string): Promise<number> {
+async function deleteUnverifiedSecondaryEmailClaims(email: string): Promise<number> {
   const normalizedEmail = email.toLowerCase();
 
   const result = await db
@@ -155,6 +199,43 @@ export async function deleteUnverifiedSecondaryEmailClaims(email: string): Promi
     .returning();
 
   return result.length;
+}
+
+/**
+ * The account to sign in to with an email the user just proved they control,
+ * creating one if no account has it as its primary or verified secondary email.
+ */
+export async function findOrCreateUserForEmail(email: string): Promise<string> {
+  // SECURITY: Only verified secondary emails can be used for authentication
+  const existingUser = await getUserByEmail(email);
+  if (existingUser) {
+    return existingUser.id;
+  }
+
+  // SECURITY: Delete any unverified secondary email claims for this email
+  // This prevents email squatting attacks where an attacker adds someone else's
+  // email as a secondary email to hijack their account when they sign up
+  await deleteUnverifiedSecondaryEmailClaims(email);
+
+  // Use upsert with RETURNING to handle race conditions atomically.
+  // ON CONFLICT DO UPDATE ensures RETURNING works even if row already exists.
+  // This handles concurrent sign-in requests for the same email.
+  const [user] = await db
+    .insert(table.user)
+    .values({
+      id: generateUserId(),
+      email: email.toLowerCase(),
+    })
+    .onConflictDoUpdate({
+      target: table.user.email,
+      set: { lastActiveAt: new Date() }, // Update last active on concurrent login
+    })
+    .returning({ id: table.user.id });
+
+  if (!user) {
+    throw new Error("Failed to create user");
+  }
+  return user.id;
 }
 
 /**

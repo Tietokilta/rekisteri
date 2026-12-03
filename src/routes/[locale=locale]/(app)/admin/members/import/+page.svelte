@@ -1,27 +1,10 @@
 <script module lang="ts">
-  import type { CsvRow } from "./schema";
+  import type { AnalyzedRow, CsvRow, UnmatchedMembership } from "#lib/shared/member-import.js";
 
   // Module-level state that persists across component re-mounts.
   // SvelteKit's command() auto-invalidation can re-mount the component,
   // losing all instance $state. This persisted state preserves the full
   // analysis result so re-mounts restore the correct UI (e.g. "Luotu!" badges).
-  type MembershipActionStatus = "creating" | "created" | "error";
-
-  type UnmatchedMembership = {
-    key: string;
-    membershipTypeId: string;
-    startDate: string;
-    inferredEndDate: string;
-    rowCount: number;
-    linkedMembershipId?: string;
-    status: "pending" | MembershipActionStatus;
-  };
-
-  type AnalyzedRow = CsvRow & {
-    rowIndex: number;
-    matchedMembershipId?: string;
-  };
-
   type PersistedState = {
     validRows: CsvRow[];
     validationErrors: Array<{ row: number; message: string; code?: string }>;
@@ -40,16 +23,21 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import * as NativeSelect from "#lib/components/ui/native-select/index.js";
-  import Papa from "papaparse";
   import { importMembers, createLegacyMembership, createLegacyMemberships } from "./data.remote";
-  import { csvRowSchema, importMembersSchema } from "./schema";
+  import { importMembersSchema } from "./schema";
   import type { PageData } from "./$types";
   import { untrack } from "svelte";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
-  import * as v from "valibot";
   import AdminPageHeader from "#lib/components/admin-page-header.svelte";
-  import { normalizeEmail, formatDate } from "#lib/utils.js";
-  import { inferEndDate } from "#lib/shared/member-import.js";
+  import { formatDate } from "#lib/utils.js";
+  import {
+    analyzeRows,
+    getInvalidTypeIds,
+    optionalColumns,
+    parseImportCsv,
+    requiredColumns,
+    type ColumnError,
+  } from "#lib/shared/member-import.js";
 
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -72,19 +60,6 @@
   let unmatchedRows = $state<AnalyzedRow[]>([]);
   let unmatchedMemberships = $state<UnmatchedMembership[]>([]);
 
-  const requiredColumns = [
-    "firstNames",
-    "lastName",
-    "homeMunicipality",
-    "email",
-    "membershipTypeId",
-    "membershipStartDate",
-  ] as const;
-
-  const optionalColumns = ["isAllowedEmails"] as const;
-
-  const allKnownColumns = new Set<string>([...requiredColumns, ...optionalColumns]);
-
   // Helper to get localized membership type name
   function getTypeName(membershipTypeId: string) {
     const membershipType = data.membershipTypes.find((t) => t.id === membershipTypeId);
@@ -98,53 +73,6 @@
     return data.memberships.find(
       (m) => m.membershipTypeId === membershipTypeId && m.startTime.getTime() === startDate.getTime(),
     );
-  }
-
-  // Analyze rows against available memberships and categorize them.
-  function analyzeRows(rows: CsvRow[], memberships: typeof data.memberships) {
-    const matched: AnalyzedRow[] = [];
-    const unmatched: AnalyzedRow[] = [];
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- intentionally non-reactive to prevent infinite loops
-    const unmatchedKeys = new Map<string, UnmatchedMembership>();
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      if (!row) continue;
-
-      const startDate = new Date(row.membershipStartDate);
-      const membership = memberships.find(
-        (m) => m.membershipTypeId === row.membershipTypeId && m.startTime.getTime() === startDate.getTime(),
-      );
-
-      if (membership) {
-        matched.push({ ...row, rowIndex: i, matchedMembershipId: membership.id });
-      } else {
-        unmatched.push({ ...row, rowIndex: i });
-
-        const key = `${row.membershipTypeId}|${row.membershipStartDate}`;
-        const existing = unmatchedKeys.get(key);
-        if (existing) {
-          existing.rowCount++;
-        } else {
-          unmatchedKeys.set(key, {
-            key,
-            membershipTypeId: row.membershipTypeId,
-            startDate: row.membershipStartDate,
-            inferredEndDate: inferEndDate(row.membershipStartDate),
-            rowCount: 1,
-            status: "pending",
-          });
-        }
-      }
-    }
-
-    return {
-      matched,
-      unmatched,
-      unmatchedMemberships: Array.from(unmatchedKeys.values()).toSorted((a, b) =>
-        b.startDate.localeCompare(a.startDate),
-      ),
-    };
   }
 
   // Persist current analysis state to module-level storage so it survives
@@ -181,67 +109,12 @@
     unmatchedMemberships = [];
   }
 
-  function getColumnValidationErrors(fields: string[]): ValidationError[] {
-    const missingRequired = requiredColumns.filter((column) => !fields.includes(column));
-    const unknownFields = fields.filter((field) => !allKnownColumns.has(field));
-    const errors: ValidationError[] = [];
-
-    if (missingRequired.length > 0) {
-      errors.push({
-        row: 0,
-        message: $LL.admin.import.csvMissingColumns({ columns: missingRequired.join(", ") }),
-        code: "csv_columns_mismatch",
-      });
-    }
-
-    if (unknownFields.length > 0) {
-      errors.push({
-        row: 0,
-        message: $LL.admin.import.csvUnknownColumns({ columns: unknownFields.join(", ") }),
-        code: "csv_columns_mismatch",
-      });
-    }
-
-    return errors;
-  }
-
-  function formatRowValidationIssues(issues: v.BaseIssue<unknown>[]): string {
-    return issues
-      .map((issue) => `${issue.path?.map((pathItem) => pathItem.key).join(".") || "field"}: ${issue.message}`)
-      .join(", ");
-  }
-
-  function validateCsvRows(csvRows: unknown[]): { rows: CsvRow[]; errors: ValidationError[] } {
-    const rows: CsvRow[] = [];
-    const errors: ValidationError[] = [];
-
-    for (let i = 0; i < csvRows.length; i++) {
-      const rowData = csvRows[i] as Record<string, unknown>;
-      if (typeof rowData?.email === "string") {
-        rowData.email = normalizeEmail(rowData.email);
-      }
-
-      const validation = v.safeParse(csvRowSchema, rowData);
-      if (validation.success) {
-        rows.push(validation.output);
-      } else {
-        errors.push({ row: i + 1, message: formatRowValidationIssues(validation.issues) });
-      }
-    }
-
-    return { rows, errors };
-  }
-
-  function getInvalidTypeIds(rows: CsvRow[], typeIds: string[]): string[] {
-    const invalidTypes: string[] = [];
-
-    for (const row of rows) {
-      if (!typeIds.includes(row.membershipTypeId) && !invalidTypes.includes(row.membershipTypeId)) {
-        invalidTypes.push(row.membershipTypeId);
-      }
-    }
-
-    return invalidTypes;
+  function columnValidationError({ kind, columns }: ColumnError): ValidationError {
+    const message =
+      kind === "missing"
+        ? $LL.admin.import.csvMissingColumns({ columns: columns.join(", ") })
+        : $LL.admin.import.csvUnknownColumns({ columns: columns.join(", ") });
+    return { row: 0, message, code: "csv_columns_mismatch" };
   }
 
   function getInvalidTypeValidationError(invalidTypes: string[], typeIds: string[]): ValidationError | null {
@@ -267,24 +140,21 @@
   }
 
   async function readFile(file: File, membershipsSnapshot: typeof data.memberships, typeIdsSnapshot: string[]) {
-    const csvString = (await file.text()).trim();
-    const csv = Papa.parse(csvString, { header: true });
-    const columnErrors = getColumnValidationErrors(csv.meta.fields ?? []);
+    const csv = parseImportCsv(await file.text());
 
-    if (columnErrors.length > 0) {
-      validationErrors = columnErrors;
+    if (csv.columnErrors.length > 0) {
+      validationErrors = csv.columnErrors.map(columnValidationError);
       return;
     }
 
-    const rowValidation = validateCsvRows(csv.data);
     const invalidTypeError = getInvalidTypeValidationError(
-      getInvalidTypeIds(rowValidation.rows, typeIdsSnapshot),
+      getInvalidTypeIds(csv.rows, typeIdsSnapshot),
       typeIdsSnapshot,
     );
 
-    validRows = rowValidation.rows;
-    validationErrors = invalidTypeError ? [...rowValidation.errors, invalidTypeError] : rowValidation.errors;
-    applyRowAnalysis(rowValidation.rows, membershipsSnapshot);
+    validRows = csv.rows;
+    validationErrors = invalidTypeError ? [...csv.rowErrors, invalidTypeError] : csv.rowErrors;
+    applyRowAnalysis(csv.rows, membershipsSnapshot);
   }
 
   // Parse and analyze CSV when file changes.

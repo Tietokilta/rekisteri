@@ -29,7 +29,7 @@ export const GET: RequestHandler = async (event) => {
   if (!event.locals.session || !userHasAdminAccess(event.locals.user)) error(404, "Not found");
   const meeting = await db.query.meeting.findFirst({ where: { id: event.params.id } });
   if (!meeting) error(404, "Meeting not found");
-  const state = await getMeetingState(meeting.id, meeting.startsAt);
+  const state = await getMeetingState(db, meeting.id, meeting.startsAt);
   const LL = getLL("fi");
   const typeRows = await db.query.membershipType.findMany();
   const typeName = (id: string | null) =>
