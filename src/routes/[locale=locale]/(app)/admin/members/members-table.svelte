@@ -32,6 +32,7 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as NativeSelect from "#lib/components/ui/native-select/index.js";
   import { toast } from "svelte-sonner";
+  import { countSelectedMembersByStatus, isMembershipPeriodEnded } from "#lib/shared/member-bulk-actions.js";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
@@ -737,51 +738,11 @@
     return Object.keys(rowSelection).filter((id) => rowSelection[id]);
   }
 
-  // Check if a membership period has ended (endTime is in the past)
-  function isMembershipPeriodEnded(endTime: Date | null, now: Date = new Date()): boolean {
-    if (!endTime) return false;
-    return endTime < now;
-  }
-
   // Helper to get the count of selected members by status
   function getSelectedMembersByStatus() {
     const selectedIds = getSelectedMemberIds();
     const selectedRows = table.getRowModel().rows.filter((row) => selectedIds.includes(row.id));
-    const now = new Date();
-
-    const counts = {
-      awaitingApproval: 0,
-      active: 0,
-      awaitingPayment: 0,
-      resigned: 0,
-      rejected: 0,
-      eligibleForDeemResigned: 0,
-    };
-
-    for (const row of selectedRows) {
-      switch (row.original.status) {
-        case "awaiting_approval":
-          counts.awaitingApproval++;
-          break;
-        case "active":
-          counts.active++;
-          if (isMembershipPeriodEnded(row.original.membershipEndTime, now)) {
-            counts.eligibleForDeemResigned++;
-          }
-          break;
-        case "awaiting_payment":
-          counts.awaitingPayment++;
-          break;
-        case "resigned":
-          counts.resigned++;
-          break;
-        case "rejected":
-          counts.rejected++;
-          break;
-      }
-    }
-
-    return counts;
+    return countSelectedMembersByStatus(selectedRows.map((row) => row.original));
   }
 
   // Helper to format a member row as a display name
