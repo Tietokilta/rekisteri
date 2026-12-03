@@ -31,8 +31,10 @@ jobs:
       - name: Restore Nix store (saved on main only)
         uses: nix-community/cache-nix-action@42506e270a07908a6cb6f5ab7ba9b2e60056d6be
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
+          # Its own key: this job finishes first, and its small store would otherwise take the key the
+          # build job needs
+          primary-key: nix-check-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-check-${{ runner.os }}-
           save: ${{ github.ref == 'refs/heads/main' }}
       - name: nix flake check
         run: nix flake check --no-pure-eval --all-systems --accept-flake-config -L
@@ -148,21 +150,13 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres
-        env:
-          POSTGRES_USER: root
-          POSTGRES_PASSWORD: mysecretpassword
-          POSTGRES_DB: local
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
+      # Started here rather than as a service, so it boots during the build instead of before the job
+      - name: Start Postgres for the sanity check
+        run: >-
+          docker run -d --name postgres -p 5432:5432
+          -e POSTGRES_USER=root -e POSTGRES_PASSWORD=mysecretpassword -e POSTGRES_DB=local
+          postgres
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install Nix
         uses: nixbuild/nix-quick-install-action@ef2850366b5ded57dc77cad10392197c5ce70343
@@ -175,21 +169,23 @@ jobs:
       - name: Restore Nix store (saved on main only)
         uses: nix-community/cache-nix-action@42506e270a07908a6cb6f5ab7ba9b2e60056d6be
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
+          # Holds the pnpm deps and build inputs, so PRs restore them from main's cache
+          primary-key: nix-build-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-build-${{ runner.os }}-
           save: ${{ github.ref == 'refs/heads/main' }}
       - name: nix build
-        run: nix build . --accept-flake-config -L
+        run: nix build .#docker --accept-flake-config -L && cp -L result rekisteri-docker-image.tar.gz
       - name: Load Docker image
-        run: nix build .#docker --accept-flake-config -L && docker load < result
-      - name: Save Docker image as artifact
-        run: docker save rekisteri:latest | gzip > rekisteri-docker-image.tar.gz
+        run: docker load < rekisteri-docker-image.tar.gz
+      # Only the push job on main uses the image; it is already gzipped
       - name: Upload Docker image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: docker-image
           path: rekisteri-docker-image.tar.gz
           retention-days: 1
+          compression-level: 0
       - name: Sanity check - Start app with migrations
         run: |
           # Run container in background with database connection
