@@ -9,7 +9,7 @@ import type { CsvRow } from "#lib/shared/member-import.js";
 
 type Executor = PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>;
 
-const IMPORT_BATCH_SIZE = 500;
+export const IMPORT_BATCH_SIZE = 500;
 
 export type ImportError = { row: number; email: string; error: string };
 
