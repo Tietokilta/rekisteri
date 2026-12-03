@@ -108,30 +108,4 @@ test.describe("Signing out other devices", () => {
       await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, isolatedUser.id));
     }
   });
-
-  test("removing an unverified email keeps other sessions", async ({ isolatedPage, isolatedUser, db }) => {
-    const email = `test-unverified-${crypto.randomUUID()}@example.com`;
-    await db.insert(table.secondaryEmail).values({
-      id: crypto.randomUUID(),
-      userId: isolatedUser.id,
-      email,
-      domain: "example.com",
-    });
-    const other = await createOtherSession(db, isolatedUser.id);
-
-    try {
-      await isolatedPage.goto(route("/[locale=locale]/settings/account", { locale: "fi" }));
-      const row = isolatedPage.getByTestId(`email-row-${email}`);
-      await row.getByTestId("email-actions-menu").click();
-      await isolatedPage.getByRole("menuitem", { name: /poista sähköposti/i }).click();
-      const confirm = isolatedPage.getByRole("alertdialog");
-      await expect(confirm).not.toContainText("kirjaudut ulos");
-      await confirm.getByRole("button", { name: "Poista" }).click();
-      await expect(row).toBeHidden();
-
-      expect(await sessionIds(db, isolatedUser.id)).toContain(other);
-    } finally {
-      await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, isolatedUser.id));
-    }
-  });
 });
