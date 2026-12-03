@@ -67,7 +67,7 @@ export async function createClient(
 }
 
 /** Minimal cookie jar: enough for the provider's own cookies and the Rekisteri session cookie. */
-export class CookieJar {
+class CookieJar {
   private cookies = new Map<string, string>();
 
   set(name: string, value: string) {
