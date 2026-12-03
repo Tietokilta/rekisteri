@@ -201,11 +201,15 @@
       purchasable: purchasableByType.get(membership.membershipTypeId ?? "") ?? true,
     };
   }
-  const notRenewedIds = $derived(
-    new Set(
-      data
-        .filter((row) => isNotRenewed(toRenewalEntry(row), row.allMemberships.map(toRenewalEntry)))
-        .map((row) => row.id),
+  // Each table row's member ids that are up for the round. A row shows the holder's primary membership,
+  // which can be a newer one such as an unpaid checkout, so every membership of the holder is checked
+  const notRenewedByRow = $derived(
+    new Map(
+      data.flatMap((row) => {
+        const entries = row.allMemberships.map(toRenewalEntry);
+        const ids = entries.filter((entry) => isNotRenewed(entry, entries)).map((entry) => entry.id);
+        return ids.length > 0 ? [[row.id, ids] as const] : [];
+      }),
     ),
   );
   const renewalCheckUsers = $derived(new Set(renewalCheckUserIds));
@@ -585,7 +589,7 @@
   };
 
   const statusFilterFn = (row: TanStackRow<typeof features, MemberRow>, columnId: string, filterValue: string) =>
-    filterValue === NOT_RENEWED ? notRenewedIds.has(row.id) : row.getValue(columnId) === filterValue;
+    filterValue === NOT_RENEWED ? notRenewedByRow.has(row.id) : row.getValue(columnId) === filterValue;
 
   // Column definitions
   const columns = $derived<ColumnDef<typeof features, MemberRow>[]>([
@@ -772,7 +776,7 @@
     const selectedIds = getSelectedMemberIds();
     const selectedRows = table.getRowModel().rows.filter((row) => selectedIds.includes(row.id));
     return countSelectedMembersByStatus(
-      selectedRows.map((row) => ({ ...row.original, notRenewed: notRenewedIds.has(row.id) })),
+      selectedRows.map((row) => ({ ...row.original, notRenewed: notRenewedByRow.has(row.id) })),
     );
   }
 
@@ -811,9 +815,9 @@
     const selectedIds = getSelectedMemberIds();
     const eligible = table
       .getRowModel()
-      .rows.filter((row) => selectedIds.includes(row.id) && notRenewedIds.has(row.id));
+      .rows.filter((row) => selectedIds.includes(row.id) && notRenewedByRow.has(row.id));
     return {
-      ids: eligible.map((row) => row.id),
+      ids: eligible.flatMap((row) => notRenewedByRow.get(row.id) ?? []),
       names: eligible.map((row) => formatMemberName(row.original)),
       checkFirst: eligible.map((row) => row.original.userId !== null && renewalCheckUsers.has(row.original.userId)),
     };
