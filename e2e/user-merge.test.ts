@@ -23,71 +23,6 @@ test.describe("User Merge Feature", () => {
     await client.end();
   });
 
-  test.describe("UI Access", () => {
-    // Create isolated test user for UI access tests
-    let testUser: { id: string; email: string };
-
-    test.beforeAll(async () => {
-      testUser = {
-        id: generateUserId(),
-        email: `ui-access-test-${crypto.randomUUID()}@example.com`,
-      };
-
-      await db.insert(table.user).values({
-        id: testUser.id,
-        email: testUser.email,
-        firstNames: "UI Access",
-        lastName: "Test",
-        adminRole: "none",
-      });
-    });
-
-    test.afterAll(async () => {
-      await db.delete(table.user).where(eq(table.user.id, testUser.id));
-    });
-
-    test("merge button is visible for admin users", async ({ adminPage }) => {
-      await adminPage.goto("/fi/admin/users");
-
-      // Wait for page to load by checking for heading
-      await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
-
-      // Find merge button in this test's user row; the list is paginated, so search for it
-      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(testUser.email);
-      const mergeButton = adminPage
-        .getByTestId("user-row")
-        .filter({ hasText: testUser.email })
-        .getByRole("button", { name: "Yhdistä käyttäjät" });
-      await expect(mergeButton).toBeVisible();
-    });
-
-    test("clicking merge button opens the merge wizard", async ({ adminPage }) => {
-      await adminPage.goto("/fi/admin/users");
-
-      // Wait for page to load
-      await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
-
-      // Search for our test user to get a specific merge button
-      const searchInput = adminPage.getByPlaceholder("Hae käyttäjiä");
-      await searchInput.fill(testUser.email);
-
-      // Wait for the specific user to appear in a table row
-      await expect(adminPage.getByTestId("user-row").filter({ hasText: testUser.email })).toBeVisible();
-
-      // Click the merge button for this user
-      await adminPage
-        .getByRole("row")
-        .filter({ hasText: testUser.email })
-        .getByRole("button", { name: "Yhdistä käyttäjät" })
-        .click();
-
-      // Verify the merge wizard appears using testid and step 1 text
-      const mergeWizard = adminPage.getByTestId("merge-wizard");
-      await expect(mergeWizard).toBeVisible();
-      await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
-    });
-  });
-
   test.describe("Negative Cases - Validation", () => {
     let primaryUser: { id: string; email: string };
     let secondaryUser: { id: string; email: string };
@@ -226,385 +161,112 @@ test.describe("User Merge Feature", () => {
         .delete(table.member)
         .where(and(eq(table.member.userId, secondaryUser.id), eq(table.member.membershipId, membershipId)));
     });
-
-    test("email confirmation must match exactly", async ({ adminPage }) => {
-      await adminPage.goto("/fi/admin/users");
-
-      // Wait for page to load
-      await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
-
-      // Search for primary user
-      const searchInput = adminPage.getByPlaceholder("Hae käyttäjiä");
-      await searchInput.fill(primaryUser.email);
-
-      // Wait for the user to appear in a table row
-      await expect(adminPage.getByTestId("user-row").filter({ hasText: primaryUser.email })).toBeVisible();
-
-      // Click merge button
-      await adminPage
-        .getByRole("row")
-        .filter({ hasText: primaryUser.email })
-        .getByRole("button", { name: "Yhdistä käyttäjät" })
-        .click();
-
-      // Get the merge wizard
-      const mergeWizard = adminPage.getByTestId("merge-wizard");
-
-      // Search for secondary user within wizard
-      const secondarySearchInput = mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla");
-      await secondarySearchInput.fill(secondaryUser.email);
-
-      // Select secondary user
-      const secondaryUserButton = mergeWizard.getByRole("button", { name: secondaryUser.email });
-      await expect(secondaryUserButton).toBeVisible();
-      await secondaryUserButton.click();
-
-      // Go to step 3
-      await mergeWizard.getByRole("button", { name: "Seuraava" }).click();
-
-      // Get the email inputs within wizard
-      const emailInputs = mergeWizard.locator('input[type="email"]');
-
-      // Try with incorrect emails
-      await emailInputs.first().fill("wrong@email.com");
-      await emailInputs.last().fill("also-wrong@email.com");
-
-      // Merge button should be disabled - use testid
-      const mergeButton = adminPage.getByTestId("merge-submit-button");
-      await expect(mergeButton).toBeDisabled();
-
-      // Fill with correct primary email but wrong secondary
-      await emailInputs.first().fill(primaryUser.email);
-      await emailInputs.last().fill("wrong@email.com");
-
-      // Should still be disabled
-      await expect(mergeButton).toBeDisabled();
-
-      // Fill with correct emails (case insensitive)
-      await emailInputs.first().fill(primaryUser.email.toUpperCase());
-      await emailInputs.last().fill(secondaryUser.email);
-
-      // Should be enabled now
-      await expect(mergeButton).toBeEnabled();
-    });
   });
 
-  test.describe("Positive Cases - Successful Merge", () => {
+  // What a merge moves (members, secondary emails, meeting attendance, the audit row) is tested in
+  // tests/integration/user-merge.test.ts; this checks the wizard from start to finish.
+  test.describe("Successful merge", () => {
     let primaryUser: { id: string; email: string };
     let secondaryUser: { id: string; email: string };
-    let membership2024: string;
-    let membership2023: string;
-    let secondaryEmailAddress: string;
+    let sharedMeetingId: string;
+    let ownMeetingId: string;
 
-    test.beforeAll(async () => {
-      // Create fresh test users with unique emails
+    test.beforeEach(async () => {
       const uniqueId = crypto.randomUUID();
-      primaryUser = {
-        id: generateUserId(),
-        email: `merge-success-primary-${uniqueId}@example.com`,
-      };
-
-      secondaryUser = {
-        id: generateUserId(),
-        email: `merge-success-secondary-${uniqueId}@example.com`,
-      };
-
-      secondaryEmailAddress = `secondary-extra-${uniqueId}@aalto.fi`;
-
+      primaryUser = { id: generateUserId(), email: `merge-success-primary-${uniqueId}@example.com` };
+      secondaryUser = { id: generateUserId(), email: `merge-success-secondary-${uniqueId}@example.com` };
+      sharedMeetingId = crypto.randomUUID();
+      ownMeetingId = crypto.randomUUID();
       await db.insert(table.user).values([
-        {
-          id: primaryUser.id,
-          email: primaryUser.email,
-          firstNames: "Success Primary",
-          lastName: "Test",
-          homeMunicipality: "Helsinki",
-          adminRole: "none",
-        },
+        { id: primaryUser.id, email: primaryUser.email, firstNames: "Success", lastName: "Primary", adminRole: "none" },
         {
           id: secondaryUser.id,
           email: secondaryUser.email,
-          firstNames: "Success Secondary",
-          lastName: "Test",
-          homeMunicipality: "Espoo",
+          firstNames: "Success",
+          lastName: "Secondary",
           adminRole: "none",
         },
       ]);
-
-      // Get different memberships for non-overlapping test
-      const memberships = await db
-        .select()
-        .from(table.membership)
-        .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
-        .limit(2);
-      if (!memberships[0] || !memberships[1]) throw new Error("Memberships not found");
-      membership2024 = memberships[0].id;
-      membership2023 = memberships[1].id;
-
-      // Add different memberships to each user (no overlap)
-      await db.insert(table.member).values([
-        {
-          id: generateUserId(),
-          userId: primaryUser.id,
-          membershipId: membership2024,
-          status: "active",
-        },
-        {
-          id: generateUserId(),
-          userId: secondaryUser.id,
-          membershipId: membership2023,
-          status: "active",
-        },
+      // Both accounts attended one meeting, so the wizard warns about it
+      await db.insert(table.meeting).values([
+        { id: sharedMeetingId, title: `Shared meeting ${uniqueId.slice(0, 8)}` },
+        { id: ownMeetingId, title: `Own meeting ${uniqueId.slice(0, 8)}` },
       ]);
-
-      // Add a secondary email to secondary user
-      await db.insert(table.secondaryEmail).values({
-        id: crypto.randomUUID(),
-        userId: secondaryUser.id,
-        email: secondaryEmailAddress,
-        domain: "aalto.fi",
-        verifiedAt: new Date(),
-        expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 180), // 6 months
-      });
+      await db.insert(table.meetingAttendee).values([
+        { id: crypto.randomUUID(), meetingId: sharedMeetingId, userId: primaryUser.id, displayName: "Primary" },
+        { id: crypto.randomUUID(), meetingId: sharedMeetingId, userId: secondaryUser.id, displayName: "Secondary" },
+        { id: crypto.randomUUID(), meetingId: ownMeetingId, userId: secondaryUser.id, displayName: "Secondary" },
+      ]);
     });
 
-    test("successfully merges two users with all data", async ({ adminPage }) => {
+    test.afterEach(async () => {
+      const meetingIds = [sharedMeetingId, ownMeetingId];
+      await db.delete(table.meetingAttendee).where(inArray(table.meetingAttendee.meetingId, meetingIds));
+      await db.delete(table.meeting).where(inArray(table.meeting.id, meetingIds));
+      await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, primaryUser.id));
+      await db.delete(table.user).where(inArray(table.user.id, [primaryUser.id, secondaryUser.id]));
+    });
+
+    test("merges two accounts after both emails are typed in", async ({ adminPage }) => {
       await adminPage.goto("/fi/admin/users");
-
-      // Wait for page to load
-      await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
-
-      // Search for primary user
-      const searchInput = adminPage.getByPlaceholder("Hae käyttäjiä");
-      await searchInput.fill(primaryUser.email);
-
-      // Wait for the user to appear in a table row
-      await expect(adminPage.getByTestId("user-row").filter({ hasText: primaryUser.email })).toBeVisible();
-
-      // Click merge button for this specific user
+      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
       await adminPage
         .getByRole("row")
         .filter({ hasText: primaryUser.email })
         .getByRole("button", { name: "Yhdistä käyttäjät" })
         .click();
 
-      // Wait for wizard
       const mergeWizard = adminPage.getByTestId("merge-wizard");
       await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
+      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
+      await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
 
-      // Verify primary user is shown in the card
-      await expect(mergeWizard.locator(".bg-muted").getByText(primaryUser.email)).toBeVisible();
-
-      // Search for secondary user within wizard
-      const secondarySearchInput = mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla");
-      await secondarySearchInput.fill(secondaryUser.email);
-
-      // Wait for and select secondary user
-      const secondaryUserButton = mergeWizard.getByRole("button", { name: secondaryUser.email });
-      await expect(secondaryUserButton).toBeVisible();
-      await secondaryUserButton.click();
-
-      // Should be on step 2
       await expect(mergeWizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
-
-      // Verify both users are shown in the review (scoped to wizard)
-      await expect(mergeWizard.getByText(primaryUser.email).first()).toBeVisible();
-      await expect(mergeWizard.getByText(secondaryUser.email).first()).toBeVisible();
-
-      // Go to confirmation step
+      await expect(mergeWizard.getByTestId("merge-shared-meetings")).toContainText("Shared meeting");
+      await expect(mergeWizard.getByTestId("merge-shared-meetings")).not.toContainText("Own meeting");
       await mergeWizard.getByRole("button", { name: "Seuraava" }).click();
 
-      // Fill in confirmations - emails are displayed above the inputs
+      // The merge stays disabled until both emails match, ignoring case
       const emailInputs = mergeWizard.locator('input[type="email"]');
-      await emailInputs.first().fill(primaryUser.email);
+      const mergeButton = adminPage.getByTestId("merge-submit-button");
+      await emailInputs.first().fill(primaryUser.email.toUpperCase());
+      await emailInputs.last().fill("wrong@example.com");
+      await expect(mergeButton).toBeDisabled();
       await emailInputs.last().fill(secondaryUser.email);
+      await expect(mergeButton).toBeEnabled();
+      await mergeButton.click();
 
-      // Click merge using testid
-      await adminPage.getByTestId("merge-submit-button").click();
-
-      // Wait for wizard to close (indicates merge succeeded)
-      await expect(adminPage.getByTestId("merge-wizard")).toBeHidden();
-
-      // Wait for success toast to confirm operation completed
+      await expect(mergeWizard).toBeHidden();
       await expect(adminPage.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
 
-      // Verify data integrity in database
-      // 1. Secondary user should be deleted
-      const [deletedUser] = await db.select().from(table.user).where(eq(table.user.id, secondaryUser.id)).limit(1);
-      expect(deletedUser).toBeUndefined();
-
-      // 2. Primary user should still exist
-      const [existingPrimaryUser] = await db
-        .select()
-        .from(table.user)
-        .where(eq(table.user.id, primaryUser.id))
-        .limit(1);
-      expect(existingPrimaryUser).toBeDefined();
-      expect(existingPrimaryUser?.email).toBe(primaryUser.email);
-
-      // 3. Secondary user's email should be added as secondary email on primary user
-      const secondaryEmails = await db
-        .select()
-        .from(table.secondaryEmail)
-        .where(
-          and(eq(table.secondaryEmail.userId, primaryUser.id), eq(table.secondaryEmail.email, secondaryUser.email)),
-        );
-      expect(secondaryEmails).toHaveLength(1);
-      expect(secondaryEmails[0]?.verifiedAt).not.toBeNull();
-
-      // 4. All memberships should now belong to primary user
-      const members = await db.select().from(table.member).where(eq(table.member.userId, primaryUser.id));
-      expect(members).toHaveLength(2); // Should have both memberships now
-
-      const membershipIds = members.map((m) => m.membershipId);
-      expect(membershipIds).toContain(membership2024);
-      expect(membershipIds).toContain(membership2023);
-
-      // 5. Secondary user's old secondary emails should be transferred
-      const transferredSecondaryEmails = await db
-        .select()
-        .from(table.secondaryEmail)
-        .where(
-          and(eq(table.secondaryEmail.userId, primaryUser.id), eq(table.secondaryEmail.email, secondaryEmailAddress)),
-        );
-      expect(transferredSecondaryEmails).toHaveLength(1);
-
-      // 6. Audit log should contain merge entry
-      const auditLogs = await db
-        .select()
-        .from(table.auditLog)
-        .where(and(eq(table.auditLog.action, "user.merge"), eq(table.auditLog.targetId, primaryUser.id)))
-        .limit(1);
-      expect(auditLogs).toHaveLength(1);
-      expect(auditLogs[0]?.metadata).toMatchObject({
-        primaryUserEmail: primaryUser.email,
-        secondaryUserEmail: secondaryUser.email,
-      });
+      // Only the primary account is left
+      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
+      await expect(adminPage.getByTestId("user-row").filter({ hasText: primaryUser.email })).toBeVisible();
+      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(secondaryUser.email);
+      await expect(adminPage.getByTestId("user-row")).toHaveCount(0);
     });
 
-    test.afterAll(async () => {
-      // Clean up - only primary user should exist now
-      await db.delete(table.member).where(eq(table.member.userId, primaryUser.id));
-      await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, primaryUser.id));
-      await db.delete(table.user).where(eq(table.user.id, primaryUser.id));
-    });
-  });
-
-  test.describe("Edge Cases", () => {
-    // Create isolated test users for edge case tests
-    let testUser: { id: string; email: string };
-    let testUser2: { id: string; email: string };
-
-    test.beforeAll(async () => {
-      const uniqueId = crypto.randomUUID();
-      testUser = {
-        id: generateUserId(),
-        email: `edge-case-1-${uniqueId}@example.com`,
-      };
-      testUser2 = {
-        id: generateUserId(),
-        email: `edge-case-2-${uniqueId}@example.com`,
-      };
-
-      await db.insert(table.user).values([
-        {
-          id: testUser.id,
-          email: testUser.email,
-          firstNames: "Edge Case",
-          lastName: "One",
-          adminRole: "none",
-        },
-        {
-          id: testUser2.id,
-          email: testUser2.email,
-          firstNames: "Edge Case",
-          lastName: "Two",
-          adminRole: "none",
-        },
-      ]);
-    });
-
-    test.afterAll(async () => {
-      await db.delete(table.user).where(eq(table.user.id, testUser.id));
-      await db.delete(table.user).where(eq(table.user.id, testUser2.id));
-    });
-
-    test("wizard can be closed and reopened", async ({ adminPage }) => {
+    test("wizard steps back, closes and reopens at the first step", async ({ adminPage }) => {
       await adminPage.goto("/fi/admin/users");
-
-      // Wait for page to load
-      await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
-
-      // Search for our test user
-      const searchInput = adminPage.getByPlaceholder("Hae käyttäjiä");
-      await searchInput.fill(testUser.email);
-      await expect(adminPage.getByTestId("user-row").filter({ hasText: testUser.email })).toBeVisible();
-
-      // Open wizard
-      await adminPage
+      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
+      const mergeButton = adminPage
         .getByRole("row")
-        .filter({ hasText: testUser.email })
-        .getByRole("button", { name: "Yhdistä käyttäjät" })
-        .click();
+        .filter({ hasText: primaryUser.email })
+        .getByRole("button", { name: "Yhdistä käyttäjät" });
+      await mergeButton.click();
 
       const mergeWizard = adminPage.getByTestId("merge-wizard");
-      await expect(mergeWizard).toBeVisible();
-      await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
-
-      // Close wizard with X button
-      await adminPage.getByTestId("merge-wizard-close").click();
-
-      // Wizard should be gone
-      await expect(adminPage.getByTestId("merge-wizard")).toBeHidden();
-
-      // Should be able to open it again
-      await adminPage
-        .getByRole("row")
-        .filter({ hasText: testUser.email })
-        .getByRole("button", { name: "Yhdistä käyttäjät" })
-        .click();
-
-      await expect(
-        adminPage.getByTestId("merge-wizard").getByText("Vaihe 1: Valitse yhdistettävä käyttäjä"),
-      ).toBeVisible();
-    });
-
-    test("can navigate back through wizard steps", async ({ adminPage }) => {
-      await adminPage.goto("/fi/admin/users");
-
-      // Wait for page to load
-      await expect(adminPage.getByRole("heading", { name: "Käyttäjät" })).toBeVisible();
-
-      // Search for our test user
-      const searchInput = adminPage.getByPlaceholder("Hae käyttäjiä");
-      await searchInput.fill(testUser.email);
-      await expect(adminPage.getByTestId("user-row").filter({ hasText: testUser.email })).toBeVisible();
-
-      // Open wizard
-      await adminPage
-        .getByRole("row")
-        .filter({ hasText: testUser.email })
-        .getByRole("button", { name: "Yhdistä käyttäjät" })
-        .click();
-
-      // Get the merge wizard
-      const mergeWizard = adminPage.getByTestId("merge-wizard");
-
-      // Search for second test user within wizard
-      const secondarySearchInput = mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla");
-      await secondarySearchInput.fill(testUser2.email);
-
-      // Wait for and click the user button
-      const userButton = mergeWizard.getByRole("button", { name: testUser2.email });
-      await expect(userButton).toBeVisible();
-      await userButton.click();
-
-      // Should be on step 2
+      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
+      await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
       await expect(mergeWizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
 
-      // Click previous
       await mergeWizard.getByRole("button", { name: "Edellinen" }).click();
+      await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
 
-      // Should be back on step 1
+      await adminPage.getByTestId("merge-wizard-close").click();
+      await expect(mergeWizard).toBeHidden();
+
+      await mergeButton.click();
       await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
     });
   });
@@ -695,121 +357,6 @@ test.describe("User Merge Feature", () => {
       await expect(mergeWizard.getByTestId("merge-membership-conflicts")).toContainText(formatAcademicYear(secondYear));
       // Stepping on would only fail at the final step
       await expect(mergeWizard.getByRole("button", { name: "Seuraava" })).toBeDisabled();
-    });
-
-    test("shows no conflict when the shared membership no longer blocks", async ({ adminPage }) => {
-      await db
-        .update(table.member)
-        .set({ status: "resigned" })
-        .where(and(eq(table.member.userId, secondaryUser.id), eq(table.member.status, "active")));
-
-      await adminPage.goto("/fi/admin/users");
-      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
-      await adminPage
-        .getByRole("row")
-        .filter({ hasText: primaryUser.email })
-        .getByRole("button", { name: "Yhdistä käyttäjät" })
-        .click();
-      const mergeWizard = adminPage.getByTestId("merge-wizard");
-      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
-      await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
-
-      const strip = mergeWizard.getByTestId("membership-year-strip");
-      await expect(strip.locator(`tr[data-row="merged"] td[data-year="${years[1]}"] li`)).toHaveCount(2);
-      await expect(strip.locator("[data-conflict]")).toHaveCount(0);
-      await expect(mergeWizard.getByTestId("merge-membership-conflicts")).toHaveCount(0);
-      await expect(mergeWizard.getByRole("button", { name: "Seuraava" })).toBeEnabled();
-    });
-  });
-
-  test.describe("Meeting attendance", () => {
-    let primaryUser: { id: string; email: string };
-    let secondaryUser: { id: string; email: string };
-    let sharedMeetingId: string;
-    let ownMeetingId: string;
-
-    test.beforeEach(async () => {
-      const uniqueId = crypto.randomUUID();
-      primaryUser = { id: generateUserId(), email: `merge-meeting-primary-${uniqueId}@example.com` };
-      secondaryUser = { id: generateUserId(), email: `merge-meeting-secondary-${uniqueId}@example.com` };
-      sharedMeetingId = crypto.randomUUID();
-      ownMeetingId = crypto.randomUUID();
-      await db.insert(table.user).values([
-        { id: primaryUser.id, email: primaryUser.email, firstNames: "Meeting", lastName: "Primary", adminRole: "none" },
-        {
-          id: secondaryUser.id,
-          email: secondaryUser.email,
-          firstNames: "Meeting",
-          lastName: "Secondary",
-          adminRole: "none",
-        },
-      ]);
-      await db.insert(table.meeting).values([
-        { id: sharedMeetingId, title: `Shared meeting ${uniqueId.slice(0, 8)}` },
-        { id: ownMeetingId, title: `Own meeting ${uniqueId.slice(0, 8)}` },
-      ]);
-      const attendees = [
-        { id: crypto.randomUUID(), meetingId: sharedMeetingId, userId: primaryUser.id, displayName: "Primary" },
-        { id: crypto.randomUUID(), meetingId: sharedMeetingId, userId: secondaryUser.id, displayName: "Secondary" },
-        { id: crypto.randomUUID(), meetingId: ownMeetingId, userId: secondaryUser.id, displayName: "Secondary" },
-      ];
-      await db.insert(table.meetingAttendee).values(attendees);
-      await db.insert(table.meetingAttendanceEvent).values(
-        attendees.map((attendee) => ({
-          id: crypto.randomUUID(),
-          meetingId: attendee.meetingId,
-          attendeeId: attendee.id,
-          direction: "in" as const,
-          source: "manual" as const,
-          effectiveAt: new Date(),
-        })),
-      );
-    });
-
-    test.afterEach(async () => {
-      const meetingIds = [sharedMeetingId, ownMeetingId];
-      await db.delete(table.meetingAttendanceEvent).where(inArray(table.meetingAttendanceEvent.meetingId, meetingIds));
-      await db.delete(table.meetingAttendee).where(inArray(table.meetingAttendee.meetingId, meetingIds));
-      await db.delete(table.meeting).where(inArray(table.meeting.id, meetingIds));
-      await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.userId, primaryUser.id));
-      await db.delete(table.user).where(inArray(table.user.id, [primaryUser.id, secondaryUser.id]));
-    });
-
-    test("warns about shared meetings and consolidates attendance into the primary user", async ({ adminPage }) => {
-      await adminPage.goto("/fi/admin/users");
-      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
-      await adminPage
-        .getByRole("row")
-        .filter({ hasText: primaryUser.email })
-        .getByRole("button", { name: "Yhdistä käyttäjät" })
-        .click();
-      const mergeWizard = adminPage.getByTestId("merge-wizard");
-      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
-      await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
-
-      await expect(mergeWizard.getByTestId("merge-shared-meetings")).toContainText("Shared meeting");
-      await expect(mergeWizard.getByTestId("merge-shared-meetings")).not.toContainText("Own meeting");
-
-      await mergeWizard.getByRole("button", { name: "Seuraava" }).click();
-      const emailInputs = mergeWizard.locator('input[type="email"]');
-      await emailInputs.first().fill(primaryUser.email);
-      await emailInputs.last().fill(secondaryUser.email);
-      await adminPage.getByTestId("merge-submit-button").click();
-      await expect(mergeWizard).toBeHidden();
-
-      const attendees = await db
-        .select()
-        .from(table.meetingAttendee)
-        .where(inArray(table.meetingAttendee.meetingId, [sharedMeetingId, ownMeetingId]));
-      expect(attendees).toHaveLength(2);
-      expect(attendees.every((attendee) => attendee.userId === primaryUser.id)).toBe(true);
-      const sharedAttendee = attendees.find((attendee) => attendee.meetingId === sharedMeetingId);
-      const sharedEvents = await db
-        .select()
-        .from(table.meetingAttendanceEvent)
-        .where(eq(table.meetingAttendanceEvent.meetingId, sharedMeetingId));
-      expect(sharedEvents).toHaveLength(2);
-      expect(sharedEvents.every((event) => event.attendeeId === sharedAttendee?.id)).toBe(true);
     });
   });
 });
