@@ -8,7 +8,6 @@
     createPaginatedRowModel,
     createSortedRowModel,
     createTable,
-    filterFn_equals,
     globalFilteringFeature,
     rowPaginationFeature,
     rowSelectionFeature,
@@ -580,13 +579,18 @@
     return statusLabels[status];
   }
 
-  // Custom filter function for year
-  const yearFilterFn = (row: TanStackRow<typeof features, MemberRow>, columnId: string, filterValue: string) => {
-    const startTime = row.getValue(columnId) as Date | null;
-    if (!startTime) return false;
-    const year = startTime.getFullYear().toString();
-    return year === filterValue;
-  };
+  // With "not renewed", year and type match the lapsed memberships rather than the holder's newest one
+  function filteredMemberships(row: TanStackRow<typeof features, MemberRow>): MembershipData[] {
+    if (selectedStatus !== NOT_RENEWED) return [row.original];
+    const ids = notRenewedByRow.get(row.id) ?? [];
+    return row.original.allMemberships.filter((m) => ids.includes(m.id));
+  }
+
+  const yearFilterFn = (row: TanStackRow<typeof features, MemberRow>, _columnId: string, filterValue: string) =>
+    filteredMemberships(row).some((m) => m.membershipStartTime?.getFullYear().toString() === filterValue);
+
+  const typeFilterFn = (row: TanStackRow<typeof features, MemberRow>, _columnId: string, filterValue: string) =>
+    filteredMemberships(row).some((m) => m.membershipTypeId === filterValue);
 
   const statusFilterFn = (row: TanStackRow<typeof features, MemberRow>, columnId: string, filterValue: string) =>
     filterValue === NOT_RENEWED ? notRenewedByRow.has(row.id) : row.getValue(columnId) === filterValue;
@@ -627,7 +631,7 @@
       header: $LL.admin.members.table.membershipType(),
       cell: ({ row }) => getLocalizedTypeName(row.original.membershipTypeName),
       enableSorting: true,
-      filterFn: filterFn_equals,
+      filterFn: typeFilterFn,
     },
     {
       accessorKey: "status",
@@ -774,7 +778,7 @@
   // Helper to get the count of selected members by status
   function getSelectedMembersByStatus() {
     const selectedIds = getSelectedMemberIds();
-    const selectedRows = table.getRowModel().rows.filter((row) => selectedIds.includes(row.id));
+    const selectedRows = table.getFilteredRowModel().rows.filter((row) => selectedIds.includes(row.id));
     const now = new Date();
     return countSelectedMembersByStatus(
       selectedRows.map((row) => ({
@@ -802,7 +806,7 @@
   function getSelectedApprovableMembers(): { ids: string[]; names: string[] } {
     const selectedIds = getSelectedMemberIds();
     const eligible = table
-      .getRowModel()
+      .getFilteredRowModel()
       .rows.filter(
         (row) =>
           selectedIds.includes(row.id) &&
@@ -821,7 +825,7 @@
   function getSelectedDeemResignedMembers(): { ids: string[]; names: string[]; checkFirst: boolean[] } {
     const selectedIds = getSelectedMemberIds();
     const eligible = table
-      .getRowModel()
+      .getFilteredRowModel()
       .rows.filter((row) => selectedIds.includes(row.id) && notRenewedByRow.has(row.id));
     return {
       ids: eligible.flatMap((row) => notRenewedByRow.get(row.id) ?? []),

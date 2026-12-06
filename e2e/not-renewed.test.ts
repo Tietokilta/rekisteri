@@ -11,7 +11,7 @@ type RoundPeople = Record<"lapsed" | "switched" | "honorary" | "pending" | "laps
  * People for one §8 round, named by a tag the test searches for. Values are their emails, and the
  * last name of each is the tag. Teardown deletes only the rows created here.
  */
-const test = dbTest.extend<{ round: { tag: string; emails: RoundPeople } }>({
+const test = dbTest.extend<{ round: { tag: string; endedYear: string; emails: RoundPeople } }>({
   round: async ({ db }, use) => {
     const tag = `not-renewed-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date();
@@ -91,6 +91,7 @@ const test = dbTest.extend<{ round: { tag: string; emails: RoundPeople } }>({
 
     await use({
       tag,
+      endedYear: ended.startTime.getFullYear().toString(),
       emails: {
         lapsed: users.lapsed.email,
         switched: users.switched.email,
@@ -123,7 +124,7 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   adminPage,
   round,
 }) => {
-  const { tag, emails } = round;
+  const { tag, endedYear, emails } = round;
   const rowOf = (email: string) => adminPage.getByRole("row").filter({ hasText: email });
   await adminPage.goto("/fi/admin/members");
   await expect(adminPage.getByRole("heading", { name: "Jäsenrekisteri" })).toBeVisible();
@@ -137,6 +138,12 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await expect(rowOf(emails.switched)).toBeHidden();
   await expect(rowOf(emails.honorary)).toBeHidden();
   await expect(rowOf(emails.lapsedOtherAccount)).toBeHidden();
+
+  // The year filter matches the lapsed period, though the unpaid checkout is the newer row
+  await adminPage.getByRole("button", { name: endedYear, exact: true }).click();
+  await expect(rowOf(emails.pending)).toBeVisible();
+  await expect(rowOf(emails.lapsed)).toBeVisible();
+  await adminPage.getByRole("button", { name: "Kaikki" }).first().click();
 
   // Selecting everyone also picks up the honorary and switched members, whose ended rows the dialog skips
   await adminPage.getByRole("button", { name: "Kaikki" }).nth(2).click();
