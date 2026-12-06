@@ -10,12 +10,10 @@ import {
   startSecondaryEmailVerification,
   switchToEmailOwner,
 } from "#lib/server/auth/email-verification.js";
+import { isStudentEmail, STUDENT_EMAIL_DOMAIN } from "#lib/server/auth/secondary-email.js";
 import { getLL } from "#lib/server/i18n.js";
 import { route } from "#lib/ROUTES.js";
 import { resolveNext } from "#lib/utils/next.js";
-
-// The only domain verified inline for now (student status)
-const STUDENT_EMAIL_DOMAIN = "aalto.fi";
 
 // Same limit as adding emails in settings: 10 per user per hour
 const isRateLimitDisabled = dev || env.UNSAFE_DISABLE_RATE_LIMITS;
@@ -34,7 +32,7 @@ export const sendStudentEmailCode = form(
       error(401, LL.error.notAuthenticated());
     }
 
-    if (!email.endsWith(`@${STUDENT_EMAIL_DOMAIN}`)) {
+    if (!isStudentEmail(email)) {
       return invalid(issue.email(LL.emailVerification.wrongDomain({ domain: STUDENT_EMAIL_DOMAIN })));
     }
 
