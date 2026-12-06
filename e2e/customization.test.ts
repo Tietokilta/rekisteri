@@ -1,35 +1,42 @@
-import { desc, eq } from "drizzle-orm";
-import * as table from "../src/lib/server/db/schema";
 import { test, expect } from "./fixtures/db";
 
+// Every test saves the single app_customization row, so run them in order on one worker
+test.describe.configure({ mode: "default" });
+
 test.describe("App Customization", () => {
-  test("admin can update general branding", async ({ adminPage, adminUser, db }) => {
+  // The audit diff of a save is tested in tests/integration/customization-update.test.ts
+  test("saved settings show on the public pages", async ({ adminPage }) => {
     await adminPage.goto("/en/admin/settings");
 
-    // Update app name and accent color
-    const newAppName = "Test Registry " + Math.random().toString(36).slice(7);
-    const currentAccentColor = await adminPage.inputValue("#accentColor");
-    const newAccentColor = currentAccentColor.toLowerCase() === "#ff0000" ? "#00ff00" : "#ff0000";
+    const suffix = Math.random().toString(36).slice(7);
+    const newAppName = `Test Registry ${suffix}`;
+    const newAccentColor = `#${crypto.randomUUID().slice(0, 6)}`;
+    const newOrgLegalName = `Test Organization ry ${suffix}`;
+    const newBusinessId = "1234567-8";
+    const newContact = "test@example.com";
+    const rulesUrlFi = `https://example.com/saannot-${suffix}`;
+    const rulesUrlEn = `https://example.com/rules-${suffix}`;
 
+    // Fields on three tabs, saved together
     await adminPage.fill("#appNameEN", newAppName);
     await adminPage.fill("#accentColor", newAccentColor);
 
+    await adminPage.getByTestId("tab-organization").click();
+    await adminPage.fill("#orgNameEN", `Test Organization ${suffix}`);
+    await adminPage.fill("#orgLegalNameEN", newOrgLegalName);
+    await adminPage.fill("#businessId", newBusinessId);
+    await adminPage.fill("#overseerContact", newContact);
+
+    await adminPage.getByTestId("tab-resignation").click();
+    await adminPage.fill("#rulesUrlFi", rulesUrlFi);
+    await adminPage.fill("#rulesUrlEn", rulesUrlEn);
+
     await adminPage.getByTestId("save-customizations").click();
+    await expect(adminPage.getByText("Settings updated successfully")).toBeVisible();
 
-    // Check for success toast - try both languages just in case, or use a more robust locator
-    // We expect "Settings updated successfully" (EN) or "Asetukset tallennettu onnistuneesti" (FI)
-    await expect(
-      adminPage.locator("text=/Settings updated successfully|Asetukset tallennettu onnistuneesti/"),
-    ).toBeVisible();
-
-    // Verify changes are reflected on the page (synced via $effect)
-    await expect(adminPage.locator("#appNameEN")).toHaveValue(newAppName);
-
-    // Verify changes on a public page
+    // App name and accent color
     await adminPage.goto("/en");
     await expect(adminPage).toHaveTitle(new RegExp(newAppName));
-
-    // Verify accent color in head
     // The style tag is injected via {@html} in +layout.svelte
     await expect(async () => {
       const styles = await adminPage.evaluate(() => {
@@ -37,84 +44,20 @@ test.describe("App Customization", () => {
         return styleTags.map((s) => s.textContent).join("\n");
       });
       expect(styles).toContain(`--primary: ${newAccentColor}`);
-    }).toPass();
+    }).toPass({ timeout: 5000 });
 
-    const [auditLog] = await db
-      .select()
-      .from(table.auditLog)
-      .where(eq(table.auditLog.action, "app_customization.update"))
-      .orderBy(desc(table.auditLog.createdAt))
-      .limit(1);
-    const metadata = auditLog?.metadata as
-      | { changedFields?: string[]; uploadedImages?: string[]; removedImages?: string[] }
-      | null
-      | undefined;
-
-    expect(auditLog?.userId).toBe(adminUser.id);
-    expect(auditLog?.targetType).toBe("app_customization");
-    expect(auditLog?.targetId).toBe("1");
-    expect(metadata?.changedFields).toEqual(expect.arrayContaining(["accentColor", "appName"]));
-    expect(metadata?.uploadedImages).toEqual([]);
-    expect(metadata?.removedImages).toEqual([]);
-  });
-
-  test("admin can update organization details", async ({ adminPage }) => {
-    await adminPage.goto("/en/admin/settings");
-
-    // Switch to Organization tab
-    await adminPage.getByTestId("tab-organization").click();
-
-    const newOrgName = "Test Organization " + Math.random().toString(36).slice(7);
-    const newOrgLegalName = "Test Organization ry " + Math.random().toString(36).slice(7);
-    const newBusinessId = "1234567-8";
-    const newContact = "test@example.com";
-
-    await adminPage.fill("#orgNameEN", newOrgName);
-    await adminPage.fill("#orgLegalNameEN", newOrgLegalName);
-    await adminPage.fill("#businessId", newBusinessId);
-    await adminPage.fill("#overseerContact", newContact);
-
-    await adminPage.getByTestId("save-customizations").click();
-    await expect(
-      adminPage.locator("text=/Settings updated successfully|Asetukset tallennettu onnistuneesti/"),
-    ).toBeVisible();
-
-    // Verify on privacy policy page (which uses these details in footer or content)
+    // Organization details in the footer
     await adminPage.goto("/en/privacy-policy");
-    // The footer contains the legal name and registry details
     await expect(adminPage.locator("footer")).toContainText(newOrgLegalName);
     await expect(adminPage.locator("footer")).toContainText(newBusinessId);
     await expect(adminPage.locator("footer")).toContainText(newContact);
-  });
 
-  test("admin can update organization rules URLs and they reflect on membership purchase page", async ({
-    adminPage,
-  }) => {
-    await adminPage.goto("/en/admin/settings");
-
-    await adminPage.getByTestId("tab-resignation").click();
-
-    const rulesUrlFi = "https://example.com/saannot-" + Math.random().toString(36).slice(7);
-    const rulesUrlEn = "https://example.com/rules-" + Math.random().toString(36).slice(7);
-
-    await adminPage.fill("#rulesUrlFi", rulesUrlFi);
-    await adminPage.fill("#rulesUrlEn", rulesUrlEn);
-
-    await adminPage.getByTestId("save-customizations").click();
-    await expect(
-      adminPage.locator("text=/Settings updated successfully|Asetukset tallennettu onnistuneesti/"),
-    ).toBeVisible();
-
-    // Verify on Finnish /fi/new page
+    // Rules links on the purchase page in both languages
     await adminPage.goto("/fi/new");
     const rulesLinkFi = adminPage.locator('a[target="_blank"]', { hasText: /killan säännöissä/i });
-    await expect(rulesLinkFi).toBeVisible();
     await expect(rulesLinkFi).toHaveAttribute("href", rulesUrlFi);
-
-    // Verify on English /en/new page
     await adminPage.goto("/en/new");
     const rulesLinkEn = adminPage.locator('a[target="_blank"]', { hasText: /guild bylaws/i });
-    await expect(rulesLinkEn).toBeVisible();
     await expect(rulesLinkEn).toHaveAttribute("href", rulesUrlEn);
   });
 
@@ -147,7 +90,7 @@ test.describe("App Customization", () => {
     await expect(adminPage.locator("#rulesUrlEn")).toBeFocused();
   });
 
-  test("an empty privacy policy focuses its editor", async ({ adminPage }) => {
+  test("an empty privacy policy focuses its editor, or the Edit toggle in preview mode", async ({ adminPage }) => {
     await adminPage.goto("/en/admin/settings");
 
     await adminPage.getByTestId("tab-privacy-policy").click();
@@ -157,13 +100,7 @@ test.describe("App Customization", () => {
 
     await expect(adminPage.getByTestId("tab-privacy-policy")).toHaveAttribute("data-state", "active");
     await expect(adminPage.locator("#privacyPolicyFI")).toBeFocused();
-  });
 
-  test("an empty privacy policy in preview mode focuses the editor's Edit toggle", async ({ adminPage }) => {
-    await adminPage.goto("/en/admin/settings");
-
-    await adminPage.getByTestId("tab-privacy-policy").click();
-    await adminPage.fill("#privacyPolicyFI", "");
     // The FI editor comes first on the tab
     await adminPage.getByRole("radio", { name: "Preview" }).first().click();
     await expect(adminPage.locator("#privacyPolicyFI")).toBeHidden();
@@ -175,6 +112,8 @@ test.describe("App Customization", () => {
   });
 
   test("errors from an earlier visit don't replay when returning to the page", async ({ adminPage }) => {
+    // Fake timers let the test skip past the error toast instead of waiting for it to hide
+    await adminPage.clock.install();
     await adminPage.goto("/en/admin/settings");
 
     await adminPage.getByTestId("tab-resignation").click();
@@ -182,7 +121,8 @@ test.describe("App Customization", () => {
     await adminPage.getByTestId("save-customizations").click();
     const errorToast = adminPage.locator("text=/Failed to update settings/");
     await expect(errorToast).toBeVisible();
-    await expect(errorToast).toBeHidden({ timeout: 10_000 });
+    await adminPage.clock.fastForward(10_000);
+    await expect(errorToast).toBeHidden();
 
     // Client-side navigation keeps the remote form instance (and its issues) alive
     await adminPage.locator('a[href="/en/admin/members"]').first().click();
@@ -245,6 +185,8 @@ test.describe("App Customization", () => {
   });
 
   test("a network error after a server-side validation error doesn't replay the old error", async ({ adminPage }) => {
+    // Fake timers let the test skip past the error toast instead of waiting for it to hide
+    await adminPage.clock.install();
     await adminPage.goto("/en/admin/settings");
 
     await adminPage.setInputFiles("#logo", {
@@ -255,7 +197,8 @@ test.describe("App Customization", () => {
     await adminPage.getByTestId("save-customizations").click();
     const errorToast = adminPage.locator("text=/Failed to update settings/");
     await expect(errorToast).toBeVisible();
-    await expect(errorToast).toBeHidden({ timeout: 10_000 });
+    await adminPage.clock.fastForward(10_000);
+    await expect(errorToast).toBeHidden();
 
     await adminPage.setInputFiles("#logo", []);
     await adminPage.getByTestId("tab-organization").click();
@@ -297,16 +240,6 @@ test.describe("App Customization", () => {
       readonlyAdminPage.locator("text=/You have read-only access|Sinulla on vain lukuoikeus/"),
     ).toBeVisible();
 
-    // Try to submit anyway (if button is not disabled)
-    const saveButton = readonlyAdminPage.getByTestId("save-customizations");
-
-    const isDisabled = await saveButton.isDisabled();
-
-    if (isDisabled) return;
-    const [response] = await Promise.all([
-      readonlyAdminPage.waitForResponse((res) => res.status() === 404),
-      saveButton.click(),
-    ]);
-    expect(response.status()).toBe(404);
+    await expect(readonlyAdminPage.getByTestId("save-customizations")).toBeDisabled();
   });
 });

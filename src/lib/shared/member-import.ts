@@ -75,7 +75,7 @@ export function inferEndDate(startDateStr: string): string {
   return endDate.toISOString().split("T", 1)[0] ?? "";
 }
 
-function getColumnValidationErrors(fields: string[]): ColumnError[] {
+export function getColumnValidationErrors(fields: string[]): ColumnError[] {
   const missingRequired = requiredColumns.filter((column) => !fields.includes(column));
   const unknownFields = fields.filter((field) => !allKnownColumns.has(field));
   const errors: ColumnError[] = [];
@@ -97,7 +97,7 @@ function formatRowValidationIssues(issues: v.BaseIssue<unknown>[]): string {
     .join(", ");
 }
 
-function validateCsvRows(csvRows: unknown[]): { rows: CsvRow[]; errors: RowError[] } {
+export function validateCsvRows(csvRows: unknown[]): { rows: CsvRow[]; errors: RowError[] } {
   const rows: CsvRow[] = [];
   const errors: RowError[] = [];
 

@@ -60,11 +60,8 @@ test.describe("Admin membership type correction", () => {
     await db.delete(table.membership).where(eq(table.membership.id, targetMembershipId));
   });
 
-  test("corrects an equal-priced membership and writes migration-ready audit metadata", async ({
-    adminPage,
-    adminUser,
-    db,
-  }) => {
+  // The audit metadata and every refusal are tested in tests/integration/member-admin-actions.test.ts
+  test("corrects an equal-priced membership", async ({ adminPage, db }) => {
     await adminPage.goto("/fi/admin/members");
     await adminPage.getByPlaceholder("Hae jäseniä").fill(email);
 
@@ -81,23 +78,5 @@ test.describe("Admin membership type correction", () => {
 
     const [updatedMember] = await db.select().from(table.member).where(eq(table.member.id, memberId));
     expect(updatedMember?.membershipId).toBe(targetMembershipId);
-
-    const [auditLog] = await db
-      .select()
-      .from(table.auditLog)
-      .where(and(eq(table.auditLog.action, "member.type_change"), eq(table.auditLog.targetId, memberId)));
-
-    expect(auditLog?.userId).toBe(adminUser.id);
-    expect(auditLog?.targetType).toBe("member");
-    expect(auditLog?.metadata).toMatchObject({
-      changeKind: "purchase_correction",
-      previousMembershipId: sourceMembershipId,
-      previousMembershipTypeId: "varsinainen-jasen",
-      previousStripePriceId: "price_equal_for_type_correction_test",
-      targetMembershipId,
-      targetMembershipTypeId: "ulkojasen",
-      targetStripePriceId: "price_equal_for_type_correction_test",
-      previousStatus: "awaiting_approval",
-    });
   });
 });

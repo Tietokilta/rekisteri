@@ -21,6 +21,10 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
 
+  // Spread tests within a file across workers too; files that need order opt out with
+  // test.describe.configure({ mode: "default" })
+  fullyParallel: true,
+
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "html" : "list",
 
