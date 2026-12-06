@@ -138,7 +138,7 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await expect(rowOf(emails.honorary)).toBeHidden();
   await expect(rowOf(emails.lapsedOtherAccount)).toBeHidden();
 
-  // Selecting everyone picks up the honorary member's ended row too
+  // Selecting everyone also picks up the honorary and switched members, whose ended rows the dialog skips
   await adminPage.getByRole("button", { name: "Kaikki" }).nth(2).click();
   await expect(rowOf(emails.honorary)).toBeVisible();
   await adminPage.getByTestId("select-all-checkbox").click();
@@ -147,7 +147,7 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await adminPage.getByTestId("bulk-deem-resigned-button").click();
   const dialog = adminPage.getByRole("alertdialog");
   await expect(dialog.getByTestId("deem-resigned-renewed-skipped")).toHaveText(
-    "1 valituista ohitetaan: jäsenyys on uusittu tai jäsen ei maksa jäsenmaksua (kunniajäsen).",
+    "2 valituista ohitetaan: jäsenyys on uusittu tai jäsen ei maksa jäsenmaksua (kunniajäsen).",
   );
   await expect(dialog.getByRole("listitem")).toHaveText([`Lapsed ${tag} (Tarkista ensin)`, `Pending ${tag}`]);
   await dialog.getByRole("button", { name: "Vahvista" }).click();

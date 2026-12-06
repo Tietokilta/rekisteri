@@ -775,8 +775,15 @@
   function getSelectedMembersByStatus() {
     const selectedIds = getSelectedMemberIds();
     const selectedRows = table.getRowModel().rows.filter((row) => selectedIds.includes(row.id));
+    const now = new Date();
     return countSelectedMembersByStatus(
-      selectedRows.map((row) => ({ ...row.original, notRenewed: notRenewedByRow.has(row.id) })),
+      selectedRows.map((row) => ({
+        status: row.original.status,
+        endedActive: row.original.allMemberships.some(
+          (m) => m.status === "active" && m.membershipEndTime !== null && m.membershipEndTime < now,
+        ),
+        notRenewed: notRenewedByRow.has(row.id),
+      })),
     );
   }
 
