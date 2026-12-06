@@ -210,8 +210,14 @@ describe("bulkMarkMembersResigned", () => {
       ["varsinainen2025", "active"],
       ["honoraryForever", "active"],
     ]);
+    // Resigned already, then renewed: skipped as resigned, not counted as renewed
+    const [alreadyResigned] = await holder([
+      ["varsinainen2025", "resigned"],
+      ["varsinainen2026", "active"],
+    ]);
     assert(lapsed && multiOld && multiLast && pendingEnded && pendingCheckout && renewed && switched && honorary);
-    const sent = [lapsed, multiOld, multiLast, pendingEnded, renewed, switched, honorary];
+    assert(alreadyResigned);
+    const sent = [lapsed, multiOld, multiLast, pendingEnded, renewed, switched, honorary, alreadyResigned];
     const resigned = [lapsed, multiOld, multiLast, pendingEnded];
 
     const result = await resign(sent);
@@ -227,6 +233,7 @@ describe("bulkMarkMembersResigned", () => {
       [renewed]: "active",
       [switched]: "active",
       [honorary]: "active",
+      [alreadyResigned]: "resigned",
     });
 
     const [entry] = await db

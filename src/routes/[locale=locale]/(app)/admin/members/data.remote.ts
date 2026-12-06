@@ -621,8 +621,12 @@ export const bulkMarkMembersResigned = command(bulkMemberIdsWithReasonSchema, as
   });
 
   // Renewers and honorary members aren't up for resignation, whatever the client sent
-  const renewedIds = await findRenewedOrExemptMemberIds(db, memberIds);
-  const validMembers = members.filter((m) => isValidTransition(m.status, "resigned") && !renewedIds.has(m.id));
+  const resignable = members.filter((m) => isValidTransition(m.status, "resigned"));
+  const renewedIds = await findRenewedOrExemptMemberIds(
+    db,
+    resignable.map((m) => m.id),
+  );
+  const validMembers = resignable.filter((m) => !renewedIds.has(m.id));
 
   if (validMembers.length === 0) {
     error(400, LL.admin.members.noMembersCanBeResigned());
