@@ -678,6 +678,12 @@ Terveisin,
         rejected: "Hylätty",
         awaitingApproval: "Odottaa hyväksyntää",
         awaitingPayment: "Odottaa maksua",
+        notRenewed: "Ei uusinut",
+        notRenewedHint:
+          "Aktiiviset jäsenet, joiden kausi on päättynyt eikä uutta jäsenyyttä ole aktiivisena tai hyväksyttävänä. Kunniajäsenet eivät näy.",
+        checkFirst: "Tarkista ensin",
+        checkFirstHint:
+          "Tilillä on yhdistämisehdotus, jossa vain toisella tilillä on tämän kauden jäsenyys. Jäsen on ehkä maksanut toisella tilillä.",
 
         // Column headers
         name: "Nimi",
@@ -736,6 +742,8 @@ Terveisin,
         confirmDeemResignedTitle: "Katso {count} jäsentä eronneeksi",
         confirmDeemResignedDescription:
           "Haluatko varmasti katsoa seuraavat jäsenet eronneiksi? Syy tallennetaan lokiin.",
+        deemResignedSkipsRenewed:
+          "{count} valituista ohitetaan: jäsenyys on uusittu tai jäsen ei maksa jäsenmaksua (kunniajäsen).",
         confirm: "Vahvista",
         cancel: "Peruuta",
 

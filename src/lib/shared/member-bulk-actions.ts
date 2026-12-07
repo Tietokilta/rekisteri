@@ -1,18 +1,19 @@
 import type { MemberStatus } from "./enums.js";
 
-type SelectedMember = { status: MemberStatus; membershipEndTime: Date | null };
-
-/** Whether a membership period has ended (its end time is in the past) */
-export function isMembershipPeriodEnded(endTime: Date | null, now: Date = new Date()): boolean {
-  if (!endTime) return false;
-  return endTime < now;
-}
+/**
+ * A selected table row: the status of the holder's primary membership, and two flags over all of the
+ * holder's memberships, since the primary one can be a newer row than the one that lapsed.
+ * `endedActive`: some active row's period has ended. `notRenewed`: such a row is up for the §8 round
+ * (see isNotRenewed in renewal.ts).
+ */
+type SelectedMember = { status: MemberStatus; endedActive: boolean; notRenewed: boolean };
 
 /**
  * Counts the selected members by status, deciding which bulk actions the toolbar offers: approve for
- * applications (awaiting approval or payment), deem resigned for active members whose period has ended.
+ * applications (awaiting approval or payment), deem resigned for members who didn't renew. `renewed` counts
+ * members with an ended active row who renewed or are honorary, which deem resigned skips.
  */
-export function countSelectedMembersByStatus(members: SelectedMember[], now: Date = new Date()) {
+export function countSelectedMembersByStatus(members: SelectedMember[]) {
   const counts = {
     awaitingApproval: 0,
     active: 0,
@@ -20,18 +21,18 @@ export function countSelectedMembersByStatus(members: SelectedMember[], now: Dat
     resigned: 0,
     rejected: 0,
     eligibleForDeemResigned: 0,
+    renewed: 0,
   };
 
   for (const member of members) {
+    if (member.notRenewed) counts.eligibleForDeemResigned++;
+    else if (member.endedActive) counts.renewed++;
     switch (member.status) {
       case "awaiting_approval":
         counts.awaitingApproval++;
         break;
       case "active":
         counts.active++;
-        if (isMembershipPeriodEnded(member.membershipEndTime, now)) {
-          counts.eligibleForDeemResigned++;
-        }
         break;
       case "awaiting_payment":
         counts.awaitingPayment++;
