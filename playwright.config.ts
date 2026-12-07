@@ -25,6 +25,9 @@ export default defineConfig({
   // test.describe.configure({ mode: "default" })
   fullyParallel: true,
 
+  // ubuntu-latest has 4 vCPUs; Playwright's 50% default (2) leaves the runner underused during I/O
+  ...(process.env.CI ? { workers: 4 } : {}),
+
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "html" : "list",
 
