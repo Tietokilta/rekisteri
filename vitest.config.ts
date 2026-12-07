@@ -1,5 +1,5 @@
 import { defineConfig, mergeConfig } from "vitest/config";
-import viteConfig from "./vite.config";
+import viteConfig from "./vite.config.ts";
 
 // Extends vite.config.ts so tests get the same SvelteKit options (remote functions, async Svelte)
 export default mergeConfig(

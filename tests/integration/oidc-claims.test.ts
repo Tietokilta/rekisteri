@@ -42,7 +42,10 @@ describe("OIDC claims per scope", () => {
     await server.db
       .insert(table.membership)
       .values({ id: membershipId, membershipTypeId: typeId, startTime: start, endTime: end });
-    await server.db.insert(table.member).values({ id: crypto.randomUUID(), userId, membershipId, status });
+    // Set createdAt from JS (ms precision) so it never exceeds new Date() within the same millisecond
+    await server.db
+      .insert(table.member)
+      .values({ id: crypto.randomUUID(), userId, membershipId, status, createdAt: new Date() });
   }
 
   /** Claims from the id_token, after checking userinfo returns the same ones. */
