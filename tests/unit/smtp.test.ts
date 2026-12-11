@@ -50,4 +50,21 @@ describe("SMTP mailer", () => {
     );
     expect(smtp.sendMail).toHaveBeenCalledTimes(messages.length);
   });
+
+  it("forwards AbortSignal to Nodemailer sendMail", async () => {
+    const controller = new AbortController();
+    await sendSmtpEmail({
+      to: "recipient@example.com",
+      subject: "Subject",
+      text: "Body",
+      signal: controller.signal,
+    });
+
+    expect(smtp.sendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        to: "recipient@example.com",
+        signal: controller.signal,
+      }),
+    );
+  });
 });
