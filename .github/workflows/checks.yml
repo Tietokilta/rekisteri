@@ -32,8 +32,8 @@ jobs:
         uses: nix-community/cache-nix-action@42506e270a07908a6cb6f5ab7ba9b2e60056d6be
         with:
           # Its own key: this job finishes first, and its small store would otherwise take the key the
-          # build job needs
-          primary-key: nix-check-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          # build job needs. Flake check only evaluates derivations, so its store depends only on flake.lock.
+          primary-key: nix-check-${{ runner.os }}-${{ hashFiles('**/flake.lock') }}
           restore-prefixes-first-match: nix-check-${{ runner.os }}-
           save: ${{ github.ref == 'refs/heads/main' }}
       - name: nix flake check
@@ -60,9 +60,6 @@ jobs:
       - name: Fallow
         run: pnpm fallow
 
-      - name: Generate i18n files
-        run: pnpm i18n:generate
-
       - name: Check (format, lint, type check)
         run: pnpm check
 
@@ -84,6 +81,21 @@ jobs:
           - name: passkeys
             args: --project passkeys --no-deps
     steps:
+      # Pull and boot Postgres and stripe-mock (version matches e2e/global-setup.ts) while setup runs
+      - name: Start test containers
+        id: containers
+        background: true
+        run: |
+          docker run -d --name postgres -p 5432:5432 \
+            -e POSTGRES_USER=root -e POSTGRES_PASSWORD=mysecretpassword -e POSTGRES_DB=local \
+            postgres:17-alpine \
+            -c fsync=off -c synchronous_commit=off -c full_page_writes=off &
+          pg_pid=$!
+          docker run -d --name stripe-mock -p 12111:12111 \
+            stripe/stripe-mock:v0.206.0 &
+          stripe_pid=$!
+          wait "$pg_pid"
+          wait "$stripe_pid"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
 
@@ -98,12 +110,12 @@ jobs:
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.PLAYWRIGHT_VERSION }}
+          key: playwright-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.PLAYWRIGHT_VERSION }}
 
-      - name: Install Chromium
+      - name: Install Chromium headless shell
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         timeout-minutes: 2
-        run: pnpm exec playwright install chromium
+        run: pnpm exec playwright install --only-shell chromium
 
       # One shard saves; the others would only race it for the same key
       - name: Save Playwright browsers
@@ -113,12 +125,16 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
+      - wait: containers
       - name: Test (e2e)
+        env:
+          E2E_DATABASE_URL: postgres://root:mysecretpassword@127.0.0.1:5432/local
+          E2E_STRIPE_API_URL: http://127.0.0.1:12111
         run: pnpm test:e2e ${{ matrix.args }}
 
       - name: Upload test results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: ${{ !cancelled() }}
+        if: ${{ failure() }}
         with:
           name: playwright-report-${{ strategy.job-index }}
           path: |
@@ -126,14 +142,36 @@ jobs:
             test-results/
           retention-days: 7
 
+      # A test that passed on retry leaves the job green; keep its trace (on-first-retry) as evidence
+      - name: Upload traces of retried tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ success() }}
+        with:
+          name: playwright-retry-traces-${{ strategy.job-index }}
+          path: test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7
+
   integration:
     name: integration tests
     runs-on: ubuntu-latest
     steps:
+      # Pull and boot Postgres while checkout and setup run
+      - name: Start Postgres
+        id: postgres
+        background: true
+        run: >-
+          docker run -d --name postgres -p 5432:5432
+          -e POSTGRES_USER=root -e POSTGRES_PASSWORD=mysecretpassword -e POSTGRES_DB=local
+          postgres:17-alpine
+          -c fsync=off -c synchronous_commit=off -c full_page_writes=off
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
 
+      - wait: postgres
       - name: Test (integration)
+        env:
+          TEST_POSTGRES_URL: postgres://root:mysecretpassword@127.0.0.1:5432/local
         run: pnpm test:integration
 
   # Required status check: passes only when every check job passed
@@ -191,10 +229,34 @@ jobs:
           else
             nix build .#default.pnpmDeps -L
           fi
-      - name: nix build
-        run: nix build .#docker --accept-flake-config -L && cp -L result rekisteri-docker-image.tar.gz
-      - name: Load Docker image
-        run: docker load < rekisteri-docker-image.tar.gz
+      # PRs only load the image for the sanity check, so stream it uncompressed into docker load
+      - name: Build and load Docker image
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        run: |
+          stream=$(nix build .#docker.stream --accept-flake-config --no-link --print-out-paths -L)
+          "$stream" | docker load
+      # Pushes on main also upload the gzipped tarball for release.yml to publish
+      - name: Build and load Docker image (release artifact)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          img=$(nix build .#docker --accept-flake-config --no-link --print-out-paths -L)
+          cp "$img" rekisteri-docker-image.tar.gz
+          docker load < "$img"
+      # Keep flake inputs (nixpkgs, systems) and build inputs live across cache-nix-action's GC
+      # without rooting the commit-specific rekisteri.tar.gz tarball
+      - name: Pin Nix cache roots
+        if: github.ref == 'refs/heads/main' && steps.nix-cache.outputs.hit-primary-key != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/nix-gcroots"
+          nix build .#docker.stream --accept-flake-config --out-link "$RUNNER_TEMP/nix-gcroots/stream"
+          # Separate assignments, so a failing nix or jq fails the step instead of pinning nothing
+          archive=$(nix flake archive --json)
+          paths=$(jq -r '.inputs | .. | objects | .path? // empty' <<<"$archive")
+          while IFS= read -r p; do
+            if [ -n "$p" ]; then
+              nix-store --add-root "$RUNNER_TEMP/nix-gcroots/$(basename "$p")" --indirect --realise "$p" >/dev/null
+            fi
+          done <<<"$paths"
       # Only the push job on main uses the image; it is already gzipped
       - name: Upload Docker image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -228,7 +290,7 @@ jobs:
           # Wait for app to start (migrations + server startup)
           # The startup script should fail fast if migrations fail
           echo "Waiting for app to start..."
-          for i in {1..30}; do
+          for _ in {1..30}; do
             if docker logs rekisteri-test 2>&1 | grep -q "Listening on"; then
               echo "✓ App started successfully!"
               docker logs rekisteri-test

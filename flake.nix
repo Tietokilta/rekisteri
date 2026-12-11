@@ -20,8 +20,8 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          nodejs = pkgs.nodejs_26;
-          pnpm = pkgs.pnpm_12.override { nodejs-slim = pkgs.nodejs-slim_26; };
+          nodejs = pkgs.nodejs-slim_26;
+          pnpm = pkgs.pnpm_12.override { nodejs-slim = nodejs; };
 
           default = pkgs.stdenv.mkDerivation (finalAttrs: {
             pname = "rekisteri";
@@ -57,10 +57,11 @@
               hash = "sha256-nQdIrkxI5lL0x5knJzKM6D3E9OGMpFIODFa4GFx23wA=";
             };
 
-            # The output is JS and node_modules without ELF files, so skip the fixup passes that scan
-            # every one of its ~60k files (about 20 s)
+            # The output is JS and node_modules without ELF files, and makeWrapper already writes
+            # the Nix bash path on $out/bin/rekisteri, so skip fixup passes that walk node_modules
             dontStrip = true;
             dontPatchELF = true;
+            dontPatchShebangs = true;
             noAuditTmpdir = true;
 
             installPhase = ''

@@ -1,4 +1,5 @@
-import { chromium, type FullConfig } from "@playwright/test";
+import type { FullConfig } from "@playwright/test";
+import fs from "node:fs";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as table from "#lib/server/db/schema.js";
@@ -42,25 +43,37 @@ async function setUp(cleanups: Cleanup[]) {
   }
   const baseURL = `http://localhost:${port}`;
 
-  console.log("✓ Starting test database and Stripe mock containers and building app...");
+  const externalDbUrl = process.env.E2E_DATABASE_URL;
+  const externalStripeUrl = process.env.E2E_STRIPE_API_URL;
+
+  console.log("✓ Preparing test database, Stripe mock, and app build...");
   const [started, stripeStarted, build] = await Promise.allSettled([
-    new PostgreSqlContainer("postgres:17-alpine").start(),
+    externalDbUrl
+      ? waitForPostgres(externalDbUrl).then(() => ({ url: externalDbUrl, stop: undefined }))
+      : new PostgreSqlContainer("postgres:17-alpine")
+          .start()
+          .then((container) => ({ url: container.getConnectionUri(), stop: () => container.stop() })),
     // Official Stripe API mock, so tests need no Stripe key. It returns fixture
     // data for any ID (e.g. every price is a 20.00 USD "T-shirt").
-    new GenericContainer("stripe/stripe-mock:v0.206.0")
-      .withExposedPorts(12_111)
-      .withWaitStrategy(Wait.forListeningPorts())
-      .start(),
+    externalStripeUrl
+      ? waitForHttp(externalStripeUrl).then(() => ({ url: externalStripeUrl, stop: undefined }))
+      : new GenericContainer("stripe/stripe-mock:v0.206.0")
+          .withExposedPorts(12_111)
+          .withWaitStrategy(Wait.forListeningPorts())
+          .start()
+          .then((container) => ({
+            url: `http://${container.getHost()}:${container.getMappedPort(12_111)}`,
+            stop: () => container.stop(),
+          })),
     run("pnpm", ["build"]),
   ]);
-  if (started.status === "fulfilled") cleanups.push(() => started.value.stop());
-  if (stripeStarted.status === "fulfilled") cleanups.push(() => stripeStarted.value.stop());
+  if (started.status === "fulfilled" && started.value.stop) cleanups.push(started.value.stop);
+  if (stripeStarted.status === "fulfilled" && stripeStarted.value.stop) cleanups.push(stripeStarted.value.stop);
   if (started.status === "rejected") throw started.reason;
   if (stripeStarted.status === "rejected") throw stripeStarted.reason;
   if (build.status === "rejected") throw build.reason;
-  const container = started.value;
-  const stripeApiUrl = `http://${stripeStarted.value.getHost()}:${stripeStarted.value.getMappedPort(12_111)}`;
-  const dbUrl = container.getConnectionUri();
+  const stripeApiUrl = stripeStarted.value.url;
+  const dbUrl = started.value.url;
   // Inherited by test workers (fixtures read it to access the database directly)
   process.env.DATABASE_URL_TEST = dbUrl;
 
@@ -99,23 +112,8 @@ async function setUp(cleanups: Cleanup[]) {
     expiresAt,
   });
 
-  const browser = await chromium.launch();
-  const context = await browser.newContext();
-
-  await context.addCookies([
-    {
-      name: "auth-session",
-      value: sessionToken,
-      domain: "localhost",
-      path: "/",
-      expires: Math.floor(expiresAt.getTime() / 1000),
-      httpOnly: false,
-      secure: false,
-      sameSite: "Lax",
-    },
-  ]);
-
-  await context.storageState({ path: "e2e/.auth/admin.json" });
+  fs.mkdirSync("e2e/.auth", { recursive: true });
+  writeAuthStorageState("e2e/.auth/admin.json", sessionToken, expiresAt);
 
   // Write admin user info to a file for the auth fixture to read
   const userInfo = {
@@ -123,7 +121,6 @@ async function setUp(cleanups: Cleanup[]) {
     email: adminUser.email,
     adminRole: adminUser.adminRole,
   };
-  const fs = await import("node:fs");
   fs.writeFileSync("e2e/.auth/admin-user.json", JSON.stringify(userInfo, null, 2));
 
   // Create readonly admin user and session
@@ -166,21 +163,7 @@ async function setUp(cleanups: Cleanup[]) {
     expiresAt: readonlyExpiresAt,
   });
 
-  const readonlyContext = await browser.newContext();
-  await readonlyContext.addCookies([
-    {
-      name: "auth-session",
-      value: readonlySessionToken,
-      domain: "localhost",
-      path: "/",
-      expires: Math.floor(readonlyExpiresAt.getTime() / 1000),
-      httpOnly: false,
-      secure: false,
-      sameSite: "Lax",
-    },
-  ]);
-
-  await readonlyContext.storageState({ path: "e2e/.auth/readonly.json" });
+  writeAuthStorageState("e2e/.auth/readonly.json", readonlySessionToken, readonlyExpiresAt);
 
   // Write readonly user info
   const readonlyUserInfo = {
@@ -190,8 +173,6 @@ async function setUp(cleanups: Cleanup[]) {
   };
   fs.writeFileSync("e2e/.auth/readonly-user.json", JSON.stringify(readonlyUserInfo, null, 2));
 
-  await readonlyContext.close();
-  await browser.close();
   await client.end();
 
   console.log("✓ Created authenticated admin and readonly admin sessions for tests");
@@ -248,6 +229,68 @@ async function waitForServer(url: string, server: ReturnType<typeof spawn>, time
     }
   }
   throw new Error(`App server did not respond at ${url} within ${timeoutMs / 1000}s`);
+}
+
+function writeAuthStorageState(filePath: string, sessionToken: string, expiresAt: Date) {
+  fs.writeFileSync(
+    filePath,
+    JSON.stringify(
+      {
+        cookies: [
+          {
+            name: "auth-session",
+            value: sessionToken,
+            domain: "localhost",
+            path: "/",
+            expires: Math.floor(expiresAt.getTime() / 1000),
+            httpOnly: false,
+            secure: false,
+            sameSite: "Lax",
+          },
+        ],
+        origins: [],
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+async function waitForPostgres(url: string, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    const client = postgres(url, { max: 1, connect_timeout: 2 });
+    try {
+      await client`SELECT 1`;
+      return;
+    } catch (error) {
+      lastError = error;
+    } finally {
+      await client.end({ timeout: 1 }).catch(() => {});
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`Postgres at ${new URL(url).host} did not become ready within ${timeoutMs / 1000}s`, {
+    cause: lastError,
+  });
+}
+
+async function waitForHttp(url: string, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    try {
+      await fetch(url, { signal: AbortSignal.timeout(2000) });
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`HTTP service at ${new URL(url).host} did not become ready within ${timeoutMs / 1000}s`, {
+    cause: lastError,
+  });
 }
 
 function generateSessionToken() {

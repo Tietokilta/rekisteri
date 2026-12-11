@@ -47,7 +47,10 @@ describe("OIDC provider session", () => {
     await server.db
       .insert(table.membership)
       .values({ id: membershipId, membershipTypeId, startTime: start, endTime: end });
-    await server.db.insert(table.member).values({ id: crypto.randomUUID(), userId, membershipId, status });
+    // Set createdAt from JS (ms precision) so it never exceeds new Date() within the same millisecond
+    await server.db
+      .insert(table.member)
+      .values({ id: crypto.randomUUID(), userId, membershipId, status, createdAt: new Date() });
   }
 
   function isCallback(location: URL) {
