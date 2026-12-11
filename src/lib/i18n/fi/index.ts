@@ -235,6 +235,19 @@ Kiitos, että jatkat jäsenenämme!
 Terveisin,
 {organizationName:string}`,
     },
+    memberDeemedResigned: {
+      subject: "{organizationName:string}: ilmoitus eronneeksi katsomisesta",
+      greeting: "Hei {firstName:string},",
+      intro:
+        "{organizationName:string} on hallituksen päätöksellä katsonut sinut eronneeksi sääntöjen 8 §:n mukaisesti maksamattoman jäsenmaksun vuoksi.",
+      membership: "Jäsenyys: {memberships:string}",
+      decisionDate: "Päätöspäivä: {decisionDate:string}",
+      reason: "Syy: {reason:string}",
+      contactWithEmail:
+        "Jos uskot tämän olevan virhe tai sinulla on kysyttävää, ota yhteyttä hallitukseen osoitteessa {contactEmail:string}.",
+      contactFallback: "Jos uskot tämän olevan virhe tai sinulla on kysyttävää, ota yhteyttä hallitukseen.",
+      signOff: "Terveisin,\n{organizationName:string}",
+    },
   },
 
   // User
@@ -741,7 +754,7 @@ Terveisin,
         confirmApproveDescription: "Haluatko varmasti hyväksyä seuraavat jäsenet?",
         confirmDeemResignedTitle: "Katso {count} jäsentä eronneeksi",
         confirmDeemResignedDescription:
-          "Haluatko varmasti katsoa seuraavat jäsenet eronneiksi? Syy tallennetaan lokiin.",
+          "Haluatko varmasti katsoa seuraavat jäsenet eronneiksi? Syy tallennetaan lokiin ja kullekin jäsenelle lähetetään ilmoitus sähköpostitse.",
         deemResignedSkipsRenewed:
           "{count} valituista ohitetaan: jäsenyys on uusittu tai jäsen ei maksa jäsenmaksua (kunniajäsen).",
         confirm: "Vahvista",
@@ -751,7 +764,8 @@ Terveisin,
         confirmApproveSingleTitle: "Hyväksy jäsenyys",
         confirmApproveSingleDescription: "Haluatko hyväksyä jäsenen {name} jäsenyyden?",
         confirmDeemResignedSingleTitle: "Katso jäsen eronneeksi",
-        confirmDeemResignedSingleDescription: "Haluatko katsoa jäsenen {name} eronneeksi?",
+        confirmDeemResignedSingleDescription:
+          "Haluatko katsoa jäsenen {name} eronneeksi? Jäsenelle lähetetään ilmoitus sähköpostitse.",
         confirmResignSingleTitle: "Erota jäsen",
         confirmResignSingleDescription: "Haluatko kirjata jäsenen {name} eroamisen?",
         confirmRejectSingleTitle: "Hylkää jäsenyys",
@@ -766,7 +780,18 @@ Terveisin,
         noCompatibleMembershipType: "Tälle kaudelle ei ole saatavilla toista samanhintaista jäsenyysluokkaa.",
         membershipTypeChanged: "Jäsenyysluokka korjattu",
         reasonLabel: "Syy (tallennetaan lokiin)",
+        deemResignedReasonLabel: "Syy (tallennetaan lokiin ja sisällytetään jäsenelle lähetettävään sähköpostiin)",
         deemResignedDefaultReason: "Eronneeksi katsominen (sääntöjen 8 § 2 mom.) — jäsenmaksu maksamatta",
+        deemResignedNoticeSentToast:
+          "{processedCount:number} {{jäsen|jäsentä}} katsottu eronneeksi. Ilmoitus lähetetty ({sentCount:number}).",
+        deemResignedNoticesFailedTitle: "Kaikkia eronneeksi katsomisen ilmoituksia ei voitu lähettää",
+        deemResignedNoticesFailedDescription:
+          "{processedCount:number} {{jäsen|jäsentä}} katsottiin eronneeksi ja muutos tallennettiin. Ilmoitus lähetettiin {sentCount:number} jäsenelle, mutta {failedCount:number} vaatii jatkotoimia käsin (tarkista sähköpostilokit ennen uudelleenlähetystä aikakatkaisun jälkeen).",
+        deemResignedNoticeReasonFailed: "Sähköpostin lähetys epäonnistui",
+        deemResignedNoticeReasonNoEmail: "Ei sähköpostiosoitetta",
+        deemResignedNoticesCopyList: "Kopioi lista",
+        deemResignedNoticesCopied: "Lista kopioitu",
+        close: "Sulje",
       },
 
       // Add member
