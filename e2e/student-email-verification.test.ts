@@ -203,7 +203,7 @@ test.describe("Student email verification on the membership page", () => {
       // Switching without merging emails no one
       expect(sentEmailsTo(isolatedUser.email)).toHaveLength(0);
       expect(
-        sentEmailsTo(email).filter((sent) => sent.subject.endsWith("tiliisi lisättiin kirjautumisosoite")),
+        sentEmailsTo(email).filter((sent) => sent.subject.endsWith("tilillesi lisättiin sähköpostiosoite")),
       ).toHaveLength(0);
     } finally {
       await db.delete(table.emailOTP).where(eq(table.emailOTP.email, email));
