@@ -40,6 +40,9 @@
   import Download from "@lucide/svelte/icons/download";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import ExportDialog from "./export-dialog.svelte";
+  import DeemedResignedFailuresDialog, {
+    type DeemedResignedFailuresState,
+  } from "./deemed-resigned-failures-dialog.svelte";
   import {
     generateGoogleGroupsCSV,
     selectGoogleGroupMembers,
@@ -247,6 +250,7 @@
   let showApproveDialog = $state(false);
   let showDeemResignedDialog = $state(false);
   let deemResignedReason = $state($LL.admin.members.table.deemResignedDefaultReason());
+  let deemedResignedFailures = $state<DeemedResignedFailuresState | null>(null);
 
   // Confirmation dialog state — individual actions
   type IndividualAction = "approve" | "deemResigned" | "resign" | "reject" | "reactivate";
@@ -850,18 +854,51 @@
     }
   }
 
+  function handleDeemResignedResult(result: {
+    notices: {
+      sentCount: number;
+      failed: DeemedResignedFailuresState["failed"];
+    };
+  }) {
+    const recipientCount = result.notices.sentCount + result.notices.failed.length;
+    if (result.notices.failed.length > 0) {
+      deemedResignedFailures = {
+        processedCount: recipientCount,
+        sentCount: result.notices.sentCount,
+        failed: result.notices.failed,
+      };
+      return;
+    }
+
+    toast.success(
+      $LL.admin.members.table.deemResignedNoticeSentToast({
+        processedCount: recipientCount,
+        sentCount: result.notices.sentCount,
+      }),
+    );
+  }
+
+  function resolveDeemResignedReason(input: string): string | undefined {
+    const trimmed = input.trim();
+    if (!trimmed || trimmed === $LL.admin.members.table.deemResignedDefaultReason()) {
+      return undefined;
+    }
+    return trimmed;
+  }
+
   async function confirmBulkDeemResigned() {
     const { ids } = getSelectedDeemResignedMembers();
     if (ids.length === 0) return;
 
     bulkActionLoading = true;
     try {
-      await bulkMarkMembersResigned({
+      const result = await bulkMarkMembersResigned({
         memberIds: ids,
-        reason: deemResignedReason || undefined,
+        reason: resolveDeemResignedReason(deemResignedReason),
       });
       rowSelection = {};
       showDeemResignedDialog = false;
+      handleDeemResignedResult(result);
       await refreshAll();
     } finally {
       bulkActionLoading = false;
@@ -886,9 +923,14 @@
         case "approve":
           await approveMember({ memberId });
           break;
-        case "deemResigned":
-          await markMemberResigned({ memberId, reason });
+        case "deemResigned": {
+          const result = await markMemberResigned({
+            memberId,
+            reason: resolveDeemResignedReason(individualReason),
+          });
+          handleDeemResignedResult(result);
           break;
+        }
         case "resign":
           await resignMember({ memberId, reason });
           break;
@@ -1585,8 +1627,16 @@
 </AlertDialog.Root>
 
 <!-- Bulk Deem Resigned Confirmation Dialog -->
-<AlertDialog.Root bind:open={showDeemResignedDialog}>
-  <AlertDialog.Content>
+<AlertDialog.Root
+  bind:open={
+    () => showDeemResignedDialog,
+    (open) => {
+      if (!open && bulkActionLoading) return;
+      showDeemResignedDialog = open;
+    }
+  }
+>
+  <AlertDialog.Content escapeKeydownBehavior={bulkActionLoading ? "ignore" : "close"}>
     <AlertDialog.Header>
       <AlertDialog.Title>
         {$LL.admin.members.table.confirmDeemResignedTitle({
@@ -1614,7 +1664,7 @@
     </ul>
     <div class="space-y-2">
       <label for="deem-resigned-reason" class="text-sm font-medium">
-        {$LL.admin.members.table.reasonLabel()}
+        {$LL.admin.members.table.deemResignedReasonLabel()}
       </label>
       <Input id="deem-resigned-reason" bind:value={deemResignedReason} class="text-sm" />
     </div>
@@ -1622,7 +1672,7 @@
       <AlertDialog.Cancel disabled={bulkActionLoading}>
         {$LL.admin.members.table.cancel()}
       </AlertDialog.Cancel>
-      <AlertDialog.Action onclick={confirmBulkDeemResigned} disabled={bulkActionLoading}>
+      <AlertDialog.Action onclick={confirmBulkDeemResigned} disabled={bulkActionLoading || !deemResignedReason.trim()}>
         {$LL.admin.members.table.confirm()}
       </AlertDialog.Action>
     </AlertDialog.Footer>
@@ -1631,12 +1681,14 @@
 
 <!-- Individual Action Confirmation Dialog -->
 <AlertDialog.Root
-  open={individualAction !== null}
-  onOpenChange={(open) => {
-    if (!open) individualAction = null;
-  }}
+  bind:open={
+    () => individualAction !== null,
+    (open) => {
+      if (!open && !individualActionLoading) individualAction = null;
+    }
+  }
 >
-  <AlertDialog.Content>
+  <AlertDialog.Content escapeKeydownBehavior={individualActionLoading ? "ignore" : "close"}>
     {#if individualAction}
       <AlertDialog.Header>
         <AlertDialog.Title>
@@ -1669,7 +1721,9 @@
       {#if individualAction.type !== "approve"}
         <div class="space-y-2">
           <label for="individual-reason" class="text-sm font-medium">
-            {$LL.admin.members.table.reasonLabel()}
+            {individualAction.type === "deemResigned"
+              ? $LL.admin.members.table.deemResignedReasonLabel()
+              : $LL.admin.members.table.reasonLabel()}
           </label>
           <Input id="individual-reason" bind:value={individualReason} class="text-sm" />
         </div>
@@ -1678,13 +1732,19 @@
         <AlertDialog.Cancel disabled={individualActionLoading}>
           {$LL.admin.members.table.cancel()}
         </AlertDialog.Cancel>
-        <AlertDialog.Action onclick={confirmIndividualAction} disabled={individualActionLoading}>
+        <AlertDialog.Action
+          onclick={confirmIndividualAction}
+          disabled={individualActionLoading || (individualAction.type === "deemResigned" && !individualReason.trim())}
+        >
           {$LL.admin.members.table.confirm()}
         </AlertDialog.Action>
       </AlertDialog.Footer>
     {/if}
   </AlertDialog.Content>
 </AlertDialog.Root>
+
+<!-- Deemed-Resigned Notice Failures Dialog -->
+<DeemedResignedFailuresDialog bind:result={deemedResignedFailures} />
 
 <!-- Advanced Export Dialog -->
 <ExportDialog
