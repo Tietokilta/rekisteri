@@ -54,7 +54,7 @@
               inherit (finalAttrs) pname version src;
               inherit pnpm;
               fetcherVersion = 4;
-              hash = "sha256-uPfR1PmKfpGt7NeuCCroP66/3VTZqAfdpx2aF947q6w=";
+              hash = "sha256-+97gkXzEMrM8xVgWMr3jt+Pn7HvzbyLgOEcTYpWFEF4=";
             };
 
             # The output is JS and node_modules without ELF files, so skip the fixup passes that scan
