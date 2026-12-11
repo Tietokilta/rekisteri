@@ -19,7 +19,7 @@ export type ExportColumnKey =
   | "createdAt"
   | "stripeId";
 
-export interface ExportContext {
+interface ExportContext {
   locale: "fi" | "en";
   columnLabels: Record<ExportColumnKey, string>;
   statusLabels: Record<MemberStatus, string>;

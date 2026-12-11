@@ -5,16 +5,16 @@
  */
 
 // Membership is a private (custom) scope.
-export type OidcScopeKey = "openid" | "profile" | "email" | "membership" | "offline_access";
+type OidcScopeKey = "openid" | "profile" | "email" | "membership" | "offline_access";
 
-export interface OidcScope {
+interface OidcScope {
   readonly key: OidcScopeKey;
   readonly title: { fi: string; en: string };
   readonly icon: string;
   readonly claims: readonly string[];
 }
 
-export interface OidcClaimDefinition {
+interface OidcClaimDefinition {
   readonly key: string;
   readonly scope: OidcScopeKey;
   readonly title: { fi: string; en: string };

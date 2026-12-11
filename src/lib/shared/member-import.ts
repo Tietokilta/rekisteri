@@ -30,9 +30,9 @@ const allKnownColumns = new Set<string>([...requiredColumns, ...optionalColumns]
 
 export type ColumnError = { kind: "missing" | "unknown"; columns: string[] };
 
-export type RowError = { row: number; message: string };
+type RowError = { row: number; message: string };
 
-export type MembershipActionStatus = "creating" | "created" | "error";
+type MembershipActionStatus = "creating" | "created" | "error";
 
 export type UnmatchedMembership = {
   key: string;

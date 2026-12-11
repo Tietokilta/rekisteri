@@ -98,7 +98,7 @@ async function clearCode(event: RequestEvent, otp: EmailOTP) {
   deleteEmailOTPCookie(event);
 }
 
-export type ConfirmResult =
+type ConfirmResult =
   | { status: "verified"; email: string; expiresAt: Date | null }
   // merge: switching deletes the current (empty) account and moves its address to the other one
   | { status: "conflict"; email: string; merge: boolean }
@@ -179,7 +179,7 @@ async function isEmptyAccount(userId: string): Promise<boolean> {
   return [member, passkey, verifiedEmail, attendance, oidcConsent, oidcEntity].every((rows) => rows.length === 0);
 }
 
-export type SwitchResult =
+type SwitchResult =
   | { status: "switched" }
   // The account changed since the prompt was shown, so it no longer says what would happen
   | { status: "changed"; merge: boolean }

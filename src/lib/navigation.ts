@@ -17,6 +17,7 @@ import UserCog from "@lucide/svelte/icons/user-cog";
 import QrCode from "@lucide/svelte/icons/qr-code";
 import Settings from "@lucide/svelte/icons/settings";
 
+// fallow-ignore-next-line unused-type -- imported as `type NavItem` in app-sidebar.svelte, which fallow misses
 export interface NavItem {
   title: string;
   href: string;

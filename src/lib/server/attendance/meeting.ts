@@ -17,7 +17,7 @@ import {
 
 export type AttendanceTarget = { attendeeId: string } | { userId: string } | { guestName: string };
 
-export type NewAttendanceEvent = {
+type NewAttendanceEvent = {
   id: string;
   meetingId: string;
   actorId: string;

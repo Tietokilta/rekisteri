@@ -47,7 +47,7 @@ export type AuditAction =
   | "oidc_entity.create"
   | "oidc_entity.error";
 
-export interface AuditLogParams {
+interface AuditLogParams {
   userId?: string;
   action: AuditAction;
   targetType?: string;
@@ -57,7 +57,7 @@ export interface AuditLogParams {
   userAgent?: string;
 }
 
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * Create an audit log entry.

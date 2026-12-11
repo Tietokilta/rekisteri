@@ -63,7 +63,7 @@ export function mergeUserColumns(primary: User, secondary: User): Partial<User> 
 type MoveResult = { label: string; ids: string[] };
 
 /** How each column that references `user.id` is merged. tests/user-merge.test.ts checks this against the schema. */
-export type ReferenceRule =
+type ReferenceRule =
   | { kind: "move"; column: PgColumn; run: (tx: Tx, fromUserId: string, toUserId: string) => Promise<MoveResult> }
   | { kind: "custom"; column: PgColumn; reason: string }
   | { kind: "ignore"; column: PgColumn; reason: string };
@@ -140,7 +140,7 @@ export const USER_REFERENCE_RULES: ReferenceRule[] = [
   },
 ];
 
-export type UserMergeBlock =
+type UserMergeBlock =
   | { kind: "overlapping-membership"; membershipTypeId: string; startTime: Date; endTime: Date }
   | { kind: "both-used-apps"; primaryApps: string[]; secondaryApps: string[] }
   | { kind: "not-found"; account: "primary" | "secondary" }
@@ -212,7 +212,7 @@ async function assertNoOverlappingMemberships(tx: Tx, primaryUserId: string, sec
   }
 }
 
-export type MergeUsersInput = {
+type MergeUsersInput = {
   /** The account whose email stays primary */
   primaryUserId: string;
   secondaryUserId: string;
