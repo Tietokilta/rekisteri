@@ -21,7 +21,9 @@ async function waitForPostgres(url: string, timeoutMs = 30_000) {
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  throw new Error(`Postgres at ${url} did not become ready within ${timeoutMs / 1000}s`, { cause: lastError });
+  throw new Error(`Postgres at ${new URL(url).host} did not become ready within ${timeoutMs / 1000}s`, {
+    cause: lastError,
+  });
 }
 
 /**

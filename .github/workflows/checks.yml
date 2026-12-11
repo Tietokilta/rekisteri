@@ -142,6 +142,16 @@ jobs:
             test-results/
           retention-days: 7
 
+      # A test that passed on retry leaves the job green; keep its trace (on-first-retry) as evidence
+      - name: Upload traces of retried tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ success() }}
+        with:
+          name: playwright-retry-traces-${{ strategy.job-index }}
+          path: test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7
+
   integration:
     name: integration tests
     runs-on: ubuntu-latest
@@ -239,11 +249,14 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/nix-gcroots"
           nix build .#docker.stream --accept-flake-config --out-link "$RUNNER_TEMP/nix-gcroots/stream"
+          # Separate assignments, so a failing nix or jq fails the step instead of pinning nothing
+          archive=$(nix flake archive --json)
+          paths=$(jq -r '.inputs | .. | objects | .path? // empty' <<<"$archive")
           while IFS= read -r p; do
             if [ -n "$p" ]; then
               nix-store --add-root "$RUNNER_TEMP/nix-gcroots/$(basename "$p")" --indirect --realise "$p" >/dev/null
             fi
-          done < <(nix flake archive --json | jq -r '.inputs | .. | objects | .path? // empty')
+          done <<<"$paths"
       # Only the push job on main uses the image; it is already gzipped
       - name: Upload Docker image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
