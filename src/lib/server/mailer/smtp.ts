@@ -41,14 +41,19 @@ export const sendSmtpEmail = async (options: SendEmailOptions): Promise<SendEmai
 
   const transporter = getTransporter();
 
-  const info = await transporter.sendMail({
+  // Nodemailer 10.6 supports AbortSignal on sendMail (removes queued messages and closes active sockets),
+  // though @types/nodemailer 8.0 does not yet declare `signal` on SendMailOptions.
+  const mailOptions: Parameters<SmtpTransporter["sendMail"]>[0] & { signal?: AbortSignal } = {
     from: env.SMTP_FROM,
     to: options.to,
     subject: options.subject,
     text: options.text,
     html: options.html,
     headers: options.headers,
-  });
+    signal: options.signal,
+  };
+
+  const info = await transporter.sendMail(mailOptions);
 
   return {
     status: 200,
