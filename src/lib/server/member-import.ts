@@ -11,7 +11,7 @@ type Executor = PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>;
 
 export const IMPORT_BATCH_SIZE = 500;
 
-export type ImportError = { row: number; email: string; error: string };
+type ImportError = { row: number; email: string; error: string };
 
 type ImportMembership = {
   id: string;
@@ -436,7 +436,7 @@ async function insertNewMembers(db: Executor, memberRows: ProcessedImportRow[], 
   }
 }
 
-export type ImportResult = {
+type ImportResult = {
   successCount: number;
   totalRows: number;
   errors: ImportError[];
@@ -481,7 +481,7 @@ export async function importMemberRows(
   };
 }
 
-export type LegacyMembershipInput = { membershipTypeId: string; startTime: string; endTime: string };
+type LegacyMembershipInput = { membershipTypeId: string; startTime: string; endTime: string };
 
 /** Creates memberships without a Stripe price, skipping any whose type and start time already exist */
 export async function createLegacyMemberships(db: Executor, memberships: LegacyMembershipInput[]) {

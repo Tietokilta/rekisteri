@@ -248,7 +248,7 @@ function tokenRequest(server: OidcTestServer, clientId: string, secret: string, 
   });
 }
 
-export type TokenResponse = { access_token: string; id_token: string; scope: string; refresh_token?: string };
+type TokenResponse = { access_token: string; id_token: string; scope: string; refresh_token?: string };
 
 /** Signs in, exchanges the code and returns the token response. */
 export async function getTokens(server: OidcTestServer, options: Parameters<typeof authorize>[1] & { secret: string }) {

@@ -375,7 +375,7 @@ export function verifiedSecondaryEmail(userId: string, email: string, verifiedAt
   };
 }
 
-export type MarkVerifiedResult =
+type MarkVerifiedResult =
   | { status: "verified"; email: SecondaryEmail }
   | { status: "conflict"; email: SecondaryEmail; owner: User }
   | { status: "not_found" };

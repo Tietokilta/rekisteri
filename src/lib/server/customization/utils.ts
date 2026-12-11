@@ -16,7 +16,7 @@ export class CustomizationUploadError extends Error {
 /**
  * The flat version of customization used in the admin UI form.
  */
-export type CustomizationFormValues = {
+type CustomizationFormValues = {
   accentColor: string;
   organizationNameFi: string;
   organizationNameEn: string;

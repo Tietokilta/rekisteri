@@ -19,7 +19,7 @@ function compareMeetingEventOrder(a: MeetingEvent, b: MeetingEvent) {
   );
 }
 
-export type MeetingRecess = {
+type MeetingRecess = {
   id: string;
   mode: "track_exits" | "reset_all";
   startedAt: Date;
@@ -69,7 +69,7 @@ export function resolveMeetingEvents<T extends MeetingEvent>(events: T[], correc
   });
 }
 
-export type MeetingActionWarning = {
+type MeetingActionWarning = {
   eventId: string;
   attendeeId: string;
   code: "duplicate_in" | "out_without_in";

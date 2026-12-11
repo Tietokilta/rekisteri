@@ -2,7 +2,7 @@ import type { TranslationFunctions } from "#lib/i18n/i18n-types.js";
 
 export type EmailType = "otp" | "payment_success" | "membership_approved" | "membership_renewed";
 
-export interface EmailContent {
+interface EmailContent {
   subject: string;
   text: string;
   html?: string; // Optional for future
