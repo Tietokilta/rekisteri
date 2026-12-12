@@ -77,7 +77,7 @@ export function sendOTPEmail(email: string, code: string, locale: "fi" | "en" = 
       // Help email clients identify OTP
       "X-Entity-Ref-ID": crypto.randomUUID(),
     },
-  }).catch((err) => {
+  }).catch((err: unknown) => {
     // Critical: OTP emails are essential for authentication
     // Log with high severity and consider alerting in production monitoring
     console.error("[Email] CRITICAL: Failed to send OTP email to", email, ":", err);
