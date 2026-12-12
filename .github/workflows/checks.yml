@@ -343,6 +343,15 @@ jobs:
 
               if [ "$HTTP_CODE" = "200" ]; then
                 echo "✓ Health check passed (HTTP 200)"
+                # The health endpoint does not load the server-rendered page modules.
+                HTTP_CODE=$(curl -sS -H "Accept: text/html" -o /dev/null -w "%{http_code}" http://localhost:3000/fi/sign-in)
+                if [ "$HTTP_CODE" != "200" ]; then
+                  echo "Sign-in page returned HTTP $HTTP_CODE (expected 200)"
+                  docker logs rekisteri-test
+                  docker stop rekisteri-test
+                  exit 1
+                fi
+                echo "✓ Sign-in page rendered (HTTP 200)"
                 # Show the health response for debugging
                 curl -s http://localhost:3000/api/health | jq '.' || true
                 docker stop rekisteri-test

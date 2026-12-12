@@ -53,7 +53,9 @@
             installPhase = ''
               mv node_modules $out
               pnpm install --prod --offline --frozen-lockfile --ignore-scripts
-              mv node_modules $prod
+              # Node resolves imports from nested packages through ancestor node_modules directories.
+              mkdir -p $prod
+              mv node_modules $prod/
             '';
           });
 
@@ -102,7 +104,7 @@
               cp -r drizzle $out/lib/drizzle
               cp src/start-with-migrations.ts $out/lib/start.ts
               cp src/oidc-mount.ts $out/lib/oidc-mount.ts
-              ln -s ${modules.prod} $out/lib/node_modules
+              ln -s ${modules.prod}/node_modules $out/lib/node_modules
 
               makeWrapper ${nodejs}/bin/node $out/bin/rekisteri \
                 --chdir $out/lib \
