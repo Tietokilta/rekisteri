@@ -39,6 +39,7 @@ test.describe("Signing out other devices", () => {
     await card.getByRole("button", { name: /kirjaudu ulos muilta laitteilta/i }).click();
     const confirm = isolatedPage.getByRole("alertdialog");
     await expect(confirm).toContainText("Tämä laite pysyy kirjautuneena.");
+    await expect(confirm.getByRole("button", { name: "Peruuta" })).toHaveJSProperty("type", "button");
     await confirm.getByRole("button", { name: "Kirjaudu ulos" }).click();
     await expect(card.getByTestId("other-sessions-count")).toHaveText("Olet kirjautuneena vain tällä laitteella.");
 
