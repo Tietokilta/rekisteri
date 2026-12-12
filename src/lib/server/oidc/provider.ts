@@ -166,45 +166,28 @@ const SIGNING_ALGS = [
 ] as const;
 
 // Same client address source as SvelteKit's adapter-node (ADDRESS_HEADER, e.g. X-Client-IP on Azure)
-function getKoaIp(ctx: unknown): string | undefined {
-  const koaCtx = ctx as
-    | { get?: (header: string) => string | undefined; req?: { socket?: { remoteAddress?: string } } }
-    | undefined;
-  if (!koaCtx) return undefined;
-  const fromHeader = typeof koaCtx.get === "function" ? koaCtx.get(env.ADDRESS_HEADER) : undefined;
-  return fromHeader?.split(",", 1)[0]?.trim() || koaCtx.req?.socket?.remoteAddress;
+function getKoaIp(ctx: KoaContextWithOIDC): string | undefined {
+  return ctx.get(env.ADDRESS_HEADER).split(",", 1)[0]?.trim() || ctx.req.socket.remoteAddress;
 }
 
-function getKoaUserAgent(ctx: unknown): string | undefined {
-  const koaCtx = ctx as { get?: (header: string) => string | undefined } | undefined;
-  if (koaCtx && typeof koaCtx.get === "function") {
-    return koaCtx.get("user-agent") || undefined;
-  }
-  return undefined;
-}
-
-function extractAuditContext(ctx: unknown, fallbackClientId?: string) {
-  const koaCtx = ctx as Record<string, unknown> | undefined;
-  const req = koaCtx?.req as { event?: { locals?: { user?: { id?: string } } } } | undefined;
-  const oidcCtx = koaCtx?.oidc as Record<string, unknown> | undefined;
-  const state = koaCtx?.state as Record<string, unknown> | undefined;
-  const locals = koaCtx?.locals as Record<string, unknown> | undefined;
+function extractAuditContext(ctx: KoaContextWithOIDC, fallbackClientId?: string) {
+  type AuditLocals = { user?: { id?: string } };
+  const req = ctx.req as { event?: { locals?: AuditLocals } };
+  const state = ctx.state as AuditLocals;
+  const locals = ctx.locals as AuditLocals | undefined;
 
   const userId =
-    ((oidcCtx?.session as Record<string, unknown> | undefined)?.accountId as string | undefined) ||
-    ((oidcCtx?.account as Record<string, unknown> | undefined)?.accountId as string | undefined) ||
-    req?.event?.locals?.user?.id ||
-    ((locals?.user as Record<string, unknown> | undefined)?.id as string | undefined) ||
-    ((state?.user as Record<string, unknown> | undefined)?.id as string | undefined);
+    ctx.oidc?.session?.accountId ||
+    ctx.oidc?.account?.accountId ||
+    req.event?.locals?.user?.id ||
+    locals?.user?.id ||
+    state?.user?.id;
 
-  let clientId =
-    ((oidcCtx?.client as Record<string, unknown> | undefined)?.clientId as string | undefined) ||
-    fallbackClientId ||
-    ((oidcCtx?.params as Record<string, unknown> | undefined)?.client_id as string | undefined);
+  let clientId = ctx.oidc?.client?.clientId || fallbackClientId || (ctx.oidc?.params?.client_id as string | undefined);
 
-  if (!clientId && koaCtx && typeof koaCtx.get === "function") {
-    const authHeader = koaCtx.get("authorization");
-    if (authHeader && typeof authHeader === "string" && authHeader.toLowerCase().startsWith("basic ")) {
+  if (!clientId) {
+    const authHeader = ctx.get("authorization");
+    if (authHeader.toLowerCase().startsWith("basic ")) {
       try {
         const credentials = Buffer.from(authHeader.slice(6).trim(), "base64").toString("utf8");
         const colonIdx = credentials.indexOf(":");
@@ -221,9 +204,9 @@ function extractAuditContext(ctx: unknown, fallbackClientId?: string) {
     userId,
     clientId,
     ipAddress: getKoaIp(ctx),
-    userAgent: getKoaUserAgent(ctx),
-    path: (koaCtx?.path as string) || undefined,
-    url: (koaCtx?.url as string) || undefined,
+    userAgent: ctx.get("user-agent") || undefined,
+    path: ctx.path || undefined,
+    url: ctx.url || undefined,
   };
 }
 
@@ -481,7 +464,7 @@ export function getOidcProvider(): Provider {
     return await verifyClientSecret(actualSecret, this.clientSecret);
   };
 
-  const handleOidcError = async (ctx: unknown, err: unknown, source: string) => {
+  const handleOidcError = async (ctx: KoaContextWithOIDC, err: unknown, source: string) => {
     console.error(`[OIDC ${source}]`, err);
 
     const errObj = (err || {}) as Record<string, unknown>;

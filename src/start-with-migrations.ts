@@ -56,10 +56,8 @@ try {
   // Start our own HTTP server instead of adapter-node's index.js so OIDC protocol requests can be
   // routed to oidc-provider (which needs Node req/res) before SvelteKit. Importing handler.js also
   // initializes the SvelteKit app, which creates the provider when OIDC is enabled.
-  // The server build is in the 'server' subdirectory
-  // @ts-expect-error - server/handler.js is generated at build time by SvelteKit and doesn't exist during type checking
   const { handler } = await import("./server/handler.js");
-  const httpServer = createServer((req, res) => oidcMiddleware(req, res, () => handler(req, res)));
+  const httpServer = createServer((req, res) => oidcMiddleware(req, res, () => void handler(req, res)));
 
   const host = process.env.HOST || "0.0.0.0";
   const port = Number(process.env.PORT || 3000);

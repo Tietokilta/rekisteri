@@ -244,6 +244,7 @@
         "prefer-rest-params": "error",
         "prefer-spread": "error",
         "typescript/no-deprecated": "error",
+        "typescript/no-unsafe-call": "error",
         "typescript/use-unknown-in-catch-callback-variable": "error"
       }
     },
