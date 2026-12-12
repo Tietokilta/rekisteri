@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures/db";
+import { waitForHydration } from "./helpers/hydration";
 
 // Every test saves the single app_customization row, so run them in order on one worker
 test.describe.configure({ mode: "default" });
@@ -7,6 +8,7 @@ test.describe("App Customization", () => {
   // The audit diff of a save is tested in tests/integration/customization-update.test.ts
   test("saved settings show on the public pages", async ({ adminPage }) => {
     await adminPage.goto("/en/admin/settings");
+    await waitForHydration(adminPage);
 
     const suffix = Math.random().toString(36).slice(7);
     const newAppName = `Test Registry ${suffix}`;
@@ -19,6 +21,7 @@ test.describe("App Customization", () => {
 
     // Fields on three tabs, saved together
     await adminPage.fill("#appNameEN", newAppName);
+    await adminPage.getByRole("checkbox", { name: "Use custom accent color" }).check();
     await adminPage.fill("#accentColor", newAccentColor);
 
     await adminPage.getByTestId("tab-organization").click();

@@ -20,6 +20,17 @@ try {
   await reset(db, resetSchema);
   console.log("Database reset!");
 
+  // Use the built-in light and dark themes unless someone has saved branding settings.
+  await db
+    .update(table.appCustomization)
+    .set({ accentColor: null })
+    .where(
+      and(
+        eq(table.appCustomization.accentColor, "#4f46e5"),
+        eq(table.appCustomization.createdAt, table.appCustomization.updatedAt),
+      ),
+    );
+
   console.log("Seeding database...");
 
   // Seed membership types first
