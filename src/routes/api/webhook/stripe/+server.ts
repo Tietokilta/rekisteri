@@ -1,6 +1,7 @@
 import { stripe } from "#lib/server/payment/index.js";
 import { env } from "#lib/server/env.js";
 import { cancelSession, fulfillSession } from "#lib/server/payment/session.js";
+import type { RequestEvent } from "./$types";
 
 const endpointSecret = env.STRIPE_WEBHOOK_SECRET;
 
@@ -8,7 +9,7 @@ const endpointSecret = env.STRIPE_WEBHOOK_SECRET;
 const processedEvents = new Set<string>();
 const MAX_PROCESSED_EVENTS = 10_000;
 
-export async function POST({ request }) {
+export async function POST({ request }: RequestEvent) {
   try {
     const rawBody = await request.text();
     const signature = request.headers.get("stripe-signature");
