@@ -1,5 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
+import { setAccountSwitchNotice } from "#lib/server/auth/account-switch-notice.js";
 import { signInHref } from "#lib/server/auth/sign-in-next.js";
 import { db } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
@@ -8,6 +9,9 @@ import { getUserSecondaryEmails, needsPersonalEmail, pickStudentEmail } from "#l
 import { isPersonalEmailPromptDismissed } from "#lib/server/auth/personal-email-prompt.js";
 import { getPurchasableMemberships } from "#lib/server/membership/eligibility.js";
 import { checkAutoApprovalEligibility } from "#lib/server/payment/auto-approval.js";
+import { route } from "#lib/ROUTES.js";
+import { withNext } from "#lib/utils/next.js";
+import { BLOCKING_MEMBER_STATUSES } from "#lib/shared/enums.js";
 
 export const load: PageServerLoad = async (event) => {
   if (!event.locals.user) {
@@ -30,8 +34,25 @@ export const load: PageServerLoad = async (event) => {
     status: m.member.status,
   }));
 
-  // Only show purchasable memberships (non-expired, non-overlapping, with Stripe price)
+  async function redirectWithNotice(destination: string): Promise<never> {
+    // The layout consumes the one-time notice even when this page redirects.
+    const { accountSwitch } = await event.parent();
+    if (accountSwitch) setAccountSwitchNotice(event, accountSwitch);
+    redirect(303, destination);
+  }
+
+  // An existing application or membership can be managed from the dashboard.
+  const requested = event.url.searchParams.get("membership");
+  if (requested && memberships.some((m) => m.id === requested && BLOCKING_MEMBER_STATUSES.has(m.status))) {
+    return redirectWithNotice(route("/[locale=locale]", { locale: event.locals.locale }));
+  }
+
   const availableMembershipsRaw = await getPurchasableMemberships(db, user.id);
+  const selection = availableMembershipsRaw.find((m) => m.id === requested);
+  if (selection && !(user.firstNames && user.lastName && user.homeMunicipality)) {
+    const profile = route("/[locale=locale]/settings/profile", { locale: event.locals.locale });
+    return redirectWithNotice(withNext(profile, event.url.pathname + event.url.search));
+  }
 
   // Check auto-approval eligibility for each available membership.
   // This runs 2-3 queries per membership (N+1), but the number of available
@@ -45,6 +66,7 @@ export const load: PageServerLoad = async (event) => {
 
   return {
     user,
+    selectedMembershipId: selection?.id,
     memberships,
     availableMemberships,
     // Valid aalto.fi email (primary or secondary)

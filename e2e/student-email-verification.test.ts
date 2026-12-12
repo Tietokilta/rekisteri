@@ -105,7 +105,14 @@ test.describe("Student email verification on the membership page", () => {
     const ownerId = await createUser(db, email);
 
     try {
-      await openStudentVerification(isolatedPage, membership.id);
+      const href = `${route("/[locale=locale]/new", { locale: "fi" })}?membership=${membership.id}`;
+      const external = await db.query.membership.findFirst({
+        where: { requiresStudentVerification: false, stripePriceId: { isNotNull: true }, endTime: { gt: new Date() } },
+      });
+      assert(external);
+      await isolatedPage.goto(`${route("/[locale=locale]/new", { locale: "fi" })}?membership=${external.id}`);
+      await expect(isolatedPage.locator(`input[value="${external.id}"]`)).toBeChecked();
+      await isolatedPage.locator(`input[value="${membership.id}"]`).check();
 
       // Sending the code looks the same as for any other address
       await sendAndEnterCode(isolatedPage, db, email);
@@ -120,6 +127,7 @@ test.describe("Student email verification on the membership page", () => {
       await conflict.getByRole("button", { name: /yhdistä tilit/i }).click();
 
       await expectSignedInAs(isolatedPage, email);
+      await expect(isolatedPage).toHaveURL(href);
       const notice = isolatedPage.getByTestId("account-switch-notice");
       await expect(notice).toContainText(email);
       await expect(notice).toContainText(
@@ -151,7 +159,13 @@ test.describe("Student email verification on the membership page", () => {
     });
 
     try {
-      await openStudentVerification(isolatedPage, membership.id);
+      await db.insert(table.member).values({
+        id: crypto.randomUUID(),
+        userId: ownerId,
+        membershipId: membership.id,
+        status: "active",
+      });
+      await isolatedPage.goto(`${route("/[locale=locale]/new", { locale: "fi" })}?membership=${membership.id}`);
       await sendAndEnterCode(isolatedPage, db, email);
       // Says before the click that the accounts stay separate, and who can merge them
       const conflict = isolatedPage.getByTestId("email-account-conflict");
@@ -159,7 +173,7 @@ test.describe("Student email verification on the membership page", () => {
       await expect(conflict).toContainText(/hallitus voi yhdistää tilit pyynnöstä/i);
       await expect(conflict.getByRole("button", { name: /yhdistä tilit/i })).toBeHidden();
       await isolatedPage.getByRole("button", { name: /siirry toiselle tilille/i }).click();
-      await expect(isolatedPage.getByTestId("personal-email-prompt")).toBeVisible();
+      await expect(isolatedPage).toHaveURL(route("/[locale=locale]", { locale: "fi" }));
       await expect(isolatedPage.getByTestId("account-switch-notice")).toContainText(
         `Aiempi tilisi säilyy ennallaan. Pääset siihen kirjautumalla osoitteella ${isolatedUser.email}.`,
       );

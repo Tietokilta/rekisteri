@@ -6,6 +6,7 @@ import * as table from "#lib/server/db/schema.js";
 import { eq } from "drizzle-orm";
 import { route } from "../src/lib/ROUTES";
 import type { Schema } from "../src/lib/server/db";
+import { waitForHydration } from "./helpers/hydration";
 
 async function signInWithEmailCode(
   page: Page,
@@ -35,6 +36,63 @@ async function deleteUserByEmail(db: PostgresJsDatabase<Schema>, email: string) 
 }
 
 test.describe("First-time user flow", () => {
+  test("a membership link survives sign-in and profile completion", async ({ page, db }) => {
+    const membership = await db.query.membership.findFirst({
+      where: { membershipTypeId: "varsinainen-jasen", stripePriceId: { isNotNull: true }, endTime: { gt: new Date() } },
+    });
+    assert(membership, "No regular membership on sale");
+    const href = `${route("/[locale=locale]/new", { locale: "fi" })}?membership=${membership.id}`;
+    const email = `test-selection-${crypto.randomUUID()}@example.com`;
+    try {
+      await page.goto(href);
+      await signInWithEmailCode(page, db, email);
+      await page.getByLabel(/etunimet/i).fill("Uusi");
+      await page.getByLabel(/sukunimi/i).fill("Jäsen");
+      await page.getByLabel(/kotikunta/i).fill("Espoo");
+      await page.getByRole("button", { name: /tallenna/i }).click();
+      await expect(page).toHaveURL(href);
+      await expect(page.getByTestId("student-email-verification")).toBeVisible();
+      await expect(page.getByRole("main").getByRole("radio", { checked: true })).toHaveValue(membership.id);
+    } finally {
+      await deleteUserByEmail(db, email);
+    }
+  });
+
+  test("a link overrides the saved choice and follows changes on reload", async ({ isolatedPage: page }) => {
+    const purchase = route("/[locale=locale]/new", { locale: "en" });
+    await page.goto(purchase);
+    await waitForHydration(page);
+    const main = page.getByRole("main");
+    const regular = main.getByRole("radio", { name: /Regular member/i }).first();
+    const id = await regular.inputValue();
+    await main
+      .getByRole("radio", { name: /External member/i })
+      .first()
+      .check();
+    await page.goto(`${purchase}?membership=${id}`);
+    await expect(regular).toBeChecked();
+    const supporting = main.getByRole("radio", { name: /Supporting member/i }).first();
+    await supporting.check();
+    await expect(page).toHaveURL(`${purchase}?membership=${await supporting.inputValue()}`);
+    await regular.check();
+    await expect(page).toHaveURL(`${purchase}?membership=${id}`);
+    await page.getByRole("link", { name: "Buy membership" }).first().click();
+    await expect(page).toHaveURL(purchase);
+    await supporting.check();
+    await page.goBack();
+    await expect(regular).toBeChecked();
+    await supporting.check();
+    await expect(page).toHaveURL(`${purchase}?membership=${await supporting.inputValue()}`);
+    await page.reload();
+    await expect(supporting).toBeChecked();
+
+    // An unavailable link must not silently restore a different membership.
+    await page.goto(`${purchase}?membership=${crypto.randomUUID()}`);
+    await waitForHydration(page);
+    await expect(supporting).toBeVisible();
+    await expect(main.getByRole("radio", { checked: true })).toHaveCount(0);
+  });
+
   test("new user returns to the membership page after sign-in and profile save", async ({ browser, db }) => {
     const email = `test-onboarding-${crypto.randomUUID()}@example.com`;
     const context = await browser.newContext();
