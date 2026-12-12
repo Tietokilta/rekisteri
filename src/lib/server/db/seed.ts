@@ -20,6 +20,17 @@ try {
   await reset(db, resetSchema);
   console.log("Database reset!");
 
+  // Use Tietokilta black for fresh development data, preserving saved branding on reseed.
+  await db
+    .update(table.appCustomization)
+    .set({ accentColor: "#000000" })
+    .where(
+      and(
+        eq(table.appCustomization.accentColor, "#4f46e5"),
+        eq(table.appCustomization.createdAt, table.appCustomization.updatedAt),
+      ),
+    );
+
   console.log("Seeding database...");
 
   // Seed membership types first
