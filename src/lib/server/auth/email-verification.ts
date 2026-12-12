@@ -1,6 +1,6 @@
 import { error, type RequestEvent } from "@sveltejs/kit";
 import { timingSafeEqual } from "node:crypto";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
 import type { EmailOTP } from "#lib/server/db/schema.js";
@@ -27,6 +27,7 @@ import {
 import { createAuditLog } from "#lib/server/audit.js";
 import { setAccountSwitchNotice } from "#lib/server/auth/account-switch-notice.js";
 import { getLL } from "#lib/server/i18n.js";
+import { hasGroupAssignments } from "#lib/server/groups.js";
 
 // 5 wrong codes per address per 30 minutes, shared by verifying and switching accounts
 const otpVerifyBucket = new ExpiringTokenBucket<string>(5, 60 * 30);
@@ -126,7 +127,7 @@ export async function confirmSecondaryEmail(event: RequestEvent, userId: string,
     // Already removed by an earlier conflict, e.g. when the code expired on the conflict screen
     const owner = await getUserByEmail(otp.email);
     if (owner && owner.id !== userId) {
-      return { status: "conflict", email: otp.email, merge: await isEmptyAccount(userId) };
+      return { status: "conflict", email: otp.email, merge: await canMergeEmptyAccount(db, userId, owner.id) };
     }
     error(404, LL.auth.emailNotFound());
   }
@@ -138,7 +139,7 @@ export async function confirmSecondaryEmail(event: RequestEvent, userId: string,
   if (result.status === "conflict") {
     // The claim can never be verified by this user, so don't leave it behind
     await db.delete(table.secondaryEmail).where(eq(table.secondaryEmail.id, emailToVerify.id));
-    return { status: "conflict", email: otp.email, merge: await isEmptyAccount(userId) };
+    return { status: "conflict", email: otp.email, merge: await canMergeEmptyAccount(db, userId, result.owner.id) };
   }
 
   await clearCode(event, otp);
@@ -148,35 +149,49 @@ export async function confirmSecondaryEmail(event: RequestEvent, userId: string,
 /**
  * An account is "empty" if deleting it loses nothing the user would miss:
  * no memberships, passkeys, verified secondary emails, meeting attendance, apps signed in to or admin role.
- * Typically created moments ago by signing in with a new address.
+ * Neither account may have group history: the old login would gain the owner's grants.
  */
-async function isEmptyAccount(userId: string): Promise<boolean> {
-  const [user] = await db.select({ adminRole: table.user.adminRole }).from(table.user).where(eq(table.user.id, userId));
+async function canMergeEmptyAccount(
+  executor: Pick<typeof db, "select">,
+  userId: string,
+  ownerId: string,
+): Promise<boolean> {
+  const [user] = await executor
+    .select({ adminRole: table.user.adminRole })
+    .from(table.user)
+    .where(eq(table.user.id, userId));
   if (!user || user.adminRole !== "none") return false;
 
-  const [member, passkey, verifiedEmail, attendance, oidcConsent, oidcEntity] = await Promise.all([
-    db.select({ id: table.member.id }).from(table.member).where(eq(table.member.userId, userId)).limit(1),
-    db.select({ id: table.passkey.id }).from(table.passkey).where(eq(table.passkey.userId, userId)).limit(1),
-    db
+  const [member, passkey, verifiedEmail, attendance, oidcConsent, oidcEntity, groups] = await Promise.all([
+    executor.select({ id: table.member.id }).from(table.member).where(eq(table.member.userId, userId)).limit(1),
+    executor.select({ id: table.passkey.id }).from(table.passkey).where(eq(table.passkey.userId, userId)).limit(1),
+    executor
       .select({ id: table.secondaryEmail.id })
       .from(table.secondaryEmail)
       .where(and(eq(table.secondaryEmail.userId, userId), isNotNull(table.secondaryEmail.verifiedAt)))
       .limit(1),
-    db
+    executor
       .select({ id: table.meetingAttendee.id })
       .from(table.meetingAttendee)
       .where(eq(table.meetingAttendee.userId, userId))
       .limit(1),
     // Apps identify the user by id, so deleting the account would orphan their identity there
-    db
+    executor
       .select({ id: table.oidcConsent.id })
       .from(table.oidcConsent)
       .where(eq(table.oidcConsent.userId, userId))
       .limit(1),
-    db.select({ id: table.oidcEntity.id }).from(table.oidcEntity).where(eq(table.oidcEntity.userId, userId)).limit(1),
+    executor
+      .select({ id: table.oidcEntity.id })
+      .from(table.oidcEntity)
+      .where(eq(table.oidcEntity.userId, userId))
+      .limit(1),
+    hasGroupAssignments(executor, [userId, ownerId]),
   ]);
 
-  return [member, passkey, verifiedEmail, attendance, oidcConsent, oidcEntity].every((rows) => rows.length === 0);
+  return (
+    !groups && [member, passkey, verifiedEmail, attendance, oidcConsent, oidcEntity].every((rows) => rows.length === 0)
+  );
 }
 
 type SwitchResult =
@@ -219,22 +234,25 @@ export async function switchToEmailOwner(
     error(400, LL.error.genericError());
   }
 
-  const deleteCurrent = await isEmptyAccount(currentUser.id);
-  if (deleteCurrent !== expectMerge) {
-    return { status: "changed", merge: deleteCurrent };
-  }
-
   const token = generateSessionToken();
   const session = await db.transaction(async (tx) => {
+    // Lock both accounts before checking for assignments. Their foreign keys keep new
+    // assignments from landing between this decision and the credential transfer.
+    await tx
+      .select({ id: table.user.id })
+      .from(table.user)
+      .where(inArray(table.user.id, [currentUser.id, owner.id]))
+      .orderBy(table.user.id)
+      .for("update");
+    const deleteCurrent = await canMergeEmptyAccount(tx, currentUser.id, owner.id);
+    if (deleteCurrent !== expectMerge) return { status: "changed", merge: deleteCurrent } as const;
+
     // Consume the code with the switch: a failed switch leaves it usable, and a request that lost a race for it changes nothing
     const deleted = await tx
       .delete(table.emailOTP)
       .where(eq(table.emailOTP.id, otp.id))
       .returning({ id: table.emailOTP.id });
     if (deleted.length === 0) return null;
-
-    // Lock the owner before their emails, in the same order as changing the primary email, to avoid a deadlock
-    await tx.select({ id: table.user.id }).from(table.user).where(eq(table.user.id, owner.id)).for("update");
 
     // The code proves control of the address again, so renew it if it's the owner's expired secondary email
     const renewed = verifiedSecondaryEmail(owner.id, otp.email);
@@ -284,6 +302,7 @@ export async function switchToEmailOwner(
   if (!session) {
     return { status: "invalid" };
   }
+  if ("merge" in session) return session;
   deleteEmailCookie(event);
   deleteEmailOTPCookie(event);
   setSessionTokenCookie(event, token, session.expiresAt);
@@ -291,7 +310,7 @@ export async function switchToEmailOwner(
     userId: owner.id,
     accountEmail: otp.email,
     previousEmail: currentUser.email,
-    moved: deleteCurrent,
+    moved: expectMerge,
   });
 
   await createAuditLog({
@@ -303,7 +322,7 @@ export async function switchToEmailOwner(
       fromUserId: currentUser.id,
       fromEmail: currentUser.email,
       verifiedEmail: otp.email,
-      deletedFromAccount: deleteCurrent,
+      deletedFromAccount: expectMerge,
     },
     ipAddress: event.getClientAddress(),
     userAgent: event.request.headers.get("user-agent") || undefined,

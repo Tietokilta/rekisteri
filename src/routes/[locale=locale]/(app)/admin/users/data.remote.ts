@@ -110,6 +110,7 @@ export const mergeUsers = command(
         );
       }
       if (block.kind === "last-admin") error(400, LL.admin.users.cannotDemoteLastAdmin());
+      if (block.kind === "group-assignments") error(400, LL.admin.users.cannotMergeGroupAssignments());
       if (block.kind === "overlapping-membership") {
         error(
           400,

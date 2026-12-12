@@ -5,6 +5,7 @@ import * as table from "#lib/server/db/schema.js";
 import type { relations } from "#lib/server/db/relations.js";
 import { findBlockingMergeConflicts } from "#lib/shared/membership-years.js";
 import { verifiedSecondaryEmail } from "#lib/server/auth/secondary-email.js";
+import { hasGroupAssignments } from "#lib/server/groups.js";
 
 type Db = PostgresJsDatabase<typeof relations>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -98,6 +99,11 @@ export const USER_REFERENCE_RULES: ReferenceRule[] = [
     reason: "One row per user and address: mergeSecondaryEmails keeps one row for an address both accounts have",
   },
   move(table.member, "userId"),
+  {
+    kind: "custom",
+    column: table.groupAssignment.userId,
+    reason: "Any assignment on either account blocks merging, including archived and past terms",
+  },
   move(table.auditLog, "userId"),
   move(table.meeting, "createdBy"),
   move(table.meetingRecess, "startedBy"),
@@ -141,6 +147,7 @@ export const USER_REFERENCE_RULES: ReferenceRule[] = [
 ];
 
 type UserMergeBlock =
+  | { kind: "group-assignments" }
   | { kind: "overlapping-membership"; membershipTypeId: string; startTime: Date; endTime: Date }
   | { kind: "both-used-apps"; primaryApps: string[]; secondaryApps: string[] }
   | { kind: "not-found"; account: "primary" | "secondary" }
@@ -233,6 +240,7 @@ export async function mergeUsers(db: Db, { primaryUserId, secondaryUserId, confi
       .select()
       .from(table.user)
       .where(inArray(table.user.id, [primaryUserId, secondaryUserId]))
+      .orderBy(table.user.id)
       .for("update");
     const primary = users.find((user) => user.id === primaryUserId);
     const secondary = users.find((user) => user.id === secondaryUserId);
@@ -253,6 +261,9 @@ export async function mergeUsers(db: Db, { primaryUserId, secondaryUserId, confi
         .where(and(eq(table.user.adminRole, "admin"), notInArray(table.user.id, [primaryUserId, secondaryUserId])))
         .limit(1);
       if (!otherAdmin) throw new UserMergeBlockedError({ kind: "last-admin" });
+    }
+    if (await hasGroupAssignments(tx, [primaryUserId, secondaryUserId])) {
+      throw new UserMergeBlockedError({ kind: "group-assignments" });
     }
     await assertNoOverlappingMemberships(tx, primaryUserId, secondaryUserId);
     const apps = await appsUsedBy(tx, [primaryUserId, secondaryUserId]);

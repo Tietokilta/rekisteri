@@ -354,6 +354,39 @@ describe("email verification and switching to the address's account", () => {
       expect(JSON.parse(current.jar.values.get("account_switch") ?? "{}")).toMatchObject({ moved: true });
     });
 
+    it.for(["current", "owner"] as const)(
+      "switches without moving credentials when the %s account has a group assignment",
+      async (side) => {
+        const setup = await conflictSetup();
+        const { current, owner, code, merge } = await confirmConflict(setup);
+        expect(merge).toBe(true);
+
+        // A new assignment between the prompt and the switch invalidates the original choice.
+        const userId = side === "current" ? current.user.id : owner.id;
+        const groupId = crypto.randomUUID();
+        await testDb.db.insert(table.userGroup).values({ id: groupId, slug: groupId, displayName: "Example" });
+        await testDb.db
+          .insert(table.groupAssignment)
+          .values({ id: crypto.randomUUID(), userId, groupId, startDate: "2099-01-01" });
+        await expect(verification.switchToEmailOwner(current.event(), code, true)).resolves.toEqual({
+          status: "changed",
+          merge: false,
+        });
+        expect((await confirmConflict(setup)).merge).toBe(false);
+        await expect(verification.switchToEmailOwner(current.event(), code, false)).resolves.toEqual({
+          status: "switched",
+        });
+        expect(await userExists(current.user.id)).toBe(true);
+        expect(await testDb.db.query.groupAssignment.findFirst({ where: { groupId } })).toMatchObject({ userId });
+        expect(
+          await testDb.db.query.secondaryEmail.findFirst({ where: { email: current.user.email } }),
+        ).toBeUndefined();
+        const token = current.jar.values.get("auth-session");
+        assert(token);
+        expect((await sessions.validateSessionToken(token)).user?.id).toBe(owner.id);
+      },
+    );
+
     it("keeps the owner's own profile", async () => {
       const email = address("owned");
       const owner = await createUser({ email, firstNames: "Owner", preferredLanguage: "finnish" });
