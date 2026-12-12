@@ -20,10 +20,10 @@ try {
   await reset(db, resetSchema);
   console.log("Database reset!");
 
-  // Use Tietokilta black for fresh development data, preserving saved branding on reseed.
+  // Use the built-in light and dark themes unless someone has saved branding settings.
   await db
     .update(table.appCustomization)
-    .set({ accentColor: "#000000" })
+    .set({ accentColor: null })
     .where(
       and(
         eq(table.appCustomization.accentColor, "#4f46e5"),
