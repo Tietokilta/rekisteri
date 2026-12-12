@@ -23,7 +23,41 @@
           nodejs = pkgs.nodejs-slim_26;
           pnpm = pkgs.pnpm_12.override { nodejs-slim = nodejs; };
 
-          default = pkgs.stdenv.mkDerivation (finalAttrs: {
+          # Only reinstall dependencies when an input to pnpm changes. Keep production
+          # modules in their own output so Docker can reuse that layer across commits.
+          modules = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
+            pname = "rekisteri-modules";
+            version = "1";
+            outputs = [ "out" "prod" ];
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./package.json
+                ./pnpm-lock.yaml
+                ./pnpm-workspace.yaml
+              ];
+            };
+            nativeBuildInputs = [
+              nodejs
+              pnpm
+              pkgs.pnpmConfigHook
+            ];
+            pnpmDeps = pkgs.fetchPnpmDeps {
+              pname = "rekisteri";
+              inherit (finalAttrs) src;
+              inherit pnpm;
+              fetcherVersion = 4;
+              hash = "sha256-nQdIrkxI5lL0x5knJzKM6D3E9OGMpFIODFa4GFx23wA=";
+            };
+            dontFixup = true;
+            installPhase = ''
+              mv node_modules $out
+              pnpm install --prod --offline --frozen-lockfile --ignore-scripts
+              mv node_modules $prod
+            '';
+          });
+
+          default = pkgs.stdenvNoCC.mkDerivation {
             pname = "rekisteri";
             version = self.rev or "dirty";
 
@@ -32,7 +66,6 @@
             nativeBuildInputs = [
               nodejs
               pnpm
-              pkgs.pnpmConfigHook
               pkgs.makeWrapper
             ];
 
@@ -50,22 +83,17 @@
             SMTP_PASS = "pass";
             SMTP_FROM = "noreply@...";
 
-            pnpmDeps = pkgs.fetchPnpmDeps {
-              inherit (finalAttrs) pname version src;
-              inherit pnpm;
-              fetcherVersion = 4;
-              hash = "sha256-nQdIrkxI5lL0x5knJzKM6D3E9OGMpFIODFa4GFx23wA=";
-            };
-
-            # The output is JS and node_modules without ELF files, and makeWrapper already writes
-            # the Nix bash path on $out/bin/rekisteri, so skip fixup passes that walk node_modules
-            dontStrip = true;
-            dontPatchELF = true;
-            dontPatchShebangs = true;
-            noAuditTmpdir = true;
+            passthru.pnpmDeps = modules.pnpmDeps;
+            # The frozen install already ran in modules. Its temporary pnpm store
+            # is gone, so a pre-script reinstall would tear down the copied tree.
+            pnpm_config_pm_on_fail = "ignore";
+            pnpm_config_verify_deps_before_run = "false";
 
             installPhase = ''
               runHook preInstall
+              # Vite and typesafe-i18n write temporary files inside node_modules.
+              cp -r ${modules} node_modules
+              chmod u+w node_modules node_modules/typesafe-i18n
               pnpm build
 
               mkdir -p $out/{bin,lib}
@@ -74,10 +102,7 @@
               cp -r drizzle $out/lib/drizzle
               cp src/start-with-migrations.ts $out/lib/start.ts
               cp src/oidc-mount.ts $out/lib/oidc-mount.ts
-              rm -rf node_modules
-              pnpm install --prod --offline --frozen-lockfile --ignore-scripts
-              cp -r node_modules $out/lib
-
+              ln -s ${modules.prod} $out/lib/node_modules
 
               makeWrapper ${nodejs}/bin/node $out/bin/rekisteri \
                 --chdir $out/lib \
@@ -86,7 +111,7 @@
 
               runHook postInstall
             '';
-          });
+          };
         in
         {
           inherit default;
