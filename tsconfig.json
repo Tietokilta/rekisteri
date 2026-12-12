@@ -2,6 +2,7 @@
   "extends": "$app/tsconfig",
   "compilerOptions": {
     "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
     "erasableSyntaxOnly": true,
     "sourceMap": true,
     "strict": true,
