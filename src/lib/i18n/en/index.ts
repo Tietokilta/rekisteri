@@ -239,6 +239,19 @@ Thank you for continuing as a member!
 Best regards,
 {organizationName}`,
     },
+    memberDeemedResigned: {
+      subject: "{organizationName}: notice of deemed resignation",
+      greeting: "Hi {firstName},",
+      intro:
+        "The board of {organizationName} has deemed you resigned under §8 of the bylaws due to an unpaid membership fee.",
+      membership: "Membership: {memberships}",
+      decisionDate: "Decision date: {decisionDate}",
+      reason: "Reason: {reason}",
+      contactWithEmail:
+        "If you believe this is an error or have any questions, please contact the board at {contactEmail}.",
+      contactFallback: "If you believe this is an error or have any questions, please contact the board.",
+      signOff: "Best regards,\n{organizationName}",
+    },
   },
 
   // User
@@ -748,7 +761,7 @@ Best regards,
         confirmApproveDescription: "Are you sure you want to approve the following members?",
         confirmDeemResignedTitle: "Deem {count} members resigned",
         confirmDeemResignedDescription:
-          "Are you sure you want to deem the following members resigned? The reason will be saved to the audit log.",
+          "Are you sure you want to deem the following members resigned? The reason will be saved to the audit log and each member will be notified by email.",
         deemResignedSkipsRenewed: "Skipping {count} selected {{member|members}} who renewed or owe no fee (honorary).",
         confirm: "Confirm",
         cancel: "Cancel",
@@ -757,7 +770,8 @@ Best regards,
         confirmApproveSingleTitle: "Approve membership",
         confirmApproveSingleDescription: "Are you sure you want to approve {name}'s membership?",
         confirmDeemResignedSingleTitle: "Deem member resigned",
-        confirmDeemResignedSingleDescription: "Are you sure you want to deem {name} resigned?",
+        confirmDeemResignedSingleDescription:
+          "Are you sure you want to deem {name} resigned? The member will be notified by email.",
         confirmResignSingleTitle: "Resign member",
         confirmResignSingleDescription: "Are you sure you want to record {name}'s resignation?",
         confirmRejectSingleTitle: "Reject membership",
@@ -772,7 +786,17 @@ Best regards,
         noCompatibleMembershipType: "No equal-priced membership type is available for this period.",
         membershipTypeChanged: "Membership type corrected",
         reasonLabel: "Reason (saved to audit log)",
+        deemResignedReasonLabel: "Reason (saved to audit log and included in the email to the member)",
         deemResignedDefaultReason: "Deemed resigned (bylaws §8 p2) — membership fee unpaid",
+        deemResignedNoticeSentToast: "{processedCount} {{member|members}} deemed resigned. Notice sent ({sentCount}).",
+        deemResignedNoticesFailedTitle: "Some deemed-resigned notices could not be sent",
+        deemResignedNoticesFailedDescription:
+          "{processedCount} {{member|members}} deemed resigned and saved. Notices were sent to {sentCount}, while {failedCount} need manual follow-up (check mail logs before resending after a timeout).",
+        deemResignedNoticeReasonFailed: "Email sending failed",
+        deemResignedNoticeReasonNoEmail: "No email address",
+        deemResignedNoticesCopyList: "Copy list",
+        deemResignedNoticesCopied: "List copied",
+        close: "Close",
       },
 
       // Add member

@@ -15,6 +15,7 @@ export type AuditAction =
   | "member.auto_approve"
   | "member.reject"
   | "member.deem_resigned"
+  | "member.deem_resigned_notice"
   | "member.resign"
   | "member.reactivate"
   | "member.type_change"
@@ -162,8 +163,8 @@ export async function auditMemberAction(
   >,
   memberId: string,
   metadata?: Record<string, unknown>,
-): Promise<void> {
-  await auditFromEvent(event, action, {
+): Promise<string> {
+  return await auditFromEvent(event, action, {
     targetType: "member",
     targetId: memberId,
     metadata,
@@ -186,8 +187,8 @@ export async function auditBulkMemberAction(
   memberIds: string[],
   metadata?: Record<string, unknown>,
   tx?: Tx,
-): Promise<void> {
-  await auditFromEvent(
+): Promise<string> {
+  return await auditFromEvent(
     event,
     action,
     {

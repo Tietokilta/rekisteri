@@ -8,11 +8,13 @@ import type {
   OTPMetadata,
   PaymentSuccessMetadata,
   MembershipApprovedMetadata,
+  MemberDeemedResignedMetadata,
 } from "./types";
 import { otpTemplate } from "./templates/otp";
 import { paymentSuccessTemplate } from "./templates/payment-success";
 import { membershipApprovedTemplate } from "./templates/membership-approved";
 import { membershipRenewedTemplate } from "./templates/membership-renewed";
+import { memberDeemedResignedTemplate } from "./templates/member-deemed-resigned";
 
 // Map email types to their metadata types
 interface EmailMetadataMap {
@@ -20,6 +22,7 @@ interface EmailMetadataMap {
   payment_success: PaymentSuccessMetadata;
   membership_approved: MembershipApprovedMetadata;
   membership_renewed: MembershipApprovedMetadata;
+  member_deemed_resigned: MemberDeemedResignedMetadata;
 }
 
 // Index into the map to get the metadata type for a given email type
@@ -31,6 +34,7 @@ const templates: { [K in EmailType]: EmailTemplate<EmailMetadataMap[K]> } = {
   payment_success: paymentSuccessTemplate,
   membership_approved: membershipApprovedTemplate,
   membership_renewed: membershipRenewedTemplate,
+  member_deemed_resigned: memberDeemedResignedTemplate,
 };
 
 export async function sendMemberEmail<T extends EmailType>({
@@ -39,12 +43,14 @@ export async function sendMemberEmail<T extends EmailType>({
   metadata,
   locale = "fi",
   headers,
+  signal,
 }: {
   recipientEmail: string;
   emailType: T;
   metadata: EmailMetadata<T>;
   locale?: "fi" | "en";
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 }): Promise<void> {
   // Get template - TypeScript knows this is EmailTemplate<EmailMetadata[T]>
   const template = templates[emailType];
@@ -58,7 +64,7 @@ export async function sendMemberEmail<T extends EmailType>({
   const organizationName = customizations.organizationName[locale];
 
   // Render content - TypeScript now knows metadata matches template's expected type
-  const { subject, text, html } = template.render(locale, metadata, LL, organizationName);
+  const { subject, text, html } = template.render(locale, metadata, LL, organizationName, customizations);
 
   // Send immediately
   await sendEmail({
@@ -67,5 +73,6 @@ export async function sendMemberEmail<T extends EmailType>({
     text,
     html,
     headers,
+    signal,
   });
 }
