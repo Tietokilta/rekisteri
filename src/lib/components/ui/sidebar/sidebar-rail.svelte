@@ -14,6 +14,7 @@
 </script>
 
 <button
+  type="button"
   bind:this={ref}
   data-sidebar="rail"
   data-slot="sidebar-rail"
