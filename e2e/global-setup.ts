@@ -8,6 +8,9 @@ import { hashSessionToken } from "#lib/server/auth/utils.js";
 import { encodeBase64url } from "@oslojs/encoding";
 import { eq } from "drizzle-orm";
 import { execSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { GenericContainer, Wait } from "testcontainers";
 import { loadEnvFile } from "./utils";
@@ -176,6 +179,11 @@ async function setUp(cleanups: Cleanup[]) {
   await client.end();
 
   console.log("✓ Created authenticated admin and readonly admin sessions for tests");
+
+  // The app appends the emails it would send here; inherited by test workers
+  const outboxDir = mkdtempSync(path.join(tmpdir(), "rekisteri-e2e-"));
+  cleanups.push(() => rmSync(outboxDir, { recursive: true, force: true }));
+  process.env.TEST_EMAIL_OUTBOX = path.join(outboxDir, "outbox.jsonl");
 
   console.log(`✓ Starting app server on ${baseURL}...`);
   // Vite directly rather than `pnpm preview`, so there's no wrapper process to
