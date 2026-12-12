@@ -151,6 +151,40 @@ export const userMergeDismissal = snakeCase.table(
   ],
 );
 
+export const userGroup = snakeCase.table(
+  "user_group",
+  {
+    id: text().primaryKey(),
+    slug: text().notNull().unique(),
+    displayName: text().notNull(),
+    description: text(),
+    archivedAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    check("user_group_slug_format", sql`${table.slug} ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'`),
+    check("user_group_display_name", sql`${table.displayName} ~ '[^[:space:]]'`),
+  ],
+);
+
+export const groupAssignment = snakeCase.table(
+  "group_assignment",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => user.id),
+    groupId: text()
+      .notNull()
+      .references(() => userGroup.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("group_assignment_group_user_unique").on(table.groupId, table.userId),
+    index("idx_group_assignment_user_id").on(table.userId),
+  ],
+);
+
 export const membershipType = snakeCase.table("membership_type", {
   id: text().primaryKey(),
   name: jsonb("name").$type<LocalizedString>().notNull(),

@@ -916,6 +916,7 @@ Best regards,
       secondaryEmailMismatch: "Secondary email confirmation does not match",
       cannotMergeOverlapping:
         'Cannot merge: Both users have membership "{type}" for the same period ({startDate} - {endDate})',
+      cannotMergeGroupAssignments: "These accounts cannot be merged because at least one has a group assignment.",
       cannotMergeBothUsedApps:
         "Cannot merge: both accounts have signed in to apps (primary: {primaryApps}; secondary: {secondaryApps}). Apps know each account separately, so merging would disconnect one of them.",
 
