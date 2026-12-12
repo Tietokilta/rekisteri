@@ -3,6 +3,7 @@ import {
   boolean,
   bytea,
   check,
+  date,
   index,
   integer,
   json,
@@ -148,6 +149,44 @@ export const userMergeDismissal = snakeCase.table(
   (table) => [
     primaryKey({ columns: [table.userAId, table.userBId] }),
     index("idx_user_merge_dismissal_user_b").on(table.userBId),
+  ],
+);
+
+export const userGroup = snakeCase.table(
+  "user_group",
+  {
+    id: text().primaryKey(),
+    slug: text().notNull().unique(),
+    displayName: text().notNull(),
+    description: text(),
+    archivedAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    check("user_group_slug_format", sql`${table.slug} ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'`),
+    check("user_group_display_name", sql`${table.displayName} ~ '[^[:space:]]'`),
+  ],
+);
+
+export const groupAssignment = snakeCase.table(
+  "group_assignment",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => user.id),
+    groupId: text()
+      .notNull()
+      .references(() => userGroup.id),
+    startDate: date(),
+    endDate: date(),
+    ...timestamps,
+  },
+  (table) => [
+    // NULL leaves that side of the interval open. Separate terms may overlap.
+    check("group_assignment_dates", sql`${table.startDate} <= ${table.endDate}`),
+    index("idx_group_assignment_user_id").on(table.userId),
+    index("idx_group_assignment_group_id").on(table.groupId),
   ],
 );
 

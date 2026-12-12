@@ -137,6 +137,33 @@ describe("mergeUsers", () => {
     return entry?.metadata as Record<string, unknown> & { moved: Record<string, string[]>; snapshot: unknown };
   }
 
+  it.for(["primary", "secondary"] as const)(
+    "blocks merging even archived group history on the %s account",
+    async (side) => {
+      const { db } = testDb;
+      const pair = await createPair(`group-${side}`);
+      const userId = pair[side].id;
+      const groupId = crypto.randomUUID();
+      await db
+        .insert(table.userGroup)
+        .values({ id: groupId, slug: groupId, displayName: "Example", archivedAt: new Date() });
+      await db
+        .insert(table.groupAssignment)
+        .values({ id: crypto.randomUUID(), userId, groupId, endDate: "2020-12-31" });
+
+      await expect(mergePair(pair.primary, pair.secondary)).rejects.toMatchObject({
+        block: { kind: "group-assignments" },
+      });
+      expect(await db.query.groupAssignment.findFirst({ where: { groupId } })).toMatchObject({ userId });
+      expect(
+        await db
+          .select()
+          .from(table.user)
+          .where(inArray(table.user.id, [pair.primary.id, pair.secondary.id])),
+      ).toHaveLength(2);
+    },
+  );
+
   it("moves every reference to the primary account and records how to undo it", async () => {
     const { db } = testDb;
     const { primary, secondary } = await createPair("full");
