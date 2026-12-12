@@ -15,6 +15,7 @@ import ClipboardList from "@lucide/svelte/icons/clipboard-list";
 import Tag from "@lucide/svelte/icons/tag";
 import UserCog from "@lucide/svelte/icons/user-cog";
 import QrCode from "@lucide/svelte/icons/qr-code";
+import AppWindow from "@lucide/svelte/icons/app-window";
 import Settings from "@lucide/svelte/icons/settings";
 
 // fallow-ignore-next-line unused-type -- imported as `type NavItem` in app-sidebar.svelte, which fallow misses
@@ -60,42 +61,63 @@ export function getSettingsNavItems(locale: Locale, LL: TranslationFunctions): N
   ];
 }
 
-export function getAdminNavItems(locale: Locale, LL: TranslationFunctions): NavItem[] {
-  return [
-    {
-      title: LL.nav.admin.members(),
-      href: route("/[locale=locale]/admin/members", { locale }),
-      icon: BookUser,
-    },
-    {
-      title: LL.nav.admin.memberships(),
-      href: route("/[locale=locale]/admin/memberships", { locale }),
-      icon: Calendar,
-    },
-    {
-      title: LL.nav.admin.meetings(),
-      href: route("/[locale=locale]/admin/meetings", { locale }),
-      icon: ClipboardList,
-    },
-    {
-      title: LL.nav.admin.membershipTypes(),
-      href: route("/[locale=locale]/admin/membership-types", { locale }),
-      icon: Tag,
-    },
-    {
-      title: LL.nav.admin.verifyQr(),
-      href: route("/[locale=locale]/admin/verify-qr", { locale }),
-      icon: QrCode,
-    },
+export function getAdminNavSections(locale: Locale, LL: TranslationFunctions, oidcEnabled: boolean) {
+  const identityItems: NavItem[] = [
     {
       title: LL.nav.admin.users(),
       href: route("/[locale=locale]/admin/users", { locale }),
       icon: UserCog,
     },
+  ];
+  if (oidcEnabled) {
+    identityItems.push({
+      title: LL.nav.admin.applications(),
+      href: route("/[locale=locale]/admin/applications", { locale }),
+      icon: AppWindow,
+    });
+  }
+
+  return [
     {
-      title: LL.nav.admin.settings(),
-      href: route("/[locale=locale]/admin/settings", { locale }),
-      icon: Settings,
+      title: LL.nav.admin.membership(),
+      items: [
+        {
+          title: LL.nav.admin.members(),
+          href: route("/[locale=locale]/admin/members", { locale }),
+          icon: BookUser,
+        },
+        {
+          title: LL.nav.admin.memberships(),
+          href: route("/[locale=locale]/admin/memberships", { locale }),
+          icon: Calendar,
+        },
+        {
+          title: LL.nav.admin.membershipTypes(),
+          href: route("/[locale=locale]/admin/membership-types", { locale }),
+          icon: Tag,
+        },
+        {
+          title: LL.nav.admin.meetings(),
+          href: route("/[locale=locale]/admin/meetings", { locale }),
+          icon: ClipboardList,
+        },
+        {
+          title: LL.nav.admin.verifyQr(),
+          href: route("/[locale=locale]/admin/verify-qr", { locale }),
+          icon: QrCode,
+        },
+      ],
+    },
+    { title: LL.nav.admin.identityAccess(), items: identityItems },
+    {
+      title: LL.nav.admin.organization(),
+      items: [
+        {
+          title: LL.nav.admin.settings(),
+          href: route("/[locale=locale]/admin/settings", { locale }),
+          icon: Settings,
+        },
+      ],
     },
   ];
 }

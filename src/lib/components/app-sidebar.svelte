@@ -5,7 +5,7 @@
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { route } from "#lib/ROUTES.js";
   import { signOut } from "#lib/api/auth.remote.js";
-  import { getMainNavItems, getSettingsNavItems, getAdminNavItems, type NavItem } from "#lib/navigation.js";
+  import { getMainNavItems, getSettingsNavItems, getAdminNavSections, type NavItem } from "#lib/navigation.js";
   import { formatDisplayName } from "#lib/utils.js";
   import { hasAdminAccess, type AdminRole } from "#lib/shared/enums.js";
 
@@ -29,7 +29,7 @@
   // Navigation items from shared module
   const mainNavItems = $derived(getMainNavItems($locale, $LL));
   const settingsNavItems = $derived(getSettingsNavItems($locale, $LL));
-  const adminNavItems = $derived(getAdminNavItems($locale, $LL));
+  const adminNavSections = $derived(getAdminNavSections($locale, $LL, Boolean(page.data.oidcEnabled)));
 
   function isActive(href: string): boolean {
     return page.url.pathname === href;
@@ -42,8 +42,8 @@
   const logoDarkUrl = $derived(page.data.customizations.logoDarkUrl ?? page.data.customizations.logoUrl);
 </script>
 
-{#snippet navigationMenu(items: NavItem[])}
-  <Sidebar.SidebarMenu>
+{#snippet navigationMenu(items: NavItem[], label?: string)}
+  <Sidebar.SidebarMenu aria-label={label}>
     {#each items as item (item.href)}
       <Sidebar.SidebarMenuItem>
         <Sidebar.SidebarMenuButton isActive={isActive(item.href)} tooltipContent={item.title}>
@@ -101,8 +101,13 @@
     {#if hasAdminAccess(user.adminRole)}
       <Sidebar.SidebarGroup>
         <Sidebar.SidebarGroupLabel>{$LL.nav.admin.title()}</Sidebar.SidebarGroupLabel>
-        <Sidebar.SidebarGroupContent>
-          {@render navigationMenu(adminNavItems)}
+        <Sidebar.SidebarGroupContent class="space-y-4">
+          {#each adminNavSections as section (section.title)}
+            <div>
+              <p class="px-2 py-1 text-xs font-semibold text-muted-foreground">{section.title}</p>
+              {@render navigationMenu(section.items, section.title)}
+            </div>
+          {/each}
         </Sidebar.SidebarGroupContent>
       </Sidebar.SidebarGroup>
     {/if}
