@@ -46,9 +46,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
-      - uses: ./.github/actions/setup
+      - &pnpm
+        name: Install pinned pnpm
+        id: pnpm
+        background: true
+        run: |
+          version=$(jq -er .devEngines.packageManager.version package.json)
+          npm install --prefix "$RUNNER_TEMP/pnpm" --ignore-scripts --no-fund --no-audit "pnpm@$version"
+          echo "$RUNNER_TEMP/pnpm/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - &store
+        name: Restore pnpm store
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: pnpm-cache
         with:
-          save-cache: true
+          path: ${{ runner.temp }}/pnpm-store
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+
+      # setup-node reads the runner's event JSON, which starting another step can rewrite.
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: package.json
+
+      - wait: [pnpm, pnpm-cache]
+      - &install
+        name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile --store-dir "$RUNNER_TEMP/pnpm-store"
+          cp .env.example .env
+
+      - name: Save pnpm store
+        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/pnpm-store
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
       # Renovate dedupes its lockfile updates (postUpdateOptions); this holds hand edits to the same
       - name: Check the lockfile is deduplicated
@@ -70,12 +105,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 1/3
-            args: --project default --shard 1/3
-          - name: 2/3
-            args: --project default --shard 2/3
-          - name: 3/3
-            args: --project default --shard 3/3
+          - name: 1/5
+            args: --project default --shard 1/5
+          - name: 2/5
+            args: --project default --shard 2/5
+          - name: 3/5
+            args: --project default --shard 3/5
+          - name: 4/5
+            args: --project default --shard 4/5
+          - name: 5/5
+            args: --project default --shard 5/5
           # CDP virtual authenticators can't share a run with the other tests,
           # so passkeys get their own job instead of waiting on the default project
           - name: passkeys
@@ -97,21 +136,30 @@ jobs:
           wait "$pg_pid"
           wait "$stripe_pid"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/setup
-
-      - name: Get installed playwright-core version
+      - *pnpm
+      - *store
+      - name: Get locked playwright-core version
         id: playwright-version
         run: |
-          VERSION=$(pnpm list playwright-core --depth=Infinity --json | jq -r '.. | objects | select(.from? == "playwright-core") | .version' | head -n1)
-          echo "PLAYWRIGHT_VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          version=$(grep -m1 -oP '^  playwright-core@\K[^:]+' pnpm-lock.yaml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright browsers
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         id: playwright-cache
+        background: true
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.PLAYWRIGHT_VERSION }}
+          key: playwright-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
+      - *node
+      - wait: [pnpm, pnpm-cache]
+      # Global setup builds from scratch, including sync and i18n generation.
+      - name: Install dependencies without prepare
+        run: |
+          pnpm install --frozen-lockfile --store-dir "$RUNNER_TEMP/pnpm-store" --ignore-scripts
+          cp .env.example .env
+      - wait: playwright-cache
       - name: Install Chromium headless shell
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         timeout-minutes: 2
@@ -125,12 +173,13 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
-      - wait: containers
+      # Global setup polls both services while Vite builds.
       - name: Test (e2e)
         env:
           E2E_DATABASE_URL: postgres://root:mysecretpassword@127.0.0.1:5432/local
           E2E_STRIPE_API_URL: http://127.0.0.1:12111
         run: pnpm test:e2e ${{ matrix.args }}
+      - wait: containers
 
       - name: Upload test results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -166,7 +215,11 @@ jobs:
           postgres:17-alpine
           -c fsync=off -c synchronous_commit=off -c full_page_writes=off
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/setup
+      - *pnpm
+      - *store
+      - *node
+      - wait: [pnpm, pnpm-cache]
+      - *install
 
       - wait: postgres
       - name: Test (integration)
@@ -179,7 +232,7 @@ jobs:
     name: validate and test
     if: ${{ always() }}
     needs: [lint, e2e, integration]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: All checks passed
         if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
@@ -188,8 +241,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    steps:
-      # A background step rather than a service, so the image pulls and boots during the build
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    steps: &build-steps
       - name: Start Postgres for the sanity check
         id: postgres
         background: true
@@ -210,8 +263,8 @@ jobs:
         id: nix-cache
         uses: nix-community/cache-nix-action@42506e270a07908a6cb6f5ab7ba9b2e60056d6be
         with:
-          # Holds the pnpm deps and build inputs, so PRs restore them from main's cache
-          primary-key: nix-build-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock', 'pnpm-lock.yaml') }}
+          # Match every input to the installed modules in flake.nix.
+          primary-key: nix-build-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
           restore-prefixes-first-match: nix-build-${{ runner.os }}-
           save: ${{ github.ref == 'refs/heads/main' }}
           # Collect garbage before saving, so the cache keeps the build inputs (live through
@@ -225,23 +278,15 @@ jobs:
         run: |
           out=$(nix eval --raw .#default.pnpmDeps.outPath)
           if nix path-info "$out" >/dev/null 2>&1; then
-            nix build .#default.pnpmDeps --rebuild -L
+            nix build .#default.pnpmDeps --no-link --rebuild -L
           else
-            nix build .#default.pnpmDeps -L
+            nix build .#default.pnpmDeps --no-link -L
           fi
-      # PRs only load the image for the sanity check, so stream it uncompressed into docker load
       - name: Build and load Docker image
-        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        shell: bash
         run: |
           stream=$(nix build .#docker.stream --accept-flake-config --no-link --print-out-paths -L)
           "$stream" | docker load
-      # Pushes on main also upload the gzipped tarball for release.yml to publish
-      - name: Build and load Docker image (release artifact)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          img=$(nix build .#docker --accept-flake-config --no-link --print-out-paths -L)
-          cp "$img" rekisteri-docker-image.tar.gz
-          docker load < "$img"
       # Keep flake inputs (nixpkgs, systems) and build inputs live across cache-nix-action's GC
       # without rooting the commit-specific rekisteri.tar.gz tarball
       - name: Pin Nix cache roots
@@ -257,15 +302,10 @@ jobs:
               nix-store --add-root "$RUNNER_TEMP/nix-gcroots/$(basename "$p")" --indirect --realise "$p" >/dev/null
             fi
           done <<<"$paths"
-      # Only the push job on main uses the image; it is already gzipped
-      - name: Upload Docker image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: docker-image
-          path: rekisteri-docker-image.tar.gz
-          retention-days: 1
-          compression-level: 0
+          # The installed modules suffice on a hit. Misses must verify the 823 MiB
+          # all-platform pnpm archive from scratch anyway.
+          deps=$(nix eval --raw .#default.pnpmDeps.outPath)
+          nix-store --delete --option keep-outputs false "$deps"
       - wait: postgres
       - name: Sanity check - Start app with migrations
         run: |
@@ -325,3 +365,25 @@ jobs:
           echo "✗ App did not start within 30 seconds"
           docker logs rekisteri-test
           exit 1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the tested image by commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          image="ghcr.io/tietokilta/rekisteri:sha-$GITHUB_SHA"
+          docker tag rekisteri:latest "$image"
+          docker push "$image"
+
+  # Only the release runner gets a token that can write packages.
+  build-and-push:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps: *build-steps
