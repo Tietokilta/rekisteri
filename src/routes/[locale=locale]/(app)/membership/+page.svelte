@@ -8,6 +8,7 @@
   import { formatDateRange as formatDateRangeUtil } from "#lib/utils.js";
   import { route } from "#lib/ROUTES.js";
   import type { MemberStatus } from "#lib/shared/enums.js";
+  import { isSupersededByRenewal } from "#lib/shared/renewal.js";
 
   // Icons
   import CircleCheck from "@lucide/svelte/icons/circle-check";
@@ -20,25 +21,40 @@
 
   let { data }: { data: PageServerData } = $props();
 
+  // An ended active row stays active until the board's §8 round, so once renewed it's listed as past
+  const renewalEntries = $derived(
+    data.memberships.map((m) => ({ id: m.unique_id, status: m.status, endTime: new Date(m.endTime) })),
+  );
+  const supersededIds = $derived(
+    new Set(renewalEntries.filter((e) => isSupersededByRenewal(e, renewalEntries)).map((e) => e.id)),
+  );
+
   // Separate active/pending from past memberships
   const activeMemberships = $derived(
     data.memberships.filter(
-      (m) => m.status === "active" || m.status === "awaiting_payment" || m.status === "awaiting_approval",
+      (m) =>
+        (m.status === "active" && !supersededIds.has(m.unique_id)) ||
+        m.status === "awaiting_payment" ||
+        m.status === "awaiting_approval",
     ),
   );
 
-  const pastMemberships = $derived(data.memberships.filter((m) => m.status === "resigned" || m.status === "rejected"));
+  const pastMemberships = $derived(
+    data.memberships.filter(
+      (m) => m.status === "resigned" || m.status === "rejected" || supersededIds.has(m.unique_id),
+    ),
+  );
 
-  // Check if a resigned membership was renewed (has an adjacent later membership of the same type).
+  // Check if a resigned membership was renewed (has an adjacent later membership of any type).
   // "Adjacent" means the next period starts within ~6 months of this period's end,
   // matching the auto-approval logic in src/lib/server/payment/auto-approval.ts.
   const MAX_RENEWAL_GAP_MS = 6 * 30 * 24 * 60 * 60 * 1000; // ~6 months
 
   function wasRenewed(membership: (typeof data.memberships)[number]): boolean {
+    if (supersededIds.has(membership.unique_id)) return true;
     if (membership.status !== "resigned") return false;
     const endTime = new Date(membership.endTime).getTime();
     return data.memberships.some((m) => {
-      if (m.membershipTypeId !== membership.membershipTypeId) return false;
       const startTime = new Date(m.startTime).getTime();
       return startTime > endTime && startTime - endTime <= MAX_RENEWAL_GAP_MS;
     });
