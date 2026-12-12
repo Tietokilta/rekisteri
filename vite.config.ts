@@ -39,10 +39,8 @@ export default defineConfig({
       preprocess: [vitePreprocess()],
       extensions: [".svelte"],
       compilerOptions: { experimental: { async: true } },
-      // adapter-auto only supports some environments, see https://svelte.dev/docs/kit/adapter-auto for a list.
-      // If your environment is not supported, or you settled on a specific environment, switch out the adapter.
-      // See https://svelte.dev/docs/kit/adapters for more information about adapters.
-      adapter: adapter(),
+      // Playwright uses Vite preview, which never serves the adapter's compressed assets.
+      adapter: adapter({ precompress: !process.env.E2E_PORT }),
 
       csp: {
         mode: "auto",
