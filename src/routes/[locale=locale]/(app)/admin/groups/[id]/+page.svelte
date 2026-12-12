@@ -1,0 +1,117 @@
+<script lang="ts">
+  import type { PageProps } from "./$types";
+  import { refreshAll } from "$app/navigation";
+  import { LL, locale } from "#lib/i18n/i18n-svelte.js";
+  import { route } from "#lib/ROUTES.js";
+  import { formatDisplayName } from "#lib/utils.js";
+  import AdminPageHeader from "#lib/components/admin-page-header.svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import * as Table from "#lib/components/ui/table/index.js";
+  import * as Dialog from "#lib/components/ui/alert-dialog/index.js";
+  import GroupEditor from "../group-editor.svelte";
+  import AddUsers from "../add-users.svelte";
+  import { archive, removeMember } from "../data.remote";
+
+  const { data }: PageProps = $props();
+  const group = $derived(data.group);
+  const t = $derived($LL.admin.groups);
+  const archiveLabel = $derived(group.archivedAt ? t.restore() : t.archive());
+  type Member = PageProps["data"]["members"][number];
+  let adding = $state(false);
+  let open = $state(false);
+  let member = $state<Member>();
+  let failed = $state(false);
+  const pending = $derived(!!(archive.pending || removeMember.pending));
+
+  function show(person?: Member) {
+    if (pending) return;
+    member = person;
+    failed = false;
+    open = true;
+  }
+
+  async function change() {
+    try {
+      if (member) await removeMember({ groupId: group.id, assignmentId: member.assignmentId });
+      else await archive({ id: group.id, archived: !group.archivedAt });
+      open = false;
+      await refreshAll();
+    } catch {
+      failed = true;
+    }
+  }
+</script>
+
+<main class="container mx-auto max-w-[1400px] px-4 py-6">
+  <a
+    class="mb-3 inline-block text-sm text-muted-foreground hover:underline"
+    href={route("/[locale=locale]/admin/groups", { locale: $locale })}
+  >
+    ← {$LL.nav.admin.groups()}
+  </a>
+  <AdminPageHeader title={group.displayName} description={group.slug}>
+    {#snippet actions()}
+      {#if data.canWrite}
+        <GroupEditor {group} />
+        <Button variant="outline" onclick={() => show()}>{archiveLabel}</Button>
+      {/if}
+    {/snippet}
+  </AdminPageHeader>
+  {#if group.description}<p class="mb-4 wrap-anywhere whitespace-pre-line">{group.description}</p>{/if}
+  {#if group.archivedAt}<Badge variant="secondary">{t.archivedHint()}</Badge>{/if}
+  <div class="my-4 flex flex-wrap items-center justify-between gap-2">
+    <h2 class="text-xl font-semibold">{t.members()} ({data.members.length})</h2>
+    {#if data.canWrite && !group.archivedAt}<Button onclick={() => (adding = true)}>{t.add()}</Button>{/if}
+  </div>
+  <div class="rounded-md border">
+    <Table.Root>
+      <Table.Body>
+        {#each data.members as person (person.id)}
+          <Table.Row>
+            <Table.Cell class="wrap-anywhere whitespace-normal">
+              {formatDisplayName(person, "—")}
+              <div class="text-muted-foreground">{person.email}</div>
+            </Table.Cell>
+            {#if data.canWrite}
+              <Table.Cell class="text-right">
+                <Button size="sm" variant="ghost" disabled={pending} onclick={() => show(person)}>{t.remove()}</Button>
+              </Table.Cell>
+            {/if}
+          </Table.Row>
+        {:else}
+          <Table.Row>
+            <Table.Cell class="p-6 text-center text-muted-foreground">{t.noMembers()}</Table.Cell>
+          </Table.Row>
+        {/each}
+      </Table.Body>
+    </Table.Root>
+  </div>
+</main>
+
+{#if adding}<AddUsers {group} members={data.members} onclose={() => (adding = false)} />{/if}
+
+<Dialog.Root bind:open>
+  <Dialog.Content class="max-h-[90dvh] overflow-y-auto">
+    <Dialog.Header>
+      <Dialog.Title>{member ? t.removeFrom({ group: group.displayName }) : archiveLabel}</Dialog.Title>
+      <Dialog.Description class="wrap-anywhere">
+        {#if member}
+          {formatDisplayName(member, "—")} ({member.email})
+        {:else}
+          {group.displayName} ({group.slug})
+          {group.archivedAt ? t.restoreHint() : t.archiveHint()}
+        {/if}
+      </Dialog.Description>
+    </Dialog.Header>
+    {#if failed}
+      <p class="text-destructive" role="alert">{$LL.error.updateFailed()}</p>
+    {/if}
+    <Dialog.Footer>
+      <Dialog.Cancel disabled={pending}>{$LL.common.cancel()}</Dialog.Cancel>
+      <Button variant={member ? "destructive" : "default"} disabled={pending || failed} onclick={change}>
+        {member ? t.remove() : archiveLabel}
+      </Button>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
