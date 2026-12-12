@@ -8,6 +8,7 @@
   import { formatDateRange as formatDateRangeUtil } from "#lib/utils.js";
   import { route } from "#lib/ROUTES.js";
   import type { MemberStatus } from "#lib/shared/enums.js";
+  import { isSupersededByRenewal } from "#lib/shared/renewal.js";
 
   // Icons
   import CircleCheck from "@lucide/svelte/icons/circle-check";
@@ -17,34 +18,66 @@
   import CreditCard from "@lucide/svelte/icons/credit-card";
   import History from "@lucide/svelte/icons/history";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
+  import ArrowRightLeft from "@lucide/svelte/icons/arrow-right-left";
 
   let { data }: { data: PageServerData } = $props();
+
+  // An ended active row stays active until the board's §8 round, so once renewed it's listed as past
+  const renewalEntries = $derived(
+    data.memberships.map((m) => ({ id: m.unique_id, status: m.status, endTime: new Date(m.endTime) })),
+  );
+  const supersededIds = $derived(
+    new Set(renewalEntries.filter((e) => isSupersededByRenewal(e, renewalEntries)).map((e) => e.id)),
+  );
 
   // Separate active/pending from past memberships
   const activeMemberships = $derived(
     data.memberships.filter(
-      (m) => m.status === "active" || m.status === "awaiting_payment" || m.status === "awaiting_approval",
+      (m) =>
+        (m.status === "active" && !supersededIds.has(m.unique_id)) ||
+        m.status === "awaiting_payment" ||
+        m.status === "awaiting_approval",
     ),
   );
 
-  const pastMemberships = $derived(data.memberships.filter((m) => m.status === "resigned" || m.status === "rejected"));
+  const pastMemberships = $derived(
+    data.memberships.filter(
+      (m) => m.status === "resigned" || m.status === "rejected" || supersededIds.has(m.unique_id),
+    ),
+  );
 
-  // Check if a resigned membership was renewed (has an adjacent later membership of the same type).
-  // "Adjacent" means the next period starts within ~6 months of this period's end,
+  // A resigned membership was continued if a later membership starts within ~6 months of its end,
   // matching the auto-approval logic in src/lib/server/payment/auto-approval.ts.
   const MAX_RENEWAL_GAP_MS = 6 * 30 * 24 * 60 * 60 * 1000; // ~6 months
 
-  function wasRenewed(membership: (typeof data.memberships)[number]): boolean {
-    if (membership.status !== "resigned") return false;
+  type Membership = (typeof data.memberships)[number];
+
+  // The membership that continued this one, if any: the earliest one that counts as its renewal
+  function successorOf(membership: Membership): Membership | undefined {
     const endTime = new Date(membership.endTime).getTime();
-    return data.memberships.some((m) => {
-      if (m.membershipTypeId !== membership.membershipTypeId) return false;
-      const startTime = new Date(m.startTime).getTime();
-      return startTime > endTime && startTime - endTime <= MAX_RENEWAL_GAP_MS;
-    });
+    const isSuccessor = supersededIds.has(membership.unique_id)
+      ? (m: Membership) =>
+          (m.status === "active" || m.status === "awaiting_approval") && new Date(m.endTime).getTime() > endTime
+      : membership.status === "resigned"
+        ? (m: Membership) => {
+            const startTime = new Date(m.startTime).getTime();
+            return startTime > endTime && startTime - endTime <= MAX_RENEWAL_GAP_MS;
+          }
+        : undefined;
+    if (!isSuccessor) return undefined;
+    return data.memberships
+      .filter((m) => m.unique_id !== membership.unique_id && isSuccessor(m))
+      .toSorted((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())[0];
   }
 
-  function getStatusConfig(status: MemberStatus | "renewed") {
+  // Renewed with the same type, or continued with another type, such as alumni
+  function pastStatus(membership: Membership): MemberStatus | "renewed" | "changed" {
+    const successor = successorOf(membership);
+    if (!successor) return membership.status;
+    return successor.membershipTypeId === membership.membershipTypeId ? "renewed" : "changed";
+  }
+
+  function getStatusConfig(status: MemberStatus | "renewed" | "changed") {
     switch (status) {
       case "active":
         return {
@@ -69,6 +102,12 @@
           variant: "outline" as const,
           icon: RotateCw,
           label: $LL.membership.status.renewed(),
+        };
+      case "changed":
+        return {
+          variant: "outline" as const,
+          icon: ArrowRightLeft,
+          label: $LL.membership.status.changed(),
         };
       case "resigned":
         return {
@@ -169,7 +208,7 @@
               {$LL.membership.pastMemberships()}
             </h3>
             {#each pastMemberships as membership (membership.unique_id)}
-              {@const displayStatus = wasRenewed(membership) ? "renewed" : membership.status}
+              {@const displayStatus = pastStatus(membership)}
               {@const config = getStatusConfig(displayStatus)}
               <Item.Root variant="outline" class="opacity-75">
                 <Item.Media variant="icon">

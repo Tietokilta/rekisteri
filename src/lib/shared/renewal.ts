@@ -46,3 +46,21 @@ export function isNotRenewed(entry: RenewalEntry, holderEntries: readonly Renewa
     !isRenewedOrExempt(entry, holderEntries, now)
   );
 }
+
+/**
+ * Whether the membership page lists an active row under past memberships as renewed: its period has
+ * ended and a later membership of any type is active or awaiting approval. Display only; the row stays
+ * active until the board's §8 round. A rejected renewal doesn't count, so the row moves back.
+ */
+export function isSupersededByRenewal(
+  entry: Pick<RenewalEntry, "id" | "status" | "endTime">,
+  holderEntries: readonly Pick<RenewalEntry, "id" | "status" | "endTime">[],
+  now = new Date(),
+): boolean {
+  const { endTime } = entry;
+  if (entry.status !== "active" || endTime === null || endTime >= now) return false;
+  return holderEntries.some(
+    (other) =>
+      other.id !== entry.id && RENEWED_STATUSES.has(other.status) && other.endTime !== null && other.endTime > endTime,
+  );
+}

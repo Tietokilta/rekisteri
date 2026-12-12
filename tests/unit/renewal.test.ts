@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { describe, it, expect } from "vitest";
 import type { MemberStatus } from "../../src/lib/shared/enums";
-import { isNotRenewed, type RenewalEntry } from "../../src/lib/shared/renewal";
+import { isNotRenewed, isSupersededByRenewal, type RenewalEntry } from "../../src/lib/shared/renewal";
 
 // The board's §8 round on 7.12.2026: the 2025–26 period has ended and 2026–27 is running
 const now = new Date("2026-12-07T10:00:00Z");
@@ -69,5 +69,51 @@ describe("isNotRenewed", () => {
     const [first] = rows;
     assert(first);
     expect(isNotRenewed(first, rows, now)).toBe(notRenewed);
+  });
+});
+
+describe("isSupersededByRenewal", () => {
+  // `rows` are all of one holder's member rows; the first is the one the membership page lists
+  it.for<{ name: string; rows: RenewalEntry[]; superseded: boolean }>([
+    {
+      name: "an ended row renewed with the same type",
+      rows: [row("a", "active", "2025"), row("b", "active", "2026")],
+      superseded: true,
+    },
+    {
+      name: "an ended row followed by a different type",
+      rows: [row("a", "active", "2025"), row("b", "active", "2026", false)],
+      superseded: true,
+    },
+    {
+      name: "an ended row with a renewal awaiting approval",
+      rows: [row("a", "active", "2025"), row("b", "awaiting_approval", "2026")],
+      superseded: true,
+    },
+    {
+      name: "an ended row whose renewal was rejected",
+      rows: [row("a", "active", "2025"), row("b", "rejected", "2026")],
+      superseded: false,
+    },
+    {
+      name: "an ended row with a renewal awaiting payment",
+      rows: [row("a", "active", "2025"), row("b", "awaiting_payment", "2026")],
+      superseded: false,
+    },
+    { name: "an ended row with no renewal", rows: [row("a", "active", "2025")], superseded: false },
+    {
+      name: "a running row with next year already bought",
+      rows: [row("a", "active", "2026"), row("b", "active", "forever")],
+      superseded: false,
+    },
+    {
+      name: "a resigned row",
+      rows: [row("a", "resigned", "2025"), row("b", "active", "2026")],
+      superseded: false,
+    },
+  ])("is $superseded for $name", ({ rows, superseded }) => {
+    const [first] = rows;
+    assert(first);
+    expect(isSupersededByRenewal(first, rows, now)).toBe(superseded);
   });
 });
