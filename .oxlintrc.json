@@ -243,7 +243,8 @@
         "prefer-const": "error",
         "prefer-rest-params": "error",
         "prefer-spread": "error",
-        "typescript/no-deprecated": "error"
+        "typescript/no-deprecated": "error",
+        "typescript/use-unknown-in-catch-callback-variable": "error"
       }
     },
     {

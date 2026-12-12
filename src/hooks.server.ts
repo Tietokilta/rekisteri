@@ -157,7 +157,7 @@ export const init: ServerInit = () => {
   if (env.OIDC_ENABLED) getOidcProvider();
 
   // Warm up customization cache
-  void getCustomizations().catch((err) => console.error("[Init] Failed to warm Customization cache:", err));
+  void getCustomizations().catch((err: unknown) => console.error("[Init] Failed to warm Customization cache:", err));
 
   // Schedule cleanup tasks
   // Run database cleanup daily at 3 AM (when traffic is typically lowest)
