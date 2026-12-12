@@ -2,6 +2,8 @@
 
 New project for a membership registry. [Live production deployment at rekisteri.tietokilta.fi](https://rekisteri.tietokilta.fi).
 
+See [Member journeys](docs/member-journeys.md) for the registry’s design goals.
+
 ## Developing
 
 Pre-requisites [Node.js v26](https://nodejs.org/en/download) and [pnpm](https://pnpm.io/installation), or run `nix develop` to get both. Any pnpm 12 works; it switches to the version pinned in `package.json` on its own.
