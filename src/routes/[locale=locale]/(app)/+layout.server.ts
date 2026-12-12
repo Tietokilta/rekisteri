@@ -17,6 +17,7 @@ export const load: LayoutServerLoad = async (event) => {
 
   return {
     user: event.locals.user,
+    oidcEnabled: env.OIDC_ENABLED,
     hasOidcClients: Boolean(existingClient),
     accountSwitch: takeAccountSwitchNotice(event, event.locals.user.id),
   };

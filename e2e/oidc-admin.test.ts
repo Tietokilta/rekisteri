@@ -1,11 +1,12 @@
 import assert from "node:assert";
-import { test, expect } from "./fixtures/db";
+import { test, expect } from "./fixtures/oidc-client";
+import { waitForHydration } from "./helpers/hydration";
 import * as table from "../src/lib/server/db/schema";
 import { eq } from "drizzle-orm";
 import { verifyClientSecret } from "../src/lib/server/oidc/secret";
 import { REDIRECT_URI } from "./helpers/oidc";
 
-// An admin registers an application in the settings and gets a secret it can sign in with.
+// An admin registers an application on the Applications page and gets a secret it can sign in with.
 // Redirect URI validation is unit-tested in tests/unit/oidc-client-schema.test.ts.
 
 test.describe("OIDC applications admin", () => {
@@ -17,7 +18,20 @@ test.describe("OIDC applications admin", () => {
 
   test("create an application, make it members-only and delete it", async ({ adminPage, db }) => {
     await adminPage.goto("/en/admin/settings");
-    await adminPage.getByTestId("tab-oidc-clients").click();
+    await expect(adminPage.getByRole("tab")).toHaveCount(4);
+    await expect(adminPage.getByRole("list", { name: "Membership" }).getByRole("link")).toHaveText([
+      "Members",
+      "Memberships",
+      "Membership types",
+      "Meetings",
+      "Verify QR",
+    ]);
+    const identity = adminPage.getByRole("list", { name: "Identity & access" });
+    await expect(identity.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/en/admin/users");
+    await expect(adminPage.getByRole("list", { name: "Organization" }).getByRole("link")).toHaveText("Settings");
+    await identity.getByRole("link", { name: "Applications" }).click();
+    await expect(adminPage).toHaveURL("/en/admin/applications");
+    await expect(adminPage.getByRole("heading", { name: "Applications", level: 1 })).toBeVisible();
 
     // Create, with the profile scope and refresh tokens
     await adminPage.getByRole("button", { name: "New application" }).click();
@@ -85,8 +99,8 @@ test.describe("OIDC applications admin create dialog", () => {
       await expect(issue).toBeHidden();
     };
 
-    await adminPage.goto("/en/admin/settings");
-    await adminPage.getByTestId("tab-oidc-clients").click();
+    await adminPage.goto("/en/admin/applications");
+    await waitForHydration(adminPage);
     const openDialog = () => adminPage.getByRole("button", { name: "New application" }).click();
 
     // A rejected submit, then cancel: the issue and the typed values don't come back
@@ -130,4 +144,44 @@ test.describe("OIDC applications admin create dialog", () => {
     await openDialog();
     await expectDefaults();
   });
+});
+
+test("readonly admins can inspect endpoints but cannot manage applications", async ({
+  readonlyAdminPage: page,
+  createOidcClient,
+}) => {
+  const { clientId } = await createOidcClient();
+  await page.goto("/en/admin/applications");
+  const row = page.getByTestId(`oidc-client-row-${clientId}`);
+  await expect(page.getByRole("button", { name: "New application" })).toBeDisabled();
+  await expect(row.getByRole("button", { name: "Edit" })).toBeDisabled();
+  await expect(row.getByRole("button", { name: "Delete" })).toBeDisabled();
+  await expect(row.getByRole("button", { name: "Regenerate secret" })).toBeDisabled();
+  await page.getByRole("button", { name: "Endpoints" }).click();
+  await expect(
+    page.getByRole("alertdialog").getByText("/.well-known/openid-configuration", { exact: false }),
+  ).toBeVisible();
+});
+
+test("mobile navigation opens Applications in Finnish", async ({ adminPage }) => {
+  await adminPage.setViewportSize({ width: 390, height: 844 });
+  await adminPage.goto("/fi/admin/settings");
+  await waitForHydration(adminPage);
+  await adminPage.getByRole("button", { name: "Open navigation menu" }).click();
+  const menu = adminPage.getByRole("navigation");
+  await expect(menu.getByRole("list", { name: "Jäsenyys" })).toBeVisible();
+  await expect(menu.getByRole("list", { name: "Organisaatio" })).toBeVisible();
+  await menu
+    .getByRole("list", { name: "Identiteetti ja käyttöoikeudet" })
+    .getByRole("link", { name: "Sovellukset" })
+    .click();
+  await expect(adminPage.getByRole("heading", { name: "Sovellukset", level: 1 })).toBeVisible();
+});
+
+test("ordinary users cannot see or open admin applications", async ({ isolatedPage }) => {
+  await isolatedPage.goto("/en/settings/account");
+  await expect(isolatedPage.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(isolatedPage.getByRole("link", { name: "Applications", exact: true })).toBeHidden();
+  const response = await isolatedPage.request.get("/en/admin/applications");
+  expect(response.status()).toBe(404);
 });

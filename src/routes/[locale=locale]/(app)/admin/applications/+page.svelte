@@ -4,19 +4,24 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import * as Tabs from "#lib/components/ui/tabs/index.js";
+  import AdminPageHeader from "#lib/components/admin-page-header.svelte";
   import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { toast } from "svelte-sonner";
-  import type { PageData } from "../$types";
+  import type { PageData } from "./$types";
 
-  import { createOidcClient, updateOidcClient, deleteOidcClient, regenerateOidcClientSecret } from "../data.remote";
+  import {
+    createOidcClient,
+    updateOidcClient,
+    deleteOidcClient,
+    regenerateOidcClientSecret,
+  } from "../settings/data.remote";
   import {
     createOidcClientSchema,
     updateOidcClientSchema,
     deleteOidcClientSchema,
     regenerateOidcClientSecretSchema,
-  } from "../schema";
+  } from "../settings/schema";
 
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Edit3 from "@lucide/svelte/icons/edit-3";
@@ -34,36 +39,45 @@
   import { OPENID_CLAIM_KEYS } from "#lib/shared/oidc.js";
   import { getClaimsForScopes } from "#lib/utils.js";
 
-  let {
-    data,
-    newCreatedSecret = $bindable(),
-    showCreateOidcModal = $bindable(),
-    editingOidcClient = $bindable(),
-    copyToClipboard,
-  }: {
-    data: PageData;
-    newCreatedSecret: string | null;
-    showCreateOidcModal: boolean;
-    editingOidcClient: {
-      id: string;
-      name: string;
-      redirectUris: string;
-      scopes: string[];
-      requireActiveMembership: boolean;
-      grantTypes: string[];
-      clientSecret?: string | null;
-    } | null;
-    copyToClipboard: (text: string) => void;
-    getGrantTypeBadgeClass: (id: string) => string;
-  } = $props();
+  let { data }: { data: PageData } = $props();
 
   const oidcAdmin = $derived($LL.admin.settings.oidc);
+
+  // OIDC modal / form state
+  let showCreateOidcModal = $state(false);
+  let editingOidcClient = $state<{
+    id: string;
+    name: string;
+    redirectUris: string;
+    scopes: string[];
+    requireActiveMembership: boolean;
+  } | null>(null);
+
+  let newCreatedSecret = $state<string | null>(null);
+
+  function copyToClipboard(text: string) {
+    navigator.clipboard.writeText(text);
+    toast.success(oidcAdmin.toast.copiedToClipboard());
+  }
+
   const sortedOidcClients = $derived(
     data.oidcClients.toSorted((a, b) => a.name.localeCompare(b.name, $locale, { sensitivity: "base" })),
   );
 
   const defaultCreateScopes = ["profile", "email", "membership"];
   let createAllowedScopes = $state<string[]>([...defaultCreateScopes]);
+  const origin = browser ? location.origin : "";
+  const endpoints = $derived([
+    {
+      label: oidcAdmin.endpoints.discovery(),
+      url: `${origin}/.well-known/openid-configuration`,
+    },
+    { label: oidcAdmin.endpoints.authorization(), url: `${origin}/oidc/authorize` },
+    { label: oidcAdmin.endpoints.token(), url: `${origin}/oidc/token` },
+    { label: oidcAdmin.endpoints.userinfo(), url: `${origin}/oidc/userinfo` },
+    { label: oidcAdmin.endpoints.jwks(), url: `${origin}/oidc/jwks` },
+    { label: oidcAdmin.endpoints.logout(), url: `${origin}/oidc/logout` },
+  ]);
   let showInfoModal = $state(false);
   let deletingClient = $state<{ id: string; name: string } | null>(null);
   let regeneratingClient = $state<{ id: string; name: string } | null>(null);
@@ -78,30 +92,18 @@
   }
 </script>
 
-<Tabs.Content value="oidcClients" class="mt-4 space-y-4">
+<main class="container mx-auto max-w-[1400px] px-4 py-6">
+  <AdminPageHeader title={oidcAdmin.title()} description={oidcAdmin.description()}>
+    {#snippet actions()}
+      <Button type="button" variant="outline" onclick={() => (showInfoModal = true)}>
+        {oidcAdmin.endpoints.button()}
+      </Button>
+      <Button type="button" disabled={!data.canWrite} onclick={() => (showCreateOidcModal = true)}>
+        {oidcAdmin.newClient()}
+      </Button>
+    {/snippet}
+  </AdminPageHeader>
   <div class="rounded-xl border border-border/60 bg-card p-5 shadow-xs">
-    <div class="mb-4 flex flex-wrap items-center justify-between">
-      <div>
-        <h3 class="text-base font-semibold text-foreground">{oidcAdmin.title()}</h3>
-        <p class="text-xs text-muted-foreground">{oidcAdmin.description()}</p>
-      </div>
-      <div class="flex items-center gap-4">
-        <Button type="button" variant="outline" onclick={() => (showInfoModal = true)} class="font-medium">
-          <span>{oidcAdmin.endpoints.button()}</span>
-        </Button>
-
-        <Button
-          type="button"
-          disabled={!data.canWrite}
-          onclick={() => {
-            showCreateOidcModal = true;
-          }}
-        >
-          <span>{oidcAdmin.newClient()}</span>
-        </Button>
-      </div>
-    </div>
-
     <!-- Create New Application Form / Popup Modal -->
     <AlertDialog.Root open={showCreateOidcModal} onOpenChange={(open) => (showCreateOidcModal = open)}>
       <AlertDialog.Content class="max-h-[85vh] overflow-y-auto p-6 sm:max-w-2xl">
@@ -296,10 +298,10 @@
           data-testid={`oidc-client-row-${client.clientId}`}
         >
           <div class="flex flex-col">
-            <div class="flex items-start justify-between">
-              <div class="flex gap-3">
-                <h4 class="font-semibold text-foreground">{client.name}</h4>
-                <div class="flex items-center gap-1.5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="flex flex-wrap gap-3">
+                <h2 class="font-semibold text-foreground">{client.name}</h2>
+                <div class="flex flex-wrap items-center gap-1.5">
                   <Badge
                     variant="outline"
                     class="gap-1 border-blue-500/30 bg-blue-500/10 font-mono text-[10px] text-blue-700 dark:text-blue-300"
@@ -361,10 +363,6 @@
                       redirectUris: client.redirectUris.join("\n"),
                       scopes: [...client.scopes],
                       requireActiveMembership: client.requireActiveMembership,
-                      grantTypes: [
-                        client.type,
-                        ...(client.scopes?.includes("offline_access") ? ["refresh_token"] : []),
-                      ],
                     })}
                   disabled={!data.canWrite}
                   class="h-8"
@@ -458,7 +456,7 @@
       {/each}
     </div>
   </div>
-</Tabs.Content>
+</main>
 
 <!-- Regenerate Secret Confirmation & Display Modal -->
 <AlertDialog.Root
@@ -698,7 +696,7 @@
 
     <div class="mt-4 space-y-3 text-xs">
       <div class="grid grid-cols-1 gap-2">
-        {#each [{ label: "Discovery Document", url: `${browser ? location.origin : ""}/.well-known/openid-configuration` }, { label: "Authorization Endpoint", url: `${browser ? location.origin : ""}/oidc/authorize` }, { label: "Token Endpoint", url: `${browser ? location.origin : ""}/oidc/token` }, { label: "UserInfo Endpoint", url: `${browser ? location.origin : ""}/oidc/userinfo` }, { label: "Public Keys (JWKS)", url: `${browser ? location.origin : ""}/oidc/jwks` }, { label: "Logout Endpoint", url: `${browser ? location.origin : ""}/oidc/logout` }] as ep (ep.label)}
+        {#each endpoints as ep (ep.url)}
           <div class="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
             <div class="min-w-0 flex-1">
               <p class="font-medium text-foreground">{ep.label}</p>
@@ -711,7 +709,7 @@
                 size="sm"
                 onclick={() => browser && window.open(ep.url, "_blank")}
                 class="h-7 px-2 text-muted-foreground hover:text-foreground"
-                title="Open link"
+                title={oidcAdmin.endpoints.openLink()}
               >
                 <ExternalLink class="size-3.5" />
               </Button>
@@ -721,7 +719,7 @@
                 size="sm"
                 onclick={() => copyToClipboard(ep.url)}
                 class="h-7 px-2 text-muted-foreground hover:text-foreground"
-                title="Copy link"
+                title={oidcAdmin.endpoints.copyLink()}
               >
                 <Copy class="size-3.5" />
               </Button>

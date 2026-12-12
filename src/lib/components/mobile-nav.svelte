@@ -5,7 +5,7 @@
   import LanguageToggle from "#lib/components/language-toggle.svelte";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { signOut } from "#lib/api/auth.remote.js";
-  import { getMainNavItems, getSettingsNavItems, getAdminNavItems } from "#lib/navigation.js";
+  import { getMainNavItems, getSettingsNavItems, getAdminNavSections, type NavItem } from "#lib/navigation.js";
 
   // Icons from @lucide/svelte
   import Menu from "@lucide/svelte/icons/menu";
@@ -33,7 +33,7 @@
   // Navigation items from shared module
   const mainNavItems = $derived(getMainNavItems($locale, $LL));
   const settingsNavItems = $derived(getSettingsNavItems($locale, $LL));
-  const adminNavItems = $derived(getAdminNavItems($locale, $LL));
+  const adminNavSections = $derived(getAdminNavSections($locale, $LL, Boolean(page.data.oidcEnabled)));
 
   function isActive(href: string): boolean {
     return page.url.pathname === href;
@@ -43,6 +43,27 @@
     open = false;
   }
 </script>
+
+{#snippet navigationMenu(items: NavItem[], label?: string)}
+  <ul aria-label={label} class="flex flex-col gap-1">
+    {#each items as item (item.href)}
+      <li>
+        <a
+          href={item.href}
+          onclick={handleNavClick}
+          class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent {isActive(
+            item.href,
+          )
+            ? 'bg-accent text-accent-foreground'
+            : 'text-muted-foreground'}"
+        >
+          <item.icon class="size-5" />
+          <span>{item.title}</span>
+        </a>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 
 <!-- FAB Button - only visible on mobile, respects safe area insets -->
 <div
@@ -79,24 +100,7 @@
       <nav class="flex-1 overflow-y-auto p-4">
         <div class="flex flex-col gap-2">
           <!-- Main navigation -->
-          <ul class="flex flex-col gap-1">
-            {#each mainNavItems as item (item.href)}
-              <li>
-                <a
-                  href={item.href}
-                  onclick={handleNavClick}
-                  class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent {isActive(
-                    item.href,
-                  )
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground'}"
-                >
-                  <item.icon class="size-5" />
-                  <span>{item.title}</span>
-                </a>
-              </li>
-            {/each}
-          </ul>
+          {@render navigationMenu(mainNavItems)}
 
           <!-- Settings section -->
           <div class="mt-2">
@@ -106,24 +110,7 @@
               <Settings class="size-4" />
               <span>{$LL.nav.settings()}</span>
             </div>
-            <ul class="flex flex-col gap-1">
-              {#each settingsNavItems as item (item.href)}
-                <li>
-                  <a
-                    href={item.href}
-                    onclick={handleNavClick}
-                    class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent {isActive(
-                      item.href,
-                    )
-                      ? 'bg-accent text-accent-foreground'
-                      : 'text-muted-foreground'}"
-                  >
-                    <item.icon class="size-5" />
-                    <span>{item.title}</span>
-                  </a>
-                </li>
-              {/each}
-            </ul>
+            {@render navigationMenu(settingsNavItems)}
           </div>
 
           <!-- Admin section (only visible if has admin access) -->
@@ -135,24 +122,14 @@
                 <Shield class="size-4" />
                 <span>{$LL.nav.admin.title()}</span>
               </div>
-              <ul class="flex flex-col gap-1">
-                {#each adminNavItems as item (item.href)}
-                  <li>
-                    <a
-                      href={item.href}
-                      onclick={handleNavClick}
-                      class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent {isActive(
-                        item.href,
-                      )
-                        ? 'bg-accent text-accent-foreground'
-                        : 'text-muted-foreground'}"
-                    >
-                      <item.icon class="size-5" />
-                      <span>{item.title}</span>
-                    </a>
-                  </li>
+              <div class="space-y-4">
+                {#each adminNavSections as section (section.title)}
+                  <div>
+                    <p class="px-3 py-1 text-xs font-semibold text-muted-foreground">{section.title}</p>
+                    {@render navigationMenu(section.items, section.title)}
+                  </div>
                 {/each}
-              </ul>
+              </div>
             </div>
           {/if}
         </div>

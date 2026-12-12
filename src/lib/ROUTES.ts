@@ -12,6 +12,9 @@ const PAGES = {
   "/[locale=locale]": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
     return `/${params['locale']}`
   },
+  "/[locale=locale]/admin/applications": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
+    return `/${params['locale']}/admin/applications`
+  },
   "/[locale=locale]/admin/meetings": (params: { locale: (import('@sveltejs/kit/params').MatcherParam<(typeof import('../params.ts').params)['locale']>) }) => {
     return `/${params['locale']}/admin/meetings`
   },
@@ -222,7 +225,7 @@ export function route<T extends keyof AllTypes>(key: T, ...params: any[]): strin
 * ```
 */
 export type KIT_ROUTES = {
-  PAGES: { '/[locale=locale]': 'locale', '/[locale=locale]/admin/meetings': 'locale', '/[locale=locale]/admin/meetings/[id]': 'locale' | 'id', '/[locale=locale]/admin/members': 'locale', '/[locale=locale]/admin/members/import': 'locale', '/[locale=locale]/admin/membership-types': 'locale', '/[locale=locale]/admin/memberships': 'locale', '/[locale=locale]/admin/settings': 'locale', '/[locale=locale]/admin/users': 'locale', '/[locale=locale]/admin/verify-qr': 'locale', '/[locale=locale]/membership': 'locale', '/[locale=locale]/new': 'locale', '/[locale=locale]/settings/account': 'locale', '/[locale=locale]/settings/emails/add': 'locale', '/[locale=locale]/settings/emails/verify': 'locale', '/[locale=locale]/settings/profile': 'locale', '/[locale=locale]/privacy-policy': 'locale', '/[locale=locale]/sign-in': 'locale', '/[locale=locale]/sign-in/email': 'locale', '/[locale=locale]/sign-in/method': 'locale', '/oidc/error': never, '/oidc/login/[uid]': 'uid' }
+  PAGES: { '/[locale=locale]': 'locale', '/[locale=locale]/admin/applications': 'locale', '/[locale=locale]/admin/meetings': 'locale', '/[locale=locale]/admin/meetings/[id]': 'locale' | 'id', '/[locale=locale]/admin/members': 'locale', '/[locale=locale]/admin/members/import': 'locale', '/[locale=locale]/admin/membership-types': 'locale', '/[locale=locale]/admin/memberships': 'locale', '/[locale=locale]/admin/settings': 'locale', '/[locale=locale]/admin/users': 'locale', '/[locale=locale]/admin/verify-qr': 'locale', '/[locale=locale]/membership': 'locale', '/[locale=locale]/new': 'locale', '/[locale=locale]/settings/account': 'locale', '/[locale=locale]/settings/emails/add': 'locale', '/[locale=locale]/settings/emails/verify': 'locale', '/[locale=locale]/settings/profile': 'locale', '/[locale=locale]/privacy-policy': 'locale', '/[locale=locale]/sign-in': 'locale', '/[locale=locale]/sign-in/email': 'locale', '/[locale=locale]/sign-in/method': 'locale', '/oidc/error': never, '/oidc/login/[uid]': 'uid' }
   SERVERS: { 'GET /[locale=locale]/admin/meetings/[id]/export': 'locale' | 'id', 'GET /[locale=locale]/admin/meetings/[id]/live': 'locale' | 'id', 'GET /[locale=locale]/admin/meetings/users': 'locale', 'GET /api/health': never, 'GET /api/image/[filename]': 'filename', 'POST /api/webhook/stripe': never }
   ACTIONS: { 'switchAccount /oidc/login/[uid]': 'uid', 'accept /oidc/login/[uid]': 'uid', 'deny /oidc/login/[uid]': 'uid' }
   LINKS: Record<string, never>
