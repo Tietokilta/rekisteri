@@ -4,8 +4,8 @@
  * public (defined by the OIDC specification) or private (defined by the identity provider).
  */
 
-// Membership is a private (custom) scope.
-type OidcScopeKey = "openid" | "profile" | "email" | "membership" | "offline_access";
+// Membership and groups are private (custom) scopes.
+type OidcScopeKey = "openid" | "profile" | "email" | "membership" | "groups" | "offline_access";
 
 interface OidcScope {
   readonly key: OidcScopeKey;
@@ -134,6 +134,12 @@ export const OPTIONAL_CLAIMS: readonly OidcClaimDefinition[] = [
     title: { fi: "Tiedotelupa", en: "Optional emails allowed" },
     description: { fi: "Sallitaanko valinnaisten järjestötiedotteiden lähetys", en: "Permission for optional emails" },
   },
+  {
+    key: "groups",
+    scope: "groups",
+    title: { fi: "Ryhmät", en: "Groups" },
+    description: { fi: "Sovellukselle jaettujen ryhmien tunnisteet", en: "Group slugs shared with this application" },
+  },
   // Membership claims
   {
     // Private claim
@@ -181,5 +187,11 @@ export const OIDC_SCOPES: readonly OidcScope[] = [
     title: { fi: "Jäsenyys", en: "Membership" },
     icon: "IdCard",
     claims: ["active_memberships"],
+  },
+  {
+    key: "groups",
+    title: { fi: "Ryhmät", en: "Groups" },
+    icon: "Users",
+    claims: ["groups"],
   },
 ] as const;

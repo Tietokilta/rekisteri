@@ -74,7 +74,7 @@ describe("OIDC protocol", () => {
     expect(config.pushed_authorization_request_endpoint).toBeUndefined();
     expect(config.dpop_signing_alg_values_supported).toBeUndefined();
     expect(config.scopes_supported).toEqual(
-      expect.arrayContaining(["openid", "offline_access", "profile", "email", "membership"]),
+      expect.arrayContaining(["openid", "offline_access", "profile", "email", "membership", "groups"]),
     );
     expect(config.claims_supported).toEqual(
       expect.arrayContaining([
@@ -95,6 +95,7 @@ describe("OIDC protocol", () => {
         "verified_emails",
         "optional_emails_allowed",
         "active_memberships",
+        "groups",
       ]),
     );
   });

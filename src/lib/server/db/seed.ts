@@ -562,13 +562,16 @@ try {
   );
 
   console.log("Seeding OIDC clients...");
+  const hallitus = crypto.randomUUID();
+  const hallinto = crypto.randomUUID();
   const oidcClientsToSeed = [
     {
       clientId: "client_homesite",
       name: "Nettisivu",
       clientSecret: hashClientSecret("sec_homesite"),
       redirectUris: [],
-      scopes: ["openid"],
+      scopes: ["openid", "groups"],
+      sharedGroupIds: [hallinto],
       type: "authorization_code" as const,
     },
     {
@@ -576,7 +579,8 @@ try {
       name: "Ilmomasiina",
       clientSecret: hashClientSecret("sec_ilmomasiina"),
       redirectUris: [],
-      scopes: ["openid", "profile", "email", "membership", "offline_access"],
+      scopes: ["openid", "profile", "email", "membership", "groups", "offline_access"],
+      sharedGroupIds: [hallinto],
       type: "authorization_code" as const,
     },
   ];
@@ -607,8 +611,6 @@ try {
     status: "active",
   });
 
-  const hallitus = crypto.randomUUID();
-  const hallinto = crypto.randomUUID();
   await db.insert(table.userGroup).values([
     { id: hallitus, slug: "hallitus", displayName: "Hallitus" },
     { id: hallinto, slug: "hallinto", displayName: "Hallinto" },

@@ -52,6 +52,7 @@
     name: string;
     redirectUris: string;
     scopes: string[];
+    sharedGroupIds: string[];
     requireActiveMembership: boolean;
   } | null>(null);
 
@@ -99,6 +100,21 @@
 {/snippet}
 
 <main class="container mx-auto max-w-[1400px] px-4 py-6">
+  {#snippet groupList(fieldName: string, selected: string[])}
+    <div class="max-h-52 overflow-y-auto rounded-md border">
+      {#each data.groups.filter((group) => !group.archivedAt || selected.includes(group.id)) as group (group.id)}
+        <label class="flex min-h-10 items-center gap-2 px-3 py-1 text-sm hover:bg-muted/50">
+          <input type="checkbox" name={fieldName} value={group.id} checked={selected.includes(group.id)} />
+          <span class="min-w-0 wrap-anywhere">
+            {group.displayName} <code class="text-xs text-muted-foreground">{group.slug}</code>
+          </span>
+          {#if group.archivedAt}<Badge variant="secondary">{$LL.admin.groups.archived()}</Badge>{/if}
+        </label>
+      {:else}
+        <p class="p-3 text-sm">{$LL.admin.groups.empty()}</p>
+      {/each}
+    </div>
+  {/snippet}
   <AdminPageHeader title={oidcAdmin.title()} description={oidcAdmin.description()}>
     {#snippet actions()}
       <Button type="button" variant="outline" onclick={() => (showInfoModal = true)}>
@@ -196,6 +212,12 @@
                 claimsName={createOidcClient.fields.idTokenClaims.as("checkbox", "openid").name}
                 testIdPrefix="scope_category_create"
               />
+              {#if createAllowedScopes.includes("groups")}
+                <fieldset class="space-y-2">
+                  <legend class="text-sm font-medium">{oidcAdmin.form.shareGroups()}</legend>
+                  {@render groupList(createOidcClient.fields.sharedGroupIds.as("checkbox", "group").name, [])}
+                </fieldset>
+              {/if}
             </form>
           {/if}
         {/key}
@@ -291,6 +313,15 @@
               claimsName={updateOidcClient.fields.idTokenClaims.as("checkbox", "openid").name}
               testIdPrefix="scope_category_edit"
             />
+            {#if editingOidcClient.scopes.includes("groups")}
+              <fieldset class="space-y-2">
+                <legend class="text-sm font-medium">{oidcAdmin.form.shareGroups()}</legend>
+                {@render groupList(
+                  updateOidcClient.fields.sharedGroupIds.as("checkbox", "group").name,
+                  editingOidcClient.sharedGroupIds,
+                )}
+              </fieldset>
+            {/if}
           </form>
         </AlertDialog.Content>
       {/if}
@@ -368,6 +399,7 @@
                       name: client.name,
                       redirectUris: client.redirectUris.join("\n"),
                       scopes: [...client.scopes],
+                      sharedGroupIds: client.sharedGroupIds,
                       requireActiveMembership: client.requireActiveMembership,
                     })}
                   disabled={!data.canWrite}
@@ -434,6 +466,18 @@
                 </div>
               </div>
 
+              {#if client.scopes.includes("groups")}
+                <div class="flex flex-wrap gap-1 text-xs">
+                  <span class="text-muted-foreground">{$LL.nav.admin.groups()}</span>
+                  {#each data.groups.filter((group) => client.sharedGroupIds.includes(group.id)) as group (group.id)}
+                    <Badge variant="secondary">
+                      {group.displayName}{group.archivedAt ? " (" + $LL.admin.groups.archived() + ")" : ""}
+                    </Badge>
+                  {:else}
+                    <span>—</span>
+                  {/each}
+                </div>
+              {/if}
               {#if client.type === "authorization_code" && client.redirectUris.length > 0}
                 <div>
                   <p class="text-[11px] font-medium text-muted-foreground">{oidcAdmin.redirectUris()}:</p>

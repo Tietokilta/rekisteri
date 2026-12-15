@@ -1,4 +1,8 @@
+import assert from "node:assert";
+import { eq } from "drizzle-orm";
+import * as table from "#lib/server/db/schema.js";
 import { test, expect } from "./fixtures/oidc-client";
+import { waitForHydration } from "./helpers/hydration";
 import {
   ALLOW_BUTTON,
   authorizeUrl,
@@ -37,6 +41,125 @@ test.describe("OIDC consent and fresh login", () => {
     expect(more.reachedCallback()).toBe(false);
     await expect(more.page.getByRole("button", { name: ALLOW_BUTTON })).toBeVisible();
     await context.close();
+  });
+
+  test("expanding the list of shared groups requires fresh consent, including on an open form", async ({
+    browser,
+    db,
+    isolatedUser,
+    createOidcClient,
+  }) => {
+    const { clientId } = await createOidcClient({ scopes: ["openid", "groups"] });
+    const context = await createTestContext(browser);
+    await context.addCookies([await createSessionCookie(db, isolatedUser.id)]);
+    const board = await db.query.userGroup.findFirst({ where: { slug: "hallitus" } });
+    const staff = await db.query.userGroup.findFirst({ where: { slug: "hallinto" } });
+    assert(board && staff, "Missing demo groups");
+    const share = (sharedGroupIds: string[]) =>
+      db.update(table.oidcClient).set({ sharedGroupIds }).where(eq(table.oidcClient.clientId, clientId));
+    const open = () => openTab(context, authorizeUrl(clientId, { scope: "openid groups" }));
+    await share([]);
+    const first = await open();
+    await waitForCallbackUrl(first.page, () => first.page.getByRole("button", { name: ALLOW_BUTTON }).click());
+    const same = await open();
+    await expect.poll(same.reachedCallback).toBe(true);
+    await share([board.id]);
+    const more = await open();
+    const future = more.page.getByRole("list", { name: /Shared if you join|Näkyy, jos liityt/ });
+    await expect(future.getByRole("listitem")).toHaveText("Hallitus");
+    await expect(more.page.getByRole("listitem").filter({ hasText: "Hallinto" })).toHaveCount(0);
+    await share([board.id, staff.id]);
+    const allow = more.page.getByRole("button", { name: ALLOW_BUTTON });
+    await allow.click();
+    await expect(future.getByRole("listitem")).toHaveText(["Hallinto", "Hallitus"]);
+    expect(more.reachedCallback()).toBe(false);
+    await waitForCallbackUrl(more.page, () => allow.click());
+    const consent = await db.query.oidcConsent.findFirst({ where: { clientId } });
+    expect(consent?.approvedGroupIds).toEqual([board.id, staff.id]);
+    const approvals = await db.query.auditLog.findMany({
+      where: { action: "oidc_consent.create", targetId: clientId },
+    });
+    expect(approvals.map((entry) => entry.metadata)).toContainEqual(
+      expect.objectContaining({ consentId: consent?.id, approvedGroupIds: [board.id, staff.id] }),
+    );
+    await context.close();
+  });
+
+  test("explains when an archived assignment would be shared again", async ({
+    db,
+    isolatedPage,
+    isolatedUser,
+    createOidcClient,
+  }) => {
+    const { clientId } = await createOidcClient({ scopes: ["openid", "groups"] });
+    const id = crypto.randomUUID();
+    await db.insert(table.userGroup).values({ id, slug: id, displayName: "Board", archivedAt: new Date() });
+    try {
+      await db.insert(table.groupAssignment).values({ id, groupId: id, userId: isolatedUser.id });
+      await db
+        .update(table.oidcClient)
+        .set({ sharedGroupIds: [id] })
+        .where(eq(table.oidcClient.clientId, clientId));
+      await isolatedPage.goto(authorizeUrl(clientId, { scope: "openid groups" }));
+      const restored = isolatedPage.getByRole("list", {
+        name: /Shared if the group is restored|Näkyy, jos ryhmä palautetaan/,
+      });
+      await expect(restored.getByRole("listitem")).toHaveText("Board");
+    } finally {
+      await db.delete(table.groupAssignment).where(eq(table.groupAssignment.id, id));
+      await db.delete(table.userGroup).where(eq(table.userGroup.id, id));
+    }
+  });
+
+  test("an open consent form cannot approve groups for a different account", async ({
+    isolatedPage,
+    isolatedUser,
+    adminUser,
+    db,
+    createOidcClient,
+  }) => {
+    const { clientId } = await createOidcClient({ scopes: ["openid", "groups"] });
+    const context = isolatedPage.context();
+    const { page } = await openTab(context, authorizeUrl(clientId, { scope: "openid groups" }));
+    await expect(page.getByText(isolatedUser.email)).toBeVisible();
+    await context.addCookies([await createSessionCookie(db, adminUser.id)]);
+    await page.getByRole("button", { name: ALLOW_BUTTON }).click();
+    await expect(page.getByText(adminUser.email)).toBeVisible();
+    expect(await db.query.oidcConsent.findFirst({ where: { clientId } })).toBeUndefined();
+  });
+
+  test("removing and re-adding a shared group requires fresh consent for that group", async ({
+    isolatedPage,
+    adminPage,
+    db,
+    createOidcClient,
+  }) => {
+    const { clientId } = await createOidcClient({ scopes: ["openid", "groups"] });
+    const board = await db.query.userGroup.findFirst({ where: { slug: "hallitus" } });
+    const staff = await db.query.userGroup.findFirst({ where: { slug: "hallinto" } });
+    assert(board && staff);
+    await db
+      .update(table.oidcClient)
+      .set({ sharedGroupIds: [board.id, staff.id] })
+      .where(eq(table.oidcClient.clientId, clientId));
+    const open = () => openTab(isolatedPage.context(), authorizeUrl(clientId, { scope: "openid groups" }));
+    const first = await open();
+    await waitForCallbackUrl(first.page, () => first.page.getByRole("button", { name: ALLOW_BUTTON }).click());
+
+    await adminPage.goto("/en/admin/applications");
+    await waitForHydration(adminPage);
+    const edit = adminPage.getByTestId(`oidc-client-row-${clientId}`).getByTitle("Edit");
+    const dialog = adminPage.getByRole("alertdialog");
+    for (const checked of [false, true]) {
+      await edit.click();
+      await dialog.getByRole("checkbox", { name: /Hallitus hallitus/ }).setChecked(checked);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      const consent = await db.query.oidcConsent.findFirst({ where: { clientId } });
+      expect(consent?.approvedGroupIds).toEqual([staff.id]);
+    }
+    const again = await open();
+    await expect(again.page.getByRole("button", { name: ALLOW_BUTTON })).toBeVisible();
   });
 
   test("prompt=login needs a new sign-in instead of reusing the session", async ({

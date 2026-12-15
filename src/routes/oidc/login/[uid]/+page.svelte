@@ -5,7 +5,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import ShieldKeyhole from "@lucide/svelte/icons/shield-keyhole";
-  import Eye from "@lucide/svelte/icons/eye";
   import ScopeIcon from "#lib/components/oidc-icon.svelte";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
@@ -26,6 +25,11 @@
     if (type !== "enter") location.reload();
   });
   const textLocale = $derived($locale === "fi" ? "fi" : "en");
+  const sharingLabels = $derived({
+    now: $LL.oidc.consent.groupsNow(),
+    later: $LL.oidc.consent.groupsLater(),
+    restored: $LL.oidc.consent.groupsRestored(),
+  });
 </script>
 
 <svelte:head>
@@ -50,23 +54,18 @@
     <!-- User Info Card or Sign-in form -->
     {#if data.user}
       <div
-        class="mt-4 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/40 p-3"
+        class="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-border/80 bg-muted/40 p-3"
       >
-        <div class="min-w-0 flex-1 text-xs">
+        <div class="min-w-0 flex-auto text-xs wrap-anywhere">
           <p class="font-medium text-foreground">
             {formatDisplayName(data.user)}
           </p>
-          <p class="truncate text-muted-foreground">{data.user.email}</p>
+          <p class="text-muted-foreground">{data.user.email}</p>
         </div>
 
         <form method="POST" action="?/switchAccount">
-          <Button
-            type="submit"
-            variant="ghost"
-            size="sm"
-            class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {$LL.auth.changeEmail()}
+          <Button type="submit" variant="ghost" size="sm" class="-mx-2 h-8 px-2 text-xs">
+            {$LL.oidc.consent.switchAccount()}
           </Button>
         </form>
       </div>
@@ -130,43 +129,51 @@
       <form id="deny-form" method="POST" action="?/deny" class="hidden"></form>
     {:else if data.user}
       <form method="POST" action="?/accept" class="mt-4 flex min-h-0 flex-1 flex-col justify-between space-y-4">
-        <!-- Requested access display -->
-        <div class="flex min-h-0 flex-1 flex-col space-y-2">
-          <div class="flex shrink-0 items-center justify-between">
-            <h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-              {$LL.oidc.consent.requestedPermissions()}
-            </h2>
-            <Badge variant="outline" class="gap-1 border-primary/30 bg-primary/10 font-mono text-[10px] text-primary">
-              <Eye class="size-3" />
-              <span>{$LL.oidc.consent.readOnly()}</span>
-            </Badge>
-          </div>
-
-          <div class="space-y-2">
+        <input type="hidden" name="selection" value={data.selection} />
+        <section>
+          <h2 class="text-base font-bold">{$LL.oidc.consent.requestedPermissions()}</h2>
+          <div class="mt-2 divide-y rounded-xl border px-3">
             {#each OIDC_SCOPES.filter((item) => data.scopes.includes(item.key)) as item (item.key)}
-              <div class="flex items-start gap-2.5 rounded-lg border border-border/60 bg-muted/20 p-3">
-                <div class="mt-0.5 shrink-0">
-                  {#if item.key === "openid"}
-                    <ScopeIcon scopeId={item.key} class="size-4 text-orange-600 dark:text-orange-400" />
-                  {:else}
-                    <ScopeIcon scopeId={item.key} class="size-4 text-primary" />
+              <div class="flex items-start gap-3 py-3">
+                <ScopeIcon scopeId={item.key} class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <div class="min-w-0 flex-1">
+                  <h3 class="text-sm font-semibold">
+                    {item.key === "openid" ? $LL.oidc.consent.accountId() : item.title[textLocale]}
+                  </h3>
+                  {#if item.key === "groups"}
+                    {#if data.groups.length}
+                      <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {$LL.oidc.consent.groupSharing()}
+                      </p>
+                      {#each Object.entries(sharingLabels) as [sharing, label] (sharing)}
+                        {@const groups = data.groups.filter((group) => group.sharing === sharing)}
+                        {#if groups.length}
+                          <p class="mt-3 text-xs font-medium">{label}</p>
+                          <ul aria-label={label} class="mt-1 flex flex-wrap gap-1">
+                            {#each groups as group (group.slug)}
+                              <li class="max-w-full">
+                                <Badge
+                                  variant={sharing === "now" ? "secondary" : "outline"}
+                                  class="max-w-full wrap-anywhere whitespace-normal"
+                                >
+                                  {group.name}
+                                </Badge>
+                              </li>
+                            {/each}
+                          </ul>
+                        {:else if sharing === "now"}
+                          <p class="mt-2 text-xs">{$LL.oidc.consent.noGroupsNow()}</p>
+                        {/if}
+                      {/each}
+                    {:else}
+                      <p class="mt-1 text-xs text-muted-foreground">{$LL.oidc.consent.noGroupsSelected()}</p>
+                    {/if}
                   {/if}
-                </div>
-                <div class="min-w-0 flex-1 space-y-0.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-semibold text-foreground">
-                      {item.title[textLocale]}
-                    </span>
-                  </div>
                 </div>
               </div>
             {/each}
           </div>
-
-          <p class="shrink-0 text-center text-[11px] text-muted-foreground">
-            {$LL.oidc.consent.proceedNotice()}
-          </p>
-        </div>
+        </section>
 
         <!-- Action Buttons (Accept All / Deny All) -->
         <div class="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
