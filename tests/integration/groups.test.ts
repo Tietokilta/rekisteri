@@ -1,10 +1,17 @@
 import assert from "node:assert";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import { fakeRequestEvent } from "../utils/request-event";
-import { auditLog, groupAssignment, user, userGroup, type User } from "#lib/server/db/schema.js";
-import { assignGroup, createGroup, effectiveGroups, updateGroup, removeGroupMember } from "#lib/server/groups.js";
+import { auditLog, groupAssignment, secondaryEmail, user, userGroup, type User } from "#lib/server/db/schema.js";
+import {
+  bulkAssignGroup,
+  assignGroup,
+  createGroup,
+  effectiveGroups,
+  updateGroup,
+  removeGroupMember,
+} from "#lib/server/groups.js";
 
 let testDb: TestDatabase;
 let db: TestDatabase["db"];
@@ -138,10 +145,70 @@ it.for(["none", "readonly", "no session"] as const)(
       status: 404,
     });
     await expect(updateGroup(db, event, groupId, { archived: true })).rejects.toMatchObject({ status: 404 });
+    await expect(bulkAssignGroup(db, event, { groupId, userIds: [admin.id], emails: "" })).rejects.toMatchObject({
+      status: 404,
+    });
     await expect(removeGroupMember(db, event, groupId, crypto.randomUUID())).rejects.toMatchObject({ status: 404 });
     await expect(assignGroup(db, event, assignment)).rejects.toMatchObject({ status: 404 });
   },
 );
+
+it("previews existing accounts once, then applies exactly that set with audit", async () => {
+  const first = await createUser();
+  const second = await createUser();
+  const event = request();
+  const groupId = await createGroup(db, event, { slug: crypto.randomUUID(), displayName: "Example" });
+  const [alias, expired, unverified] = ["alias@example.com", "expired@example.com", "unverified@example.com"] as const;
+  await db.insert(secondaryEmail).values(
+    [alias, expired, unverified].map((email) => ({
+      id: crypto.randomUUID(),
+      userId: second.id,
+      domain: "example.com",
+      email,
+      verifiedAt: email === unverified ? null : new Date(),
+      expiresAt: email === expired ? new Date(0) : null,
+    })),
+  );
+  const input = {
+    groupId,
+    userIds: [first.id],
+    emails: ` ${first.email.toUpperCase()}, ${alias}; missing@example.com\n${expired}\r\n${unverified}`,
+  };
+  const preview = await bulkAssignGroup(db, event, input);
+  const confirm = preview.matches.map((u) => u.id);
+  expect(confirm.toSorted()).toEqual([first.id, second.id].toSorted());
+  expect(preview.duplicates.map((u) => u.id)).toEqual([first.id]);
+  expect(preview.unmatched).toEqual(["missing@example.com", expired, unverified]);
+  expect(await db.query.user.findFirst({ where: { email: "missing@example.com" } })).toBeUndefined();
+  await expect(bulkAssignGroup(db, event, { ...input, confirm: [first.id] })).rejects.toMatchObject({ status: 409 });
+  expect(await db.query.groupAssignment.findMany({ where: { groupId } })).toHaveLength(0);
+  const attempts = await Promise.allSettled([
+    bulkAssignGroup(db, event, { ...input, confirm }),
+    bulkAssignGroup(db, event, { ...input, confirm }),
+  ]);
+  expect(attempts.map((a) => a.status).toSorted()).toEqual(["fulfilled", "rejected"]);
+  const assignments = await db.query.groupAssignment.findMany({ where: { groupId } });
+  expect(assignments.map((t) => t.userId).toSorted()).toEqual(confirm.toSorted());
+  const audit = await db.query.auditLog.findMany({ where: { targetId: { in: assignments.map((t) => t.id) } } });
+  expect(audit.map((a) => a.action)).toEqual(["group_assignment.create", "group_assignment.create"]);
+  await expect(bulkAssignGroup(db, event, { ...input, confirm })).rejects.toMatchObject({ status: 409 });
+  expect((await bulkAssignGroup(db, event, input)).matches).toHaveLength(0);
+  await updateGroup(db, event, groupId, { archived: true });
+  await expect(bulkAssignGroup(db, event, { ...input, confirm })).rejects.toMatchObject({
+    status: 404,
+  });
+});
+
+it("limits the combined preview of selected accounts and pasted addresses", async () => {
+  const event = request();
+  const groupId = await createGroup(db, event, { slug: crypto.randomUUID(), displayName: "Large group" });
+  await db.execute(sql`insert into "user" (id, email)
+    select 'bulk-' || i, 'bulk-' || i || '@example.com' from generate_series(1, 5000) as i`);
+  const userIds = Array.from({ length: 5000 }, (_, i) => `bulk-${i + 1}`);
+  const input = { groupId, userIds, emails: "bulk-1@example.com" };
+  expect((await bulkAssignGroup(db, event, input)).matches).toHaveLength(5000);
+  await expect(bulkAssignGroup(db, event, { ...input, emails: admin.email })).rejects.toMatchObject({ status: 413 });
+});
 
 it("removes one assignment with an audit entry and rejects stale removals after rejoining", async () => {
   const event = request();

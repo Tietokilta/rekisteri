@@ -1,6 +1,7 @@
 import { error, type RequestEvent } from "@sveltejs/kit";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
+import { getUsersByEmails } from "#lib/server/auth/secondary-email.js";
 import { auditFromEvent } from "#lib/server/audit.js";
 import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
 import type { Schema } from "#lib/server/db/index.js";
@@ -9,7 +10,6 @@ import { getLL } from "#lib/server/i18n.js";
 
 type Db = PostgresJsDatabase<Schema>;
 type GroupDetails = { displayName: string; description?: string | null };
-
 export function effectiveGroups(db: Db, userId: string) {
   return db
     .select({ id: userGroup.id, slug: userGroup.slug, displayName: userGroup.displayName })
@@ -75,6 +75,15 @@ export async function updateGroup(
   });
 }
 
+async function lockActiveGroup(tx: PostgresJsTransaction<Schema>, event: RequestEvent, groupId: string) {
+  const [group] = await tx
+    .select({ id: userGroup.id })
+    .from(userGroup)
+    .where(and(eq(userGroup.id, groupId), isNull(userGroup.archivedAt)))
+    .for("update");
+  if (!group) error(404, getLL(event.locals.locale).error.resourceNotFound());
+}
+
 export async function assignGroup(
   db: Db,
   event: RequestEvent,
@@ -82,23 +91,35 @@ export async function assignGroup(
 ) {
   requireAdmin(event);
   return db.transaction(async (tx) => {
-    const [group] = await tx
-      .select({ id: userGroup.id })
-      .from(userGroup)
-      .where(and(eq(userGroup.id, groupId), isNull(userGroup.archivedAt)))
-      .for("share");
-    if (!group) error(404, getLL(event.locals.locale).error.resourceNotFound());
-    const id = crypto.randomUUID();
-    const [assignment] = await tx.insert(groupAssignment).values({ id, userId, groupId }).returning();
-    await auditFromEvent(
-      event,
-      "group_assignment.create",
-      { targetType: "group_assignment", targetId: id, metadata: { assignment } },
-      tx,
-    );
+    await lockActiveGroup(tx, event, groupId);
+    const [id] = await insertAssignments(tx, event, groupId, [userId]);
+    if (!id) throw new Error("Missing group assignment");
     return id;
   });
 }
+
+async function insertAssignments(
+  tx: PostgresJsTransaction<Schema>,
+  event: RequestEvent,
+  groupId: string,
+  userIds: string[],
+) {
+  const assignments = await tx
+    .insert(groupAssignment)
+    .values(userIds.map((userId) => ({ id: crypto.randomUUID(), userId, groupId })))
+    .returning();
+  for (const assignment of assignments) {
+    await auditFromEvent(
+      event,
+      "group_assignment.create",
+      { targetType: "group_assignment", targetId: assignment.id, metadata: { assignment } },
+      tx,
+    );
+  }
+  return assignments.map((a) => a.id);
+}
+
+export const MAX_GROUP_ADDITIONS = 5000;
 
 export const groupUserFields = {
   id: user.id,
@@ -107,6 +128,62 @@ export const groupUserFields = {
   lastName: user.lastName,
   preferredName: user.preferredName,
 };
+
+/** Recompute the preview under the group lock. Never silently grant a different set of accounts. */
+export async function bulkAssignGroup(
+  db: Db,
+  event: RequestEvent,
+  {
+    groupId,
+    userIds,
+    emails,
+    confirm,
+  }: {
+    groupId: string;
+    userIds: string[];
+    emails: string;
+    confirm?: string[];
+  },
+) {
+  requireAdmin(event);
+  return db.transaction(async (tx) => {
+    await lockActiveGroup(tx, event, groupId);
+
+    const addresses = emails
+      .split(/[,;\r\n]/)
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const byEmail = await getUsersByEmails(tx, addresses, new Date());
+    const unmatched = addresses.filter((email) => !byEmail.has(email));
+    const ids = [...userIds, ...addresses.flatMap((email) => byEmail.get(email)?.id ?? [])];
+    const requests = Map.groupBy(ids, (id) => id);
+    const accounts = await tx
+      .select(groupUserFields)
+      .from(user)
+      .where(inArray(user.id, ids))
+      .orderBy(user.email)
+      .for("share");
+    if (accounts.length !== requests.size) error(409, getLL(event.locals.locale).admin.groups.stale());
+    const existing = await tx
+      .select({ userId: groupAssignment.userId })
+      .from(groupAssignment)
+      .where(and(eq(groupAssignment.groupId, groupId), inArray(groupAssignment.userId, ids)));
+    const assigned = new Set(existing.map((a) => a.userId));
+    const duplicates = accounts.filter((a) => assigned.has(a.id) || (requests.get(a.id)?.length ?? 0) > 1);
+    const matches = accounts.filter((a) => !assigned.has(a.id));
+    if (matches.length > MAX_GROUP_ADDITIONS) {
+      error(413, getLL(event.locals.locale).admin.groups.tooMany({ limit: MAX_GROUP_ADDITIONS }));
+    }
+    const current = matches.map((a) => a.id);
+    if (confirm) {
+      if (!current.length || current.length !== confirm.length || current.some((id, i) => id !== confirm[i])) {
+        error(409, getLL(event.locals.locale).admin.groups.stale());
+      }
+      await insertAssignments(tx, event, groupId, current);
+    }
+    return { matches, duplicates, unmatched };
+  });
+}
 
 export async function removeGroupMember(db: Db, event: RequestEvent, groupId: string, assignmentId: string) {
   requireAdmin(event);

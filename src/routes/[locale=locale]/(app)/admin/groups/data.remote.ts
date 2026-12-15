@@ -4,7 +4,14 @@ import * as v from "valibot";
 import { db } from "#lib/server/db/index.js";
 import { user } from "#lib/server/db/schema.js";
 import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
-import { assignGroup, createGroup, groupUserFields, updateGroup, removeGroupMember } from "#lib/server/groups.js";
+import {
+  MAX_GROUP_ADDITIONS,
+  bulkAssignGroup,
+  createGroup,
+  groupUserFields,
+  updateGroup,
+  removeGroupMember,
+} from "#lib/server/groups.js";
 
 const id = v.pipe(v.string(), v.uuid());
 const details = {
@@ -44,6 +51,13 @@ export const directory = query(async () => {
   return db.select(groupUserFields).from(user).orderBy(user.email);
 });
 
-export const assign = command(v.object({ groupId: id, userId: v.string() }), (input) =>
-  assignGroup(db, getRequestEvent(), input),
+const ids = v.pipe(v.array(v.string()), v.maxLength(MAX_GROUP_ADDITIONS));
+export const assign = command(
+  v.strictObject({
+    groupId: id,
+    userIds: ids,
+    emails: v.pipe(v.string(), v.maxLength(50_000)),
+    confirm: v.optional(ids),
+  }),
+  (input) => bulkAssignGroup(db, getRequestEvent(), input),
 );
