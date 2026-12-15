@@ -76,6 +76,9 @@ const en = {
 
   // Settings
   settings: {
+    myGroups: "My groups",
+    noGroups: "You don’t belong to any groups.",
+    correctGroups: "Missing a group or see a mistake? Contact",
     title: "Settings",
     description: "Manage your profile and preferences",
     profile: {

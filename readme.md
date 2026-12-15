@@ -35,6 +35,8 @@ pnpm db:reset
 
 Login with `root@tietokilta.fi` to check the admin view, and any other account to check the regular user view.
 
+The demo groups use separate rosters. Hallitus contains the admin and eight random regular members. Hallinto adds 30 other regular members and one alumni member to those same nine accounts.
+
 **Note:** i18n types are auto-generated from `src/lib/i18n/{fi,en}/index.ts` and git-ignored. The dev server automatically watches for translation changes and regenerates types.
 
 ### Testing payments with Stripe

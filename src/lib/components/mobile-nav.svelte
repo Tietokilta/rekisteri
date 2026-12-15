@@ -32,7 +32,7 @@
 
   // Navigation items from shared module
   const mainNavItems = $derived(getMainNavItems($locale, $LL));
-  const settingsNavItems = $derived(getSettingsNavItems($locale, $LL));
+  const settingsNavItems = $derived(getSettingsNavItems($locale, $LL, Boolean(page.data.hasGroups)));
   const adminNavSections = $derived(getAdminNavSections($locale, $LL, Boolean(page.data.oidcEnabled)));
 
   function isActive(href: string): boolean {

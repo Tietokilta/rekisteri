@@ -4,16 +4,19 @@
 import { seed, reset } from "drizzle-seed";
 import * as table from "./schema";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { generateUserId } from "../auth/utils";
+import { membershipTypesAt } from "../membership/status";
+import { academicYearOf } from "../../shared/membership-years";
+import { relations } from "./relations";
 import { hashClientSecret } from "../oidc/secret";
 
 try {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
 
   const client = postgres(process.env.DATABASE_URL);
-  const db = drizzle({ client });
+  const db = drizzle({ client, relations });
 
   console.log("Resetting database...");
   const { appCustomization: _appCustomization, ...resetSchema } = table;
@@ -94,7 +97,7 @@ try {
   });
 
   // Calculate current "membership year" (must have stripe products available)
-  const currentYear = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+  const currentYear = academicYearOf(new Date());
 
   const membershipsToSeed = [
     // 3rd previous period (expired, legacy - no Stripe price)
@@ -246,14 +249,19 @@ try {
     },
   }));
 
-  // Get all seeded users
-  const allUsers = await db.select({ id: table.user.id }).from(table.user);
+  // A single random order lets us sample the group rosters without replacement.
+  const allUsers = await db
+    .select({ id: table.user.id })
+    .from(table.user)
+    .orderBy(sql`random()`);
 
   console.log("Seeding members with unique memberships per user...");
 
   // Helper to select weighted random membership
   function selectWeightedMembership(exclude?: string): string {
-    const random = Math.random();
+    // Excluding the first period must not spill its weight into a future period.
+    const excluded = insertedMemberships.findIndex((m) => m.id === exclude);
+    const random = Math.random() * (1 - (weights[excluded] ?? 0));
     let cumulativeWeight = 0;
 
     for (let i = 0; i < insertedMemberships.length; i++) {
@@ -261,11 +269,11 @@ try {
       if (exclude && insertedMemberships[i]!.id === exclude) continue;
 
       cumulativeWeight += weights[i]!;
-      if (random <= cumulativeWeight) {
+      if (random < cumulativeWeight) {
         return insertedMemberships[i]!.id;
       }
     }
-    return insertedMemberships.at(-1)!.id;
+    throw new Error("Invalid membership weights");
   }
 
   // Helper to select status based on membership period
@@ -275,8 +283,7 @@ try {
     const membership = insertedMemberships.find((m) => m.id === membershipId);
     if (!membership) return "active";
 
-    const now = new Date();
-    const isPast = membership.endTime < now;
+    const isPast = academicYearOf(membership.endTime) < currentYear;
 
     if (isPast) {
       // For past memberships, mostly resigned with small chance of rejected
@@ -558,18 +565,10 @@ try {
   const oidcClientsToSeed = [
     {
       clientId: "client_homesite",
-      name: "Homesite",
+      name: "Nettisivu",
       clientSecret: hashClientSecret("sec_homesite"),
       redirectUris: [],
       scopes: ["openid"],
-      type: "authorization_code" as const,
-    },
-    {
-      clientId: "client_galleria",
-      name: "Galleria",
-      clientSecret: hashClientSecret("sec_galleria"),
-      redirectUris: [],
-      scopes: ["openid", "profile", "email", "offline_access"],
       type: "authorization_code" as const,
     },
     {
@@ -584,6 +583,44 @@ try {
 
   await db.insert(table.oidcClient).values(oidcClientsToSeed);
   console.log(`Seeded ${oidcClientsToSeed.length} OIDC clients!`);
+
+  const types = await membershipTypesAt(db, new Date());
+  const regulars = allUsers
+    .filter(({ id }) => types.get(id) === "varsinainen-jasen")
+    .slice(0, 38)
+    .map(({ id }) => id);
+  const alumnus = allUsers.find(({ id }) => id !== rootUserId && !types.has(id));
+  if (regulars.length !== 38 || !alumnus) throw new Error("Not enough users for the demo groups");
+
+  // The standard alumni period only starts next year.
+  const alumniPeriod = crypto.randomUUID();
+  await db.insert(table.membership).values({
+    id: alumniPeriod,
+    membershipTypeId: "alumnijasen",
+    startTime: new Date(`${currentYear}-08-01`),
+    endTime: new Date(`${currentYear + 1}-07-31`),
+  });
+  await db.insert(table.member).values({
+    id: crypto.randomUUID(),
+    userId: alumnus.id,
+    membershipId: alumniPeriod,
+    status: "active",
+  });
+
+  const hallitus = crypto.randomUUID();
+  const hallinto = crypto.randomUUID();
+  await db.insert(table.userGroup).values([
+    { id: hallitus, slug: "hallitus", displayName: "Hallitus" },
+    { id: hallinto, slug: "hallinto", displayName: "Hallinto" },
+  ]);
+  const board = [rootUserId, ...regulars.slice(0, 8)];
+  const administration = [...board, ...regulars.slice(8), alumnus.id];
+  await db
+    .insert(table.groupAssignment)
+    .values([
+      ...board.map((userId) => ({ id: crypto.randomUUID(), groupId: hallitus, userId })),
+      ...administration.map((userId) => ({ id: crypto.randomUUID(), groupId: hallinto, userId })),
+    ]);
 
   await client.end();
 } catch (e) {

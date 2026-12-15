@@ -26,6 +26,7 @@
           <div class="font-mono text-sm text-muted-foreground">{group.slug}</div>
           {#if group.description}<p class="mt-1 truncate text-sm">{group.description}</p>{/if}
         </div>
+        <span class="text-sm text-muted-foreground">{$LL.admin.groups.members()} ({group.memberCount})</span>
         {#if group.archivedAt}<Badge variant="secondary">{$LL.admin.groups.archived()}</Badge>{/if}
         <ChevronRight class="size-4" />
       </a>
