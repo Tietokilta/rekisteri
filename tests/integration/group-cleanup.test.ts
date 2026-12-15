@@ -35,16 +35,21 @@ it("cleans up inactive accounts together without affecting another user's group 
   expect(await db.select({ id: groupAssignment.id }).from(groupAssignment)).toEqual([{ id: "kept" }]);
 });
 
-it("applies the administrative audit retention window to group and assignment events", async () => {
+it("keeps group and sign-in requirement changes for three years", async () => {
   const { cleanupOldAuditLogs } = await import("#lib/server/db/cleanup.js");
   const { db } = testDb;
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
   await db.insert(auditLog).values([
     { id: "group", action: "group.create", createdAt: old },
     { id: "assignment", action: "group_assignment.create", createdAt: old },
+    { id: "expired", action: "group.sign_in", createdAt: daysAgo(1096) },
+    { id: "requirement", action: "group.sign_in", createdAt: daysAgo(1094) },
+    { id: "client", action: "oidc_client.update", createdAt: daysAgo(181) },
     { id: "recent", action: "group_assignment.delete" },
   ]);
 
   await cleanupOldAuditLogs();
 
-  expect(await db.select({ id: auditLog.id }).from(auditLog)).toEqual([{ id: "recent" }]);
+  const remaining = await db.select({ id: auditLog.id }).from(auditLog).orderBy(auditLog.id);
+  expect(remaining).toEqual([{ id: "recent" }, { id: "requirement" }]);
 });

@@ -27,7 +27,7 @@ import { createAuditLog } from "#lib/server/audit.js";
 import { sessionCookieName, validateSessionToken } from "#lib/server/auth/session.js";
 import { getUserSecondaryEmails, isSecondaryEmailValid } from "#lib/server/auth/secondary-email.js";
 import { groupDisclosure } from "./groups";
-import { canUseClient } from "./access";
+import { clientAccessDenial } from "./access";
 import { membershipTypeAt } from "#lib/server/membership/status.js";
 
 /**
@@ -239,17 +239,16 @@ function buildInteractionPolicy() {
     ),
   );
   policy.get("login")?.checks.add(
-    // An existing session and grant would otherwise skip the login page, which is where
-    // members-only clients turn away users without an active membership
+    // An existing session and grant would otherwise skip the login page's access check.
     new interactionPolicy.Check(
-      "active_membership",
-      "Client requires an active membership",
+      "client_access",
+      "Account no longer meets the application's sign-in requirements",
       async (ctx: KoaContextWithOIDC) => {
         const accountId = ctx.oidc.session?.accountId;
-        if (!accountId || !ctx.oidc.client || ctx.oidc.result?.login) return interactionPolicy.Check.NO_NEED_TO_PROMPT;
-        return (await canUseClient(accountId, ctx.oidc.client.clientId))
-          ? interactionPolicy.Check.NO_NEED_TO_PROMPT
-          : interactionPolicy.Check.REQUEST_PROMPT;
+        if (!accountId || !ctx.oidc.client) return interactionPolicy.Check.NO_NEED_TO_PROMPT;
+        return (await clientAccessDenial(accountId, ctx.oidc.client.clientId))
+          ? interactionPolicy.Check.REQUEST_PROMPT
+          : interactionPolicy.Check.NO_NEED_TO_PROMPT;
       },
     ),
   );
@@ -306,9 +305,10 @@ const configuration: Configuration = {
    * @param id - The user UUID subject identifier.
    */
   findAccount: async (ctx: KoaContextWithOIDC, id: string) => {
-    // A members-only client's tokens and userinfo stop working once the membership ends
+    // Recheck code exchange, refresh and UserInfo after access changes.
     const { route, client } = ctx.oidc;
-    if ((route === "token" || route === "userinfo") && client && !(await canUseClient(id, client.clientId))) return;
+    if ((route === "token" || route === "userinfo") && client && (await clientAccessDenial(id, client.clientId)))
+      return;
 
     const [u] = await db.select().from(user).where(eq(user.id, id));
     if (!u) return;

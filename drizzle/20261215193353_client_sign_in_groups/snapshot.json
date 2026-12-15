@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1255bf40-428c-46e5-af4d-9558545c0521",
+  "prevIds": [
+    "b41773ad-833f-43c1-85eb-42165d39d8b6"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "oidc_client",
+        "required_group_ids"
+      ],
+      "writes": [
+        "s|col|public.oidc_client.required_group_ids",
+        "n|col|public.oidc_client.required_group_ids",
+        "e|col|public.oidc_client.required_group_ids"
+      ],
+      "reads": [
+        "n|tbl|public.oidc_client",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "oidc_client"
+      ],
+      "writes": [
+        "s|ck|public.oidc_client.oidc_client_required_group_ids",
+        "n|ck|public.oidc_client.oidc_client_required_group_ids",
+        "e|ck|public.oidc_client.oidc_client_required_group_ids",
+        "n|con|public.oidc_client.oidc_client_required_group_ids"
+      ],
+      "reads": [
+        "n|tbl|public.oidc_client",
+        "n|sch|public",
+        "n|col|public.oidc_client.required_group_ids"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "oidc_client",
+        "name": "required_group_ids",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "oidc_client",
+        "name": "oidc_client_required_group_ids",
+        "value": "cardinality(\"required_group_ids\") > 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

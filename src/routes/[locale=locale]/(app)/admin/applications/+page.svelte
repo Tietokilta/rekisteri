@@ -52,6 +52,8 @@
     name: string;
     redirectUris: string;
     scopes: string[];
+    version: string;
+    requiredGroupIds: string[] | null;
     sharedGroupIds: string[];
     requireActiveMembership: boolean;
   } | null>(null);
@@ -66,6 +68,10 @@
   const sortedOidcClients = $derived(
     data.oidcClients.toSorted((a, b) => a.name.localeCompare(b.name, $locale, { sensitivity: "base" })),
   );
+
+  let restrictGroups = $state(false);
+  let required = $state<string[]>([]);
+  const missingSelection = $derived(restrictGroups && !required.length);
 
   const defaultCreateScopes = ["profile", "email", "membership"];
   let createAllowedScopes = $state<string[]>([...defaultCreateScopes]);
@@ -90,6 +96,8 @@
   // during the close animation. Start it from the defaults, and reset the form so the
   // remote form also drops its input and issues from the last submission.
   function resetCreateForm(form: HTMLFormElement) {
+    restrictGroups = false;
+    required = [];
     createAllowedScopes = [...defaultCreateScopes];
     form.reset();
   }
@@ -100,11 +108,15 @@
 {/snippet}
 
 <main class="container mx-auto max-w-[1400px] px-4 py-6">
-  {#snippet groupList(fieldName: string, selected: string[])}
+  {#snippet groupList(fieldName: string, selected: string[], signIn = false)}
     <div class="max-h-52 overflow-y-auto rounded-md border">
       {#each data.groups.filter((group) => !group.archivedAt || selected.includes(group.id)) as group (group.id)}
         <label class="flex min-h-10 items-center gap-2 px-3 py-1 text-sm hover:bg-muted/50">
-          <input type="checkbox" name={fieldName} value={group.id} checked={selected.includes(group.id)} />
+          {#if signIn}
+            <input type="checkbox" name={fieldName} value={group.id} bind:group={required} />
+          {:else}
+            <input type="checkbox" name={fieldName} value={group.id} checked={selected.includes(group.id)} />
+          {/if}
           <span class="min-w-0 wrap-anywhere">
             {group.displayName} <code class="text-xs text-muted-foreground">{group.slug}</code>
           </span>
@@ -114,6 +126,32 @@
         <p class="p-3 text-sm">{$LL.admin.groups.empty()}</p>
       {/each}
     </div>
+  {/snippet}
+  {#snippet signInRules(
+    membersName: string,
+    restrictName: string,
+    groupsName: string,
+    membersOnly: boolean,
+    selected: string[],
+  )}
+    <fieldset class="space-y-2 text-sm">
+      <legend class="font-medium">{oidcAdmin.form.signInRules()}</legend>
+      <label class="flex items-start gap-2 text-xs">
+        <Checkbox name={membersName} checked={membersOnly} class="mt-0.5" />
+        <span>
+          <span class="font-medium text-foreground">{oidcAdmin.form.membersOnly()}</span>
+          <span class="block text-muted-foreground">{oidcAdmin.form.membersOnlyDescription()}</span>
+        </span>
+      </label>
+      <label class="flex items-center gap-2 text-xs font-medium">
+        <Checkbox name={restrictName} bind:checked={restrictGroups} />
+        {oidcAdmin.form.requireGroup()}
+      </label>
+      {#if restrictGroups}
+        <p class="text-xs text-muted-foreground">{oidcAdmin.form.groupHint()}</p>
+        {@render groupList(groupsName, selected, true)}
+      {/if}
+    </fieldset>
   {/snippet}
   <AdminPageHeader title={oidcAdmin.title()} description={oidcAdmin.description()}>
     {#snippet actions()}
@@ -156,7 +194,7 @@
                   <Button type="button" variant="outline" size="sm" onclick={() => (showCreateOidcModal = false)}>
                     {$LL.common.cancel()}
                   </Button>
-                  <Button type="submit" size="sm" disabled={!!createOidcClient.pending}>
+                  <Button type="submit" size="sm" disabled={missingSelection || !!createOidcClient.pending}>
                     {$LL.common.create()}
                   </Button>
                 </div>
@@ -198,13 +236,13 @@
                 {/if}
               </div>
 
-              <label class="flex items-start gap-2 text-xs">
-                <Checkbox name={createOidcClient.fields.requireActiveMembership.as("checkbox").name} class="mt-0.5" />
-                <span>
-                  <span class="font-medium text-foreground">{oidcAdmin.form.membersOnly()}</span>
-                  <span class="block text-muted-foreground">{oidcAdmin.form.membersOnlyDescription()}</span>
-                </span>
-              </label>
+              {@render signInRules(
+                createOidcClient.fields.requireActiveMembership.as("checkbox").name,
+                createOidcClient.fields.restrictGroups.as("checkbox").name,
+                createOidcClient.fields.requiredGroupIds.as("checkbox", "group").name,
+                false,
+                [],
+              )}
 
               <!-- Configurable Scopes Section -->
               <OidcClientConfig
@@ -247,6 +285,10 @@
             class="space-y-4"
           >
             <input {...updateOidcClient.fields.id.as("hidden", editingOidcClient.id)} />
+            <input {...updateOidcClient.fields.version.as("hidden", editingOidcClient.version)} />
+            {#each updateOidcClient.fields.issues() ?? [] as issue, i (i)}
+              <p class="text-sm text-destructive">{issue.message}</p>
+            {/each}
 
             <div class="flex items-center justify-between border-b border-border/60 pb-3">
               <AlertDialog.Title class="text-base font-semibold text-foreground">
@@ -256,7 +298,7 @@
                 <Button type="button" variant="outline" size="sm" onclick={() => (editingOidcClient = null)}>
                   {$LL.common.cancel()}
                 </Button>
-                <Button type="submit" size="sm" disabled={!!updateOidcClient.pending}>
+                <Button type="submit" size="sm" disabled={missingSelection || !!updateOidcClient.pending}>
                   {$LL.common.save()}
                 </Button>
               </div>
@@ -295,17 +337,13 @@
               {/if}
             </div>
 
-            <label class="flex items-start gap-2 text-xs">
-              <Checkbox
-                name={updateOidcClient.fields.requireActiveMembership.as("checkbox").name}
-                bind:checked={editingOidcClient.requireActiveMembership}
-                class="mt-0.5"
-              />
-              <span>
-                <span class="font-medium text-foreground">{oidcAdmin.form.membersOnly()}</span>
-                <span class="block text-muted-foreground">{oidcAdmin.form.membersOnlyDescription()}</span>
-              </span>
-            </label>
+            {@render signInRules(
+              updateOidcClient.fields.requireActiveMembership.as("checkbox").name,
+              updateOidcClient.fields.restrictGroups.as("checkbox").name,
+              updateOidcClient.fields.requiredGroupIds.as("checkbox", "group").name,
+              editingOidcClient.requireActiveMembership,
+              editingOidcClient.requiredGroupIds ?? [],
+            )}
 
             <!-- Configurable Scopes Section -->
             <OidcClientConfig
@@ -393,15 +431,20 @@
                   type="button"
                   variant="outline"
                   size="sm"
-                  onclick={() =>
-                    (editingOidcClient = {
+                  onclick={() => {
+                    required = [...(client.requiredGroupIds ?? [])];
+                    restrictGroups = client.requiredGroupIds !== null;
+                    editingOidcClient = {
+                      version: client.updatedAt.toISOString(),
+                      requiredGroupIds: client.requiredGroupIds,
                       id: client.clientId,
                       name: client.name,
                       redirectUris: client.redirectUris.join("\n"),
                       scopes: [...client.scopes],
                       sharedGroupIds: client.sharedGroupIds,
                       requireActiveMembership: client.requireActiveMembership,
-                    })}
+                    };
+                  }}
                   disabled={!data.canWrite}
                   class="h-8"
                   title={$LL.common.edit()}
@@ -466,6 +509,16 @@
                 </div>
               </div>
 
+              {#if client.requiredGroupIds}
+                <div class="flex flex-wrap gap-1 text-xs">
+                  <span class="text-muted-foreground">{oidcAdmin.form.selectedGroups()}</span>
+                  {#each data.groups.filter((group) => client.requiredGroupIds?.includes(group.id)) as group (group.id)}
+                    <Badge variant="secondary">
+                      {group.displayName}{group.archivedAt ? " (" + $LL.admin.groups.archived() + ")" : ""}
+                    </Badge>
+                  {/each}
+                </div>
+              {/if}
               {#if client.scopes.includes("groups")}
                 <div class="flex flex-wrap gap-1 text-xs">
                   <span class="text-muted-foreground">{$LL.nav.admin.groups()}</span>

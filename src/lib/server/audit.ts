@@ -38,6 +38,7 @@ export type AuditAction =
   | "group.update"
   | "group.archive"
   | "group.restore"
+  | "group.sign_in"
   | "group_assignment.create"
   | "group_assignment.delete"
   | "user.role_change"

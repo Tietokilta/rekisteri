@@ -66,6 +66,9 @@
     {/snippet}
   </AdminPageHeader>
   {#if group.description}<p class="mb-4 wrap-anywhere whitespace-pre-line">{group.description}</p>{/if}
+  {#if data.signInApps.length}
+    <p class="mb-3 text-sm wrap-anywhere">{t.signInApps({ apps: data.signInApps.join(", ") })}</p>
+  {/if}
   {#if group.archivedAt}<Badge variant="secondary">{t.archivedHint()}</Badge>{/if}
   <div class="my-4 flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-xl font-semibold">{t.members()} ({data.members.length})</h2>
@@ -118,6 +121,9 @@
         {:else}
           {group.displayName} ({group.slug})
           {group.archivedAt ? t.restoreHint() : t.archiveHint()}
+        {/if}
+        {#if data.signInApps.length}
+          {t.signInApps({ apps: data.signInApps.join(", ") })}
         {/if}
       </Dialog.Description>
     </Dialog.Header>

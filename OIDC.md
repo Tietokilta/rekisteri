@@ -116,6 +116,14 @@ Consent covers the listed groups, including future membership changes. Adding a 
 
 Use UserInfo or refresh for current assignments. Removing a member or archiving a group stops disclosure on subsequent requests. Restoring a group resumes sharing for previously approved members. Issued ID tokens retain their original claims. A group name does not confer registry privileges.
 
+### Sign-in restrictions
+
+In **Applications**, choose who can sign in. The default allows any signed-in account. **Members only** requires active guild membership. A group restriction requires at least one active assignment in the selected groups. Enabling both requires both conditions. These checks are independent of the `groups` scope and its disclosure list. For example, a CMS can limit sign-in to Hallinto without receiving any group names.
+
+Rekisteri checks access at sign-in (including SSO), consent, code exchange, refresh and UserInfo. Losing the last qualifying group blocks access. Archiving the group leaves the restriction in place. Silent sign-in can return `interaction_required`, pending consent `access_denied`, code exchange or refresh `invalid_grant`, and UserInfo HTTP 401. Restoring access can make otherwise valid tokens usable again. Applications must enforce their own session lifetimes.
+
+Enable group restrictions only after all serving instances support them. Older servers ignore the saved rule. Before rolling back, restrict access in the application.
+
 ---
 
 ## 4. Integration Example (NextAuth.js / Auth.js)

@@ -111,18 +111,23 @@
       </div>
     {/if}
 
-    {#if data.user && data.membersOnly}
-      <div class="mt-4 space-y-4" data-testid="oidc-members-only">
+    {#if data.user && data.denial}
+      <div
+        class="mt-4 space-y-4"
+        data-testid={data.denial === "membership" ? "oidc-members-only" : "oidc-role-required"}
+      >
         <p class="rounded-xl border border-border/80 bg-muted/30 p-4 text-center text-sm text-foreground">
-          {$LL.oidc.consent.membersOnly()}
+          {data.denial === "membership" ? $LL.oidc.consent.membersOnly() : $LL.oidc.consent.groupRequired()}
         </p>
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="submit" form="deny-form" variant="outline" class="w-full sm:w-auto">
             {$LL.common.cancel()}
           </Button>
-          <Button href={route("/[locale=locale]/new", { locale: $locale })} class="w-full sm:w-auto">
-            {$LL.oidc.consent.getMembership()}
-          </Button>
+          {#if data.denial === "membership"}
+            <Button href={route("/[locale=locale]/new", { locale: $locale })} class="w-full sm:w-auto">
+              {$LL.oidc.consent.getMembership()}
+            </Button>
+          {/if}
         </div>
       </div>
 

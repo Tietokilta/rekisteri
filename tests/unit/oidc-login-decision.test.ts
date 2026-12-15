@@ -46,6 +46,7 @@ describe("unresolvableReason", () => {
       "id_token_hint",
       "rekisteri_session",
       "active_membership",
+      "client_access",
     ];
     expect(unresolvableReason(interaction(reasons))).toBeUndefined();
   });

@@ -1,17 +1,26 @@
-import { eq } from "drizzle-orm";
+import { eq, exists, sql } from "drizzle-orm";
 import { db } from "#lib/server/db/index.js";
 import { oidcClient } from "#lib/server/db/schema.js";
-import { membershipTypeAt } from "#lib/server/membership/status.js";
+import { effectiveGroups } from "#lib/server/groups.js";
+import { activeMembershipsAt } from "#lib/server/membership/status.js";
 
-/**
- * Whether the user may sign in to the client. Clients marked members-only need the user to be a
- * member (see membership/status.ts); other clients are open to every Rekisteri user.
- */
-export async function canUseClient(userId: string, clientId: string): Promise<boolean> {
+// Evaluate both requirements and the live registration in the same snapshot,
+// even when the provider has cached the client.
+export async function clientAccessDenial(userId: string, clientId: string) {
+  const active = effectiveGroups(db, userId).as("active");
   const [client] = await db
-    .select({ requireActiveMembership: oidcClient.requireActiveMembership })
+    .select({
+      requireActiveMembership: oidcClient.requireActiveMembership,
+      requiredGroupIds: oidcClient.requiredGroupIds,
+      matchingGroup: active.id,
+      member: exists(activeMembershipsAt(db, new Date(), [userId])),
+    })
     .from(oidcClient)
-    .where(eq(oidcClient.clientId, clientId));
-  if (!client?.requireActiveMembership) return true;
-  return (await membershipTypeAt(db, userId, new Date())) !== null;
+    .leftJoin(active, sql`${active.id} = any(${oidcClient.requiredGroupIds})`)
+    .where(eq(oidcClient.clientId, clientId))
+    .limit(1);
+  if (!client) return "client";
+  if (client.requiredGroupIds !== null && !client.matchingGroup) return "group";
+  if (client.requireActiveMembership && !client.member) return "membership";
+  return null;
 }
