@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import { fakeRequestEvent } from "../utils/request-event";
 import { auditLog, groupAssignment, user, userGroup, type User } from "#lib/server/db/schema.js";
-import { assignGroup, createGroup, effectiveGroups, updateGroup } from "#lib/server/groups.js";
+import { assignGroup, createGroup, effectiveGroups, updateGroup, removeGroupMember } from "#lib/server/groups.js";
 
 let testDb: TestDatabase;
 let db: TestDatabase["db"];
@@ -138,6 +138,26 @@ it.for(["none", "readonly", "no session"] as const)(
       status: 404,
     });
     await expect(updateGroup(db, event, groupId, { archived: true })).rejects.toMatchObject({ status: 404 });
+    await expect(removeGroupMember(db, event, groupId, crypto.randomUUID())).rejects.toMatchObject({ status: 404 });
     await expect(assignGroup(db, event, assignment)).rejects.toMatchObject({ status: 404 });
   },
 );
+
+it("removes one assignment with an audit entry and rejects stale removals after rejoining", async () => {
+  const event = request();
+  const { id: userId } = await createUser();
+  const groupId = await createGroup(db, event, { slug: crypto.randomUUID(), displayName: "Board" });
+  const id = await assignGroup(db, event, { groupId, userId });
+  const remove = () => removeGroupMember(db, event, groupId, id);
+  await remove();
+  expect(await db.query.groupAssignment.findFirst({ where: { id } })).toBeUndefined();
+  expect(
+    await db.query.auditLog.findFirst({ where: { targetId: id, action: "group_assignment.delete" } }),
+  ).toMatchObject({
+    userId: admin.id,
+    metadata: { assignment: { id, userId, groupId } },
+  });
+  const replacement = await assignGroup(db, event, { groupId, userId });
+  await expect(remove()).rejects.toMatchObject({ status: 409 });
+  expect(await db.query.groupAssignment.findFirst({ where: { groupId, userId } })).toMatchObject({ id: replacement });
+});

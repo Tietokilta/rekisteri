@@ -14,6 +14,7 @@ import Calendar from "@lucide/svelte/icons/calendar";
 import ClipboardList from "@lucide/svelte/icons/clipboard-list";
 import Tag from "@lucide/svelte/icons/tag";
 import UserCog from "@lucide/svelte/icons/user-cog";
+import Users from "@lucide/svelte/icons/users";
 import QrCode from "@lucide/svelte/icons/qr-code";
 import AppWindow from "@lucide/svelte/icons/app-window";
 import Settings from "@lucide/svelte/icons/settings";
@@ -68,6 +69,7 @@ export function getAdminNavSections(locale: Locale, LL: TranslationFunctions, oi
       href: route("/[locale=locale]/admin/users", { locale }),
       icon: UserCog,
     },
+    { title: LL.nav.admin.groups(), href: route("/[locale=locale]/admin/groups", { locale }), icon: Users },
   ];
   if (oidcEnabled) {
     identityItems.push({

@@ -4,7 +4,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { auditFromEvent } from "#lib/server/audit.js";
 import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
 import type { Schema } from "#lib/server/db/index.js";
-import { groupAssignment, userGroup } from "#lib/server/db/schema.js";
+import { groupAssignment, user, userGroup } from "#lib/server/db/schema.js";
 import { getLL } from "#lib/server/i18n.js";
 
 type Db = PostgresJsDatabase<Schema>;
@@ -97,5 +97,32 @@ export async function assignGroup(
       tx,
     );
     return id;
+  });
+}
+
+export const groupUserFields = {
+  id: user.id,
+  email: user.email,
+  firstNames: user.firstNames,
+  lastName: user.lastName,
+  preferredName: user.preferredName,
+};
+
+export async function removeGroupMember(db: Db, event: RequestEvent, groupId: string, assignmentId: string) {
+  requireAdmin(event);
+  return db.transaction(async (tx) => {
+    const target = and(eq(groupAssignment.groupId, groupId), eq(groupAssignment.id, assignmentId));
+    const [assignment] = await tx.delete(groupAssignment).where(target).returning();
+    if (!assignment) error(409, getLL(event.locals.locale).error.updateFailed());
+    await auditFromEvent(
+      event,
+      "group_assignment.delete",
+      {
+        targetType: "group_assignment",
+        targetId: assignment.id,
+        metadata: { assignment },
+      },
+      tx,
+    );
   });
 }

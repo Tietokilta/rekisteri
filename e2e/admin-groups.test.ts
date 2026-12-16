@@ -1,0 +1,114 @@
+import { eq } from "drizzle-orm";
+import { groupAssignment, userGroup } from "#lib/server/db/schema.js";
+import { test as base, expect } from "./fixtures/isolated-user";
+import { waitForHydration } from "./helpers/hydration";
+
+const test = base.extend<{ slug: string }>({
+  slug: async ({ db, isolatedUser }, use) => {
+    const slug = crypto.randomUUID();
+    await use(slug);
+    await db.delete(groupAssignment).where(eq(groupAssignment.userId, isolatedUser.id));
+    await db.delete(userGroup).where(eq(userGroup.slug, slug));
+  },
+});
+
+test("add a group member, archive, restore and remove a member", async ({
+  adminPage: page,
+  isolatedUser,
+  slug,
+  readonlyAdminPage,
+  isolatedPage,
+}) => {
+  await page.goto("/en/admin/groups");
+  await waitForHydration(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("alertdialog");
+  await button("New group").click();
+  const name = dialog.getByLabel("Display name");
+  const slugInput = dialog.getByLabel("Slug", { exact: true });
+  await name.fill("Ääni & Yö 2027");
+  await expect(slugInput).toHaveValue("aani-yo-2027");
+  await slugInput.fill(slug);
+  await name.fill("Test group");
+  await expect(slugInput).toHaveValue(slug);
+  await button("Create").click();
+  await expect(page.getByRole("heading", { name: "Test group" })).toBeVisible();
+  await button("Edit").click();
+  await expect(dialog.getByLabel("Slug", { exact: true })).not.toBeEditable();
+  await dialog.getByLabel("Display name").fill("Updated group");
+  await dialog.getByLabel("Description").fill("Board members");
+  await button("Save").click();
+  await expect(page.getByRole("heading", { name: "Updated group" })).toBeVisible();
+  await expect(page.getByText("Board members")).toBeVisible();
+  await button("Add user").click();
+  await dialog.getByRole("searchbox").fill(isolatedUser.email);
+  await dialog.getByRole("radio", { name: /Test User/ }).check();
+  await button("Cancel").click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await waitForHydration(page);
+  await expect(page.getByText("No one is in this group yet.")).toBeVisible();
+  await button("Add user").click();
+  await dialog.getByRole("searchbox").fill(isolatedUser.email);
+  await dialog.getByRole("radio", { name: /Test User/ }).check();
+  await button("Add to group").click();
+  const row = page.getByRole("row").filter({ hasText: isolatedUser.email });
+  await expect(row).toBeVisible();
+  await button("Archive").click();
+  await expect(dialog).toContainText(slug);
+  await expect(dialog).toContainText("Updated group");
+  await dialog.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByText(/Archived. This group grants no access/)).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await button("Restore").click();
+  await dialog.getByRole("button", { name: "Restore" }).click();
+  await expect(button("Add user")).toBeVisible();
+  await readonlyAdminPage.goto(page.url());
+  await expect(readonlyAdminPage.getByRole("table")).toContainText(isolatedUser.email);
+  await expect(readonlyAdminPage.getByRole("button", { name: "Add user" })).toBeHidden();
+  const response = await isolatedPage.goto(page.url());
+  expect(response?.status()).toBe(404);
+  await row.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("No one is in this group yet.")).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
+test("an archived group keeps its slug", async ({ db, slug, adminPage: page }) => {
+  await db.insert(userGroup).values({ id: crypto.randomUUID(), slug, displayName: "Reserved", archivedAt: new Date() });
+  await page.goto("/en/admin/groups");
+  await waitForHydration(page);
+  await page.getByRole("button", { name: "New group" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByLabel("Slug", { exact: true }).fill(slug);
+  await dialog.getByLabel("Display name").fill("Another group");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("This slug is already in use.");
+});
+
+test("dismissing the removal preview keeps the assignment active", async ({
+  adminPage: page,
+  db,
+  isolatedUser,
+  slug,
+}) => {
+  const id = crypto.randomUUID();
+  await db.insert(userGroup).values({ id, slug, displayName: "Board" });
+  await db.insert(groupAssignment).values({ id, groupId: id, userId: isolatedUser.id });
+  await page.goto(`/en/admin/groups/${id}`);
+  await waitForHydration(page);
+  const dialog = page.getByRole("alertdialog");
+  const row = page.getByRole("row").filter({ hasText: isolatedUser.email });
+  await row.getByRole("button", { name: "Remove" }).click();
+  await expect(dialog.getByRole("button", { name: "Remove" })).toBeEnabled();
+  const assignment = () => db.query.groupAssignment.findFirst({ where: { id } });
+  expect(await assignment()).toMatchObject({ userId: isolatedUser.id, groupId: id });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(row).toBeVisible();
+  expect(await assignment()).toMatchObject({ userId: isolatedUser.id, groupId: id });
+  await expect(
+    db.query.auditLog.findMany({ where: { targetId: id, action: "group_assignment.delete" } }),
+  ).resolves.toHaveLength(0);
+});
