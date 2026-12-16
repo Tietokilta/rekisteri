@@ -86,6 +86,11 @@ const RETENTION_POLICIES: RetentionPolicy[] = [
     days: 1095, // 3 years
     description: "User data changes and administrative actions",
   },
+  {
+    pattern: "group", // group.* and group_assignment.*
+    days: 1095,
+    description: "Group and assignment changes",
+  },
 ];
 
 /**
@@ -93,7 +98,7 @@ const RETENTION_POLICIES: RetentionPolicy[] = [
  * Different log types have different retention requirements:
  * - Security logs (auth.*): 180 days (6 months) - GDPR minimization
  * - Financial/membership logs (member.*, membership.*): 2555 days (~7 years) - Finnish Accounting Act
- * - User data changes (user.*): 1095 days (3 years) - GDPR accountability & dispute resolution
+ * - Administrative changes (user.*, group.*, group_assignment.*): 1095 days (3 years)
  *
  * Action prefixes determine retention period automatically.
  */
@@ -171,6 +176,7 @@ export async function cleanupInactiveUsers(retentionYears: number = 7): Promise<
       // (passkey and secondaryEmail have CASCADE and will be auto-deleted)
       await tx.delete(table.session).where(inArray(table.session.userId, userIds));
       await tx.delete(table.member).where(inArray(table.member.userId, userIds));
+      await tx.delete(table.groupAssignment).where(inArray(table.groupAssignment.userId, userIds));
       await tx.delete(table.auditLog).where(inArray(table.auditLog.userId, userIds));
 
       // Meeting attendee rows keep their display name (user_id is set null): attendance lists are

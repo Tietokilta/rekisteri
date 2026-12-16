@@ -921,6 +921,7 @@ Terveisin,
       secondaryEmailMismatch: "Toissijaisen sähköpostin vahvistus ei täsmää",
       cannotMergeOverlapping:
         'Yhdistäminen epäonnistui: Molemmilla käyttäjillä on jäsenyys "{type:string}" samalle ajanjaksolle ({startDate:string} - {endDate:string})',
+      cannotMergeGroupAssignments: "Tilejä ei voi yhdistää, koska ainakin toisella on ryhmäjäsenyys.",
       cannotMergeBothUsedApps:
         "Yhdistäminen estetty: molemmilla tileillä on kirjauduttu sovelluksiin (ensisijainen: {primaryApps:string}; toissijainen: {secondaryApps:string}). Sovellukset tuntevat tilit erikseen, joten yhdistäminen katkaisisi toisen tilin yhteyden niihin.",
 
