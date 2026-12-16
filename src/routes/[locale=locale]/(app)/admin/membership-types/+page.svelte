@@ -40,17 +40,19 @@
   }
 </script>
 
+{#snippet createButton()}
+  <Button onclick={() => (createSheetOpen = true)} data-testid="create-membership-type-button">
+    <Plus class="size-4" />
+    {$LL.admin.membershipTypes.createNew()}
+  </Button>
+{/snippet}
+
 <main class="container mx-auto max-w-350 px-4 py-6" data-testid="admin-membership-types-page">
-  <AdminPageHeader title={$LL.admin.membershipTypes.title()} description={$LL.admin.membershipTypes.description()}>
-    {#snippet actions()}
-      {#if data.canWrite}
-        <Button onclick={() => (createSheetOpen = true)} data-testid="create-membership-type-button">
-          <Plus class="size-4" />
-          {$LL.admin.membershipTypes.createNew()}
-        </Button>
-      {/if}
-    {/snippet}
-  </AdminPageHeader>
+  <AdminPageHeader
+    title={$LL.admin.membershipTypes.title()}
+    description={$LL.admin.membershipTypes.description()}
+    actions={data.canWrite && data.membershipTypes.length ? createButton : undefined}
+  />
 
   {#if data.membershipTypes.length === 0}
     <!-- Empty state -->
@@ -59,15 +61,10 @@
         <Empty.Media variant="icon">
           <Tag />
         </Empty.Media>
+        <Empty.Title>{$LL.admin.membershipTypes.noTypes()}</Empty.Title>
       </Empty.Header>
-      <Empty.Title>{$LL.admin.membershipTypes.noTypes()}</Empty.Title>
       {#if data.canWrite}
-        <Empty.Content>
-          <Button onclick={() => (createSheetOpen = true)}>
-            <Plus class="size-4" />
-            {$LL.admin.membershipTypes.createNew()}
-          </Button>
-        </Empty.Content>
+        <Empty.Content>{@render createButton()}</Empty.Content>
       {/if}
     </Empty.Root>
   {:else}

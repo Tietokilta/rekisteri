@@ -4,6 +4,8 @@
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { route } from "#lib/ROUTES.js";
   import { formatDisplayName } from "#lib/utils.js";
+  import * as Empty from "#lib/components/ui/empty/index.js";
+  import Users from "@lucide/svelte/icons/users";
   import AdminPageHeader from "#lib/components/admin-page-header.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -18,6 +20,7 @@
   const t = $derived($LL.admin.groups);
   const archiveLabel = $derived(group.archivedAt ? t.restore() : t.archive());
   type Member = PageProps["data"]["members"][number];
+  const canAdd = $derived(data.canWrite && !group.archivedAt);
   let adding = $state(false);
   let open = $state(false);
   let member = $state<Member>();
@@ -43,6 +46,10 @@
   }
 </script>
 
+{#snippet addUser()}
+  <Button onclick={() => (adding = true)}>{t.add()}</Button>
+{/snippet}
+
 <main class="container mx-auto max-w-[1400px] px-4 py-6">
   <a
     class="mb-3 inline-block text-sm text-muted-foreground hover:underline"
@@ -62,31 +69,41 @@
   {#if group.archivedAt}<Badge variant="secondary">{t.archivedHint()}</Badge>{/if}
   <div class="my-4 flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-xl font-semibold">{t.members()} ({data.members.length})</h2>
-    {#if data.canWrite && !group.archivedAt}<Button onclick={() => (adding = true)}>{t.add()}</Button>{/if}
+    {#if canAdd && data.members.length}{@render addUser()}{/if}
   </div>
-  <div class="rounded-md border">
-    <Table.Root>
-      <Table.Body>
-        {#each data.members as person (person.id)}
-          <Table.Row>
-            <Table.Cell class="wrap-anywhere whitespace-normal">
-              {formatDisplayName(person, "—")}
-              <div class="text-muted-foreground">{person.email}</div>
-            </Table.Cell>
-            {#if data.canWrite}
-              <Table.Cell class="text-right">
-                <Button size="sm" variant="ghost" disabled={pending} onclick={() => show(person)}>{t.remove()}</Button>
+  {#if !data.members.length}
+    <Empty.Root class="border">
+      <Empty.Header>
+        <Empty.Media variant="icon"><Users /></Empty.Media>
+        <Empty.Title>{t.noMembers()}</Empty.Title>
+      </Empty.Header>
+      {#if canAdd}
+        <Empty.Content>{@render addUser()}</Empty.Content>
+      {/if}
+    </Empty.Root>
+  {:else}
+    <div class="rounded-md border">
+      <Table.Root>
+        <Table.Body>
+          {#each data.members as person (person.id)}
+            <Table.Row>
+              <Table.Cell class="wrap-anywhere whitespace-normal">
+                {formatDisplayName(person, "—")}
+                <div class="text-muted-foreground">{person.email}</div>
               </Table.Cell>
-            {/if}
-          </Table.Row>
-        {:else}
-          <Table.Row>
-            <Table.Cell class="p-6 text-center text-muted-foreground">{t.noMembers()}</Table.Cell>
-          </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
-  </div>
+              {#if data.canWrite}
+                <Table.Cell class="text-right">
+                  <Button size="sm" variant="ghost" disabled={pending} onclick={() => show(person)}>
+                    {t.remove()}
+                  </Button>
+                </Table.Cell>
+              {/if}
+            </Table.Row>
+          {/each}
+        </Table.Body>
+      </Table.Root>
+    </div>
+  {/if}
 </main>
 
 {#if adding}<AddUsers {group} members={data.members} onclose={() => (adding = false)} />{/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
+  import { route } from "#lib/ROUTES.js";
   import type { PageProps } from "./$types";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -67,17 +68,19 @@
   const membershipsByYear = $derived(groupByYear(data.memberships));
 </script>
 
+{#snippet createButton()}
+  <Button onclick={() => (createSheetOpen = true)} data-testid="create-membership-button">
+    <Plus class="size-4" />
+    {$LL.membership.createNew()}
+  </Button>
+{/snippet}
+
 <main class="container mx-auto max-w-350 px-4 py-6" data-testid="admin-memberships-page">
-  <AdminPageHeader title={$LL.admin.memberships.title()} description={$LL.admin.memberships.description()}>
-    {#snippet actions()}
-      {#if data.canWrite}
-        <Button onclick={() => (createSheetOpen = true)} data-testid="create-membership-button">
-          <Plus class="size-4" />
-          {$LL.membership.createNew()}
-        </Button>
-      {/if}
-    {/snippet}
-  </AdminPageHeader>
+  <AdminPageHeader
+    title={$LL.admin.memberships.title()}
+    description={$LL.admin.memberships.description()}
+    actions={data.canWrite && data.memberships.length ? createButton : undefined}
+  />
 
   <p class="mb-6 text-sm text-muted-foreground">{$LL.membership.autoApprovalAdminNote()}</p>
 
@@ -88,14 +91,17 @@
         <Empty.Media variant="icon">
           <Package />
         </Empty.Media>
+        <Empty.Title>{$LL.membership.noMembership()}</Empty.Title>
       </Empty.Header>
-      <Empty.Title>{$LL.membership.noMembership()}</Empty.Title>
       {#if data.canWrite}
         <Empty.Content>
-          <Button onclick={() => (createSheetOpen = true)}>
-            <Plus class="size-4" />
-            {$LL.membership.createNew()}
-          </Button>
+          {#if data.membershipTypes.length}
+            {@render createButton()}
+          {:else}
+            <Button href={route("/[locale=locale]/admin/membership-types", { locale: $locale })}>
+              {$LL.admin.memberships.setupTypes()}
+            </Button>
+          {/if}
         </Empty.Content>
       {/if}
     </Empty.Root>

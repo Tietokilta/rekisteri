@@ -153,7 +153,8 @@ test("readonly admins can inspect endpoints but cannot manage applications", asy
   const { clientId } = await createOidcClient();
   await page.goto("/en/admin/applications");
   const row = page.getByTestId(`oidc-client-row-${clientId}`);
-  await expect(page.getByRole("button", { name: "New application" })).toBeDisabled();
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("button", { name: "New application" })).toBeHidden();
   await expect(row.getByRole("button", { name: "Edit" })).toBeDisabled();
   await expect(row.getByRole("button", { name: "Delete" })).toBeDisabled();
   await expect(row.getByRole("button", { name: "Regenerate secret" })).toBeDisabled();
