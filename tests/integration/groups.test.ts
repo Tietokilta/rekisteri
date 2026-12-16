@@ -92,7 +92,7 @@ it("stores one row per person and group and suspends access while archived", asy
   const assignment = await db.query.groupAssignment.findFirst({ where: { id } });
   assert(assignment);
   expect(assignment.createdAt).toBeInstanceOf(Date);
-  const active = [{ id: groupId, slug }];
+  const active = [{ id: groupId, slug, displayName: "Board" }];
   expect(await effectiveGroups(db, userId)).toEqual(active);
   await updateGroup(db, event, groupId, { archived: true });
   expect(await effectiveGroups(db, userId)).toEqual([]);

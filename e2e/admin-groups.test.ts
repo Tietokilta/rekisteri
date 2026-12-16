@@ -54,12 +54,21 @@ test("add a group member, archive, restore and remove a member", async ({
   await button("Add to group").click();
   const row = page.getByRole("row").filter({ hasText: isolatedUser.email });
   await expect(row).toBeVisible();
+  const myGroups = isolatedPage.getByRole("link", { name: "My groups" });
+  await isolatedPage.goto("/en/settings/profile");
+  await myGroups.click();
+  await expect(isolatedPage.getByText("Updated group")).toBeVisible();
+  await readonlyAdminPage.goto("/en/admin/groups");
+  await expect(readonlyAdminPage.getByRole("link").filter({ hasText: slug })).toContainText("Group members (1)");
   await button("Archive").click();
   await expect(dialog).toContainText(slug);
   await expect(dialog).toContainText("Updated group");
   await dialog.getByRole("button", { name: "Archive" }).click();
   await expect(page.getByText(/Archived. This group grants no access/)).toBeVisible();
   await expect(dialog).toBeHidden();
+  await isolatedPage.reload();
+  await expect(myGroups).toHaveCount(0);
+  await expect(isolatedPage.getByText("Updated group")).toHaveCount(0);
   await button("Restore").click();
   await dialog.getByRole("button", { name: "Restore" }).click();
   await expect(button("Add user")).toBeVisible();
@@ -72,6 +81,8 @@ test("add a group member, archive, restore and remove a member", async ({
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("No one is in this group yet.")).toBeVisible();
   await expect(row).toHaveCount(0);
+  await isolatedPage.goto("/en/settings/profile");
+  await expect(myGroups).toHaveCount(0);
 });
 
 test("an archived group keeps its slug", async ({ db, slug, adminPage: page }) => {

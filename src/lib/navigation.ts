@@ -46,8 +46,8 @@ export function getMainNavItems(locale: Locale, LL: TranslationFunctions): NavIt
   ];
 }
 
-export function getSettingsNavItems(locale: Locale, LL: TranslationFunctions): NavItem[] {
-  return [
+export function getSettingsNavItems(locale: Locale, LL: TranslationFunctions, hasGroups: boolean): NavItem[] {
+  const items: NavItem[] = [
     {
       title: LL.nav.profile(),
       href: route("/[locale=locale]/settings/profile", { locale }),
@@ -60,6 +60,14 @@ export function getSettingsNavItems(locale: Locale, LL: TranslationFunctions): N
       icon: ShieldCheck,
     },
   ];
+  if (hasGroups) {
+    items.push({
+      title: LL.settings.myGroups(),
+      href: route("/[locale=locale]/settings/groups", { locale }),
+      icon: Users,
+    });
+  }
+  return items;
 }
 
 export function getAdminNavSections(locale: Locale, LL: TranslationFunctions, oidcEnabled: boolean) {

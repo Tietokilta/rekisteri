@@ -12,7 +12,7 @@ type GroupDetails = { displayName: string; description?: string | null };
 
 export function effectiveGroups(db: Db, userId: string) {
   return db
-    .select({ id: userGroup.id, slug: userGroup.slug })
+    .select({ id: userGroup.id, slug: userGroup.slug, displayName: userGroup.displayName })
     .from(groupAssignment)
     .innerJoin(userGroup, eq(groupAssignment.groupId, userGroup.id))
     .where(and(eq(groupAssignment.userId, userId), isNull(userGroup.archivedAt)))

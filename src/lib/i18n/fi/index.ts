@@ -76,6 +76,9 @@ const fi = {
 
   // Settings
   settings: {
+    myGroups: "Omat ryhmät",
+    noGroups: "Et kuulu yhteenkään ryhmään.",
+    correctGroups: "Puuttuuko ryhmä tai onko tiedoissa virhe? Ota yhteyttä:",
     title: "Asetukset",
     description: "Hallinnoi profiiliasi ja asetuksiasi",
     profile: {
