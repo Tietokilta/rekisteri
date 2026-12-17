@@ -2,6 +2,8 @@
   import type { PageProps } from "./$types";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { route } from "#lib/ROUTES.js";
+  import * as Empty from "#lib/components/ui/empty/index.js";
+  import Users from "@lucide/svelte/icons/users";
   import AdminPageHeader from "#lib/components/admin-page-header.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -9,13 +11,17 @@
   const { data }: PageProps = $props();
 </script>
 
+{#snippet newGroup()}
+  <GroupEditor />
+{/snippet}
+
 <main class="container mx-auto max-w-[1400px] px-4 py-6">
-  <AdminPageHeader title={$LL.nav.admin.groups()} description={$LL.admin.groups.intro()}>
-    {#snippet actions()}
-      {#if data.canWrite}<GroupEditor />{/if}
-    {/snippet}
-  </AdminPageHeader>
-  <div class="divide-y rounded-md border">
+  <AdminPageHeader
+    title={$LL.nav.admin.groups()}
+    description={$LL.admin.groups.intro()}
+    actions={data.canWrite && data.groups.length ? newGroup : undefined}
+  />
+  <div class={data.groups.length ? "divide-y rounded-md border" : undefined}>
     {#each data.groups as group (group.id)}
       <a
         href={route("/[locale=locale]/admin/groups/[id]", { locale: $locale, id: group.id })}
@@ -31,7 +37,15 @@
         <ChevronRight class="size-4" />
       </a>
     {:else}
-      <p class="p-6 text-center text-muted-foreground">{$LL.admin.groups.empty()}</p>
+      <Empty.Root class="border">
+        <Empty.Header>
+          <Empty.Media variant="icon"><Users /></Empty.Media>
+          <Empty.Title>{$LL.admin.groups.empty()}</Empty.Title>
+        </Empty.Header>
+        {#if data.canWrite}
+          <Empty.Content>{@render newGroup()}</Empty.Content>
+        {/if}
+      </Empty.Root>
     {/each}
   </div>
 </main>

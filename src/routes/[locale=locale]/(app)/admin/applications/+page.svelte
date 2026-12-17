@@ -4,6 +4,8 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
+  import * as Empty from "#lib/components/ui/empty/index.js";
+  import AppWindow from "@lucide/svelte/icons/app-window";
   import AdminPageHeader from "#lib/components/admin-page-header.svelte";
   import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -92,18 +94,22 @@
   }
 </script>
 
+{#snippet newApplication()}
+  <Button type="button" onclick={() => (showCreateOidcModal = true)}>{oidcAdmin.newClient()}</Button>
+{/snippet}
+
 <main class="container mx-auto max-w-[1400px] px-4 py-6">
   <AdminPageHeader title={oidcAdmin.title()} description={oidcAdmin.description()}>
     {#snippet actions()}
       <Button type="button" variant="outline" onclick={() => (showInfoModal = true)}>
         {oidcAdmin.endpoints.button()}
       </Button>
-      <Button type="button" disabled={!data.canWrite} onclick={() => (showCreateOidcModal = true)}>
-        {oidcAdmin.newClient()}
-      </Button>
+      {#if data.canWrite && sortedOidcClients.length}
+        {@render newApplication()}
+      {/if}
     {/snippet}
   </AdminPageHeader>
-  <div class="rounded-xl border border-border/60 bg-card p-5 shadow-xs">
+  <div class={sortedOidcClients.length ? "rounded-xl border border-border/60 bg-card p-5 shadow-xs" : undefined}>
     <!-- Create New Application Form / Popup Modal -->
     <AlertDialog.Root open={showCreateOidcModal} onOpenChange={(open) => (showCreateOidcModal = open)}>
       <AlertDialog.Content class="max-h-[85vh] overflow-y-auto p-6 sm:max-w-2xl">
@@ -453,6 +459,16 @@
             </div>
           </div>
         </div>
+      {:else}
+        <Empty.Root class="border">
+          <Empty.Header>
+            <Empty.Media variant="icon"><AppWindow /></Empty.Media>
+            <Empty.Title>{oidcAdmin.emptyState()}</Empty.Title>
+          </Empty.Header>
+          {#if data.canWrite}
+            <Empty.Content>{@render newApplication()}</Empty.Content>
+          {/if}
+        </Empty.Root>
       {/each}
     </div>
   </div>

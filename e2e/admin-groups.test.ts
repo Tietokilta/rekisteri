@@ -48,6 +48,7 @@ test("add a group member, archive, restore and remove a member", async ({
   await page.reload();
   await waitForHydration(page);
   await expect(page.getByText("No one is in this group yet.")).toBeVisible();
+  await expect(page.getByRole("table")).toBeHidden();
   await button("Add user").click();
   await dialog.getByRole("searchbox").fill(isolatedUser.email);
   await dialog.getByRole("radio", { name: /Test User/ }).check();
@@ -81,6 +82,10 @@ test("add a group member, archive, restore and remove a member", async ({
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("No one is in this group yet.")).toBeVisible();
   await expect(row).toHaveCount(0);
+  await expect(button("Add user")).toBeVisible();
+  await readonlyAdminPage.reload();
+  await expect(readonlyAdminPage.getByText("No one is in this group yet.")).toBeVisible();
+  await expect(readonlyAdminPage.getByRole("button", { name: "Add user" })).toBeHidden();
   await isolatedPage.goto("/en/settings/profile");
   await expect(myGroups).toHaveCount(0);
 });
