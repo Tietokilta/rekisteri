@@ -121,6 +121,7 @@ const oidcClientFields = {
   name: v.pipe(v.string(), v.trim(), v.minLength(1, "Name is required"), v.maxLength(100)),
   redirectUris: redirectUrisSchema,
   idTokenClaims: scopesSchema,
+  sharedGroupIds: v.optional(v.array(v.pipe(v.string(), v.nonEmpty())), []),
   requireActiveMembership: checkboxSchema,
 };
 

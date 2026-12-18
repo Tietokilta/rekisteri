@@ -38,6 +38,8 @@ test.describe("OIDC applications admin", () => {
     await adminPage.locator("#create-app-name").fill(name);
     await adminPage.locator("#create-redirect-uris").fill(REDIRECT_URI);
     await adminPage.getByTestId("scope_category_create_profile").check();
+    await adminPage.getByTestId("scope_category_create_groups").check();
+    await adminPage.getByRole("checkbox", { name: /Hallinto hallinto/ }).check();
     await adminPage.getByTestId("scope_category_create_offline_access").check();
     await adminPage.getByRole("button", { name: "Create", exact: true }).click();
 
@@ -48,6 +50,8 @@ test.describe("OIDC applications admin", () => {
     const [client] = await db.select().from(table.oidcClient).where(eq(table.oidcClient.name, name));
     assert(client, "Client was not created");
     expect(client.scopes).toEqual(expect.arrayContaining(["openid", "profile", "offline_access"]));
+    const hallinto = await db.query.userGroup.findFirst({ where: { slug: "hallinto" } });
+    expect(client.sharedGroupIds).toEqual([hallinto?.id]);
     expect(client.redirectUris).toEqual([REDIRECT_URI]);
     expect(client.requireActiveMembership).toBe(false);
     // The app authenticates with the shown secret (the token endpoint's check)
@@ -57,10 +61,13 @@ test.describe("OIDC applications admin", () => {
     await secretDialog.getByRole("button", { name: "Done" }).click();
     const row = adminPage.getByTestId(`oidc-client-row-${client.clientId}`);
     await row.getByTitle("Edit").click();
+    await expect(adminPage.getByRole("checkbox", { name: /Hallinto hallinto/ })).toBeChecked();
+    await adminPage.getByTestId("scope_category_edit_groups").uncheck();
     await adminPage.getByRole("checkbox", { name: /Members only/ }).click();
     await adminPage.getByRole("button", { name: "Save", exact: true }).click();
     await expect(row.getByText("Members only")).toBeVisible();
     const [updated] = await db.select().from(table.oidcClient).where(eq(table.oidcClient.clientId, client.clientId));
+    expect(updated?.sharedGroupIds).toEqual([]);
     expect(updated?.requireActiveMembership).toBe(true);
 
     // Delete it

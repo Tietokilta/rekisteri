@@ -1,0 +1,2 @@
+ALTER TABLE "oidc_client" ADD COLUMN "shared_group_ids" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "oidc_consent" ADD COLUMN "approved_group_ids" text[] DEFAULT '{}'::text[] NOT NULL;

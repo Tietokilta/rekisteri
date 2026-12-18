@@ -391,6 +391,7 @@ export const oidcClient = snakeCase.table("oidc_client", {
   redirectUris: jsonb().$type<string[]>().notNull().default([]),
   // Only users with an active membership can sign in
   requireActiveMembership: boolean().notNull().default(false),
+  sharedGroupIds: text().array().notNull().default([]),
   scopes: jsonb().$type<string[]>().notNull().default([]),
   ...timestamps,
 });
@@ -405,6 +406,7 @@ export const oidcConsent = snakeCase.table(
     clientId: text()
       .notNull()
       .references(() => oidcClient.clientId, { onDelete: "cascade" }),
+    approvedGroupIds: text().array().notNull().default([]),
     // Scopes the user has approved for this client; anything beyond them needs consent again
     scopes: jsonb().$type<string[]>().notNull().default([]),
     ...timestamps,

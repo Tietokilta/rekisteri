@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { eq } from "drizzle-orm";
 import * as table from "../../src/lib/server/db/schema";
 import {
   createClient,
   decodeJwtPayload,
   getTokens,
+  refresh,
+  signIn,
+  startAuthorization,
   startOidcTestServer,
   userinfo,
   type OidcTestServer,
@@ -139,6 +143,71 @@ describe("OIDC claims per scope", () => {
     expect((await claimsFor("former-member", "openid membership")).active_memberships).toEqual([]);
   });
 
+  it("limits groups to the live allowlist and consent across SSO, refresh and UserInfo", async () => {
+    const { db } = server;
+    const userId = "group-user";
+    const clientId = "group-client";
+    const scopes = ["openid", "groups", "offline_access"];
+    await createUser(userId, "group@example.com");
+    await createClient(db, { clientId, secret: SECRET, scopes });
+    const client = eq(table.oidcClient.clientId, clientId);
+    for (const id of ["one", "two", "private"]) {
+      await db.insert(table.userGroup).values({ id, slug: "group-" + id, displayName: id });
+      await db.insert(table.groupAssignment).values({ id, userId, groupId: id });
+    }
+    await db
+      .update(table.oidcClient)
+      .set({ sharedGroupIds: ["one"] })
+      .where(client);
+    await db.insert(table.oidcConsent).values({ id: "approved", userId, clientId, scopes, approvedGroupIds: ["one"] });
+    const { jar } = await signIn(db, userId);
+    const tokens = await getTokens(server, {
+      clientId,
+      userId,
+      jar,
+      secret: SECRET,
+      scope: scopes.join(" "),
+      params: { prompt: "consent" },
+    });
+    expect(decodeJwtPayload(tokens.id_token).groups).toEqual(["group-one"]);
+    const info = async () => (await userinfo(server, tokens.access_token)).claims.groups;
+    const silent = async () =>
+      (await startAuthorization(server, jar, { clientId, scope: "openid groups", params: { prompt: "none" } })).location
+        .searchParams;
+    expect((await silent()).has("code")).toBe(true);
+    await db
+      .update(table.oidcClient)
+      .set({ sharedGroupIds: ["one", "two"] })
+      .where(client);
+    expect(await info()).toEqual(["group-one"]);
+    expect((await silent()).has("code")).toBe(false);
+    const res = await refresh(server, { clientId, secret: SECRET, refreshToken: tokens.refresh_token ?? "" });
+    expect(res.status).toBe(200);
+    expect(decodeJwtPayload((await res.json()).id_token).groups).toEqual(["group-one"]);
+
+    await db
+      .update(table.oidcConsent)
+      .set({ approvedGroupIds: ["one", "two"] })
+      .where(eq(table.oidcConsent.id, "approved"));
+    expect(await info()).toEqual(["group-one", "group-two"]);
+    await db
+      .update(table.oidcClient)
+      .set({ sharedGroupIds: ["two"] })
+      .where(client);
+    expect(await info()).toEqual(["group-two"]);
+    await db.update(table.userGroup).set({ archivedAt: new Date() }).where(eq(table.userGroup.id, "two"));
+    expect(await info()).toEqual([]);
+    await db.update(table.userGroup).set({ archivedAt: null }).where(eq(table.userGroup.id, "two"));
+    expect(await info()).toEqual(["group-two"]);
+    await db.delete(table.groupAssignment).where(eq(table.groupAssignment.id, "two"));
+    expect(await info()).toEqual([]);
+    await db
+      .update(table.oidcClient)
+      .set({ scopes: ["openid"] })
+      .where(client);
+    expect(await info()).toBeUndefined();
+  });
+
   it("returns only the scopes the request asked for, even if the client may use more", async () => {
     await createUser("openid-only", "openid-only@aalto.fi");
 
@@ -151,7 +220,7 @@ describe("OIDC claims per scope", () => {
     expect(tokens.scope).toBe("openid");
     const claims = decodeJwtPayload(tokens.id_token);
     expect(claims.sub).toBe("openid-only");
-    for (const claim of ["given_name", "email", "aalto_email_verified", "active_memberships"]) {
+    for (const claim of ["given_name", "email", "aalto_email_verified", "active_memberships", "groups"]) {
       expect(claims[claim]).toBeUndefined();
     }
   });

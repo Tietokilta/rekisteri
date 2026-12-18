@@ -1,6 +1,7 @@
 <script lang="ts">
   import FingerprintPattern from "@lucide/svelte/icons/fingerprint-pattern";
   import CloudSync from "@lucide/svelte/icons/cloud-sync";
+  import Users from "@lucide/svelte/icons/users";
   import User from "@lucide/svelte/icons/user";
   import Mail from "@lucide/svelte/icons/mail";
   import IdCard from "@lucide/svelte/icons/id-card";
@@ -12,6 +13,7 @@
   const lucideIconMap: Record<string, typeof FingerprintPattern> = {
     FingerprintPattern,
     CloudSync,
+    Users,
     User,
     Mail,
     IdCard,

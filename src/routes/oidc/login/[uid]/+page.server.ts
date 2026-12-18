@@ -1,8 +1,8 @@
 import { redirect } from "@sveltejs/kit";
 import type { PageServerLoad, Actions } from "./$types";
 import { db } from "#lib/server/db/index.js";
-import { oidcClient, oidcConsent } from "#lib/server/db/schema.js";
-import { eq, and } from "drizzle-orm";
+import { oidcClient, oidcConsent, userGroup, groupAssignment } from "#lib/server/db/schema.js";
+import { eq, and, inArray } from "drizzle-orm";
 import { getOidcProvider } from "#lib/server/oidc/provider.js";
 import { getLL } from "#lib/server/i18n.js";
 import { finishInteraction, getInteraction } from "#lib/server/oidc/interaction.js";
@@ -94,7 +94,11 @@ export const load: PageServerLoad = async (event) => {
   // Members-only clients: the page explains instead of asking for consent
   const membersOnly = !!signedIn && !(await canUseClient(signedIn.user.id, client.clientId));
   const scopes = grantedScopes(interaction.params.scope, client.scopes);
-  const alreadyApproved = existingConsent !== null && scopes.every((scope) => existingConsent.scopes.includes(scope));
+  const groupIds = scopes.includes("groups") ? client.sharedGroupIds : [];
+  const alreadyApproved =
+    existingConsent !== null &&
+    scopes.every((scope) => existingConsent.scopes.includes(scope)) &&
+    groupIds.every((id) => existingConsent.approvedGroupIds.includes(id));
 
   // AUTOMATIC AUTHORIZATION: the user already approved everything this request asks for
   if (signedIn && existingConsent && alreadyApproved && !isForceConsent && !membersOnly) {
@@ -127,6 +131,25 @@ export const load: PageServerLoad = async (event) => {
     return finishInteraction(interaction, result);
   }
 
+  const groups =
+    currentUser && !membersOnly && groupIds.length
+      ? await db
+          .select({
+            name: userGroup.displayName,
+            slug: userGroup.slug,
+            member: groupAssignment.id,
+            archived: userGroup.archivedAt,
+          })
+          .from(userGroup)
+          .leftJoin(
+            groupAssignment,
+            and(eq(groupAssignment.groupId, userGroup.id), eq(groupAssignment.userId, currentUser.id)),
+          )
+          .where(inArray(userGroup.id, groupIds))
+          .orderBy(userGroup.slug)
+      : [];
+  const byName = Map.groupBy(groups, (group) => group.name);
+
   return {
     uid,
     client: {
@@ -135,6 +158,12 @@ export const load: PageServerLoad = async (event) => {
     },
     // What this request will be granted, shown on the consent screen
     scopes,
+    groups: groups.map(({ name, slug, member, archived }) => ({
+      name: byName.get(name)?.length === 1 ? name : `${name} (${slug})`,
+      slug,
+      sharing: member ? (archived ? "restored" : "now") : "later",
+    })),
+    selection: currentUser && !membersOnly ? JSON.stringify([currentUser.id, scopes, groupIds]) : "",
     prompt: interaction.prompt,
     membersOnly,
     // Signed in, but the client asked for a fresh authentication
@@ -221,32 +250,55 @@ export const actions: Actions = {
 
     const provider = getOidcProvider();
     const scopes = grantedScopes(interaction.params.scope, client.scopes);
-    const [previous] = await db
-      .select({ scopes: oidcConsent.scopes })
-      .from(oidcConsent)
-      .where(and(eq(oidcConsent.userId, locals.user.id), eq(oidcConsent.clientId, client.clientId)));
-    const approvedScopes = [...new Set([...(previous?.scopes ?? []), ...scopes])];
-    const [consentRow] = await db
-      .insert(oidcConsent)
-      .values({
-        id: crypto.randomUUID(),
-        userId: locals.user.id,
-        clientId: client.clientId,
-        scopes: approvedScopes,
-      })
-      .onConflictDoUpdate({
-        target: [oidcConsent.userId, oidcConsent.clientId],
-        set: {
-          scopes: approvedScopes,
-          updatedAt: new Date(),
-        },
-      })
-      .returning({ id: oidcConsent.id });
-
-    if (!consentRow) {
-      throw new Error("Failed to save consent");
+    const approvedGroupIds = scopes.includes("groups") ? client.sharedGroupIds : undefined;
+    const selection = (await event.request.formData()).get("selection");
+    if (selection !== JSON.stringify([signedIn.user.id, scopes, approvedGroupIds ?? []])) {
+      redirect(303, `/oidc/login/${uid}`);
     }
-    const consentId = consentRow.id;
+
+    await db.transaction(async (tx) => {
+      // Serialize approval with admins removing groups from the shared list.
+      if (approvedGroupIds) {
+        const [live] = await tx.select().from(oidcClient).where(eq(oidcClient.clientId, clientId)).for("share");
+        if (!live || JSON.stringify(live.sharedGroupIds) !== JSON.stringify(approvedGroupIds)) {
+          redirect(303, `/oidc/login/${uid}`);
+        }
+      }
+      const [previous] = await tx
+        .select({ scopes: oidcConsent.scopes })
+        .from(oidcConsent)
+        .where(and(eq(oidcConsent.userId, signedIn.user.id), eq(oidcConsent.clientId, client.clientId)));
+      const approvedScopes = [...new Set([...(previous?.scopes ?? []), ...scopes])];
+      const [consent] = await tx
+        .insert(oidcConsent)
+        .values({
+          id: crypto.randomUUID(),
+          userId: signedIn.user.id,
+          clientId: client.clientId,
+          scopes: approvedScopes,
+          approvedGroupIds,
+        })
+        .onConflictDoUpdate({
+          target: [oidcConsent.userId, oidcConsent.clientId],
+          set: {
+            scopes: approvedScopes,
+            approvedGroupIds,
+            updatedAt: new Date(),
+          },
+        })
+        .returning({ id: oidcConsent.id });
+      if (!consent) throw new Error("Failed to save consent");
+      await auditFromEvent(
+        event,
+        "oidc_consent.create",
+        {
+          targetType: "oidc_client",
+          targetId: clientId,
+          metadata: { consentId: consent.id, scopes, approvedGroupIds },
+        },
+        tx,
+      );
+    });
 
     const grant = new provider.Grant({
       accountId: locals.user.id,
@@ -255,12 +307,6 @@ export const actions: Actions = {
 
     grant.addOIDCScope(scopes.join(" "));
     const grantId = await grant.save();
-
-    await auditFromEvent(event, "oidc_consent.create", {
-      targetType: "oidc_client",
-      targetId: client.clientId,
-      metadata: { grantId, consentId, scopes },
-    });
 
     const result = {
       login: { accountId: locals.user.id, ts: signedIn.authTime, remember: true },

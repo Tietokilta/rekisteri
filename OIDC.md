@@ -35,7 +35,7 @@ GET /oidc/authorize?
   &code_challenge_method=S256
 ```
 
-- `scope`: Always include `openid`. Add `profile`, `email`, `membership`, or `offline_access` (for refresh tokens) as permitted for your client. `offline_access` also requires `prompt=consent` (OIDC Core §11), so the user is asked for consent on each such request; without it no refresh token is issued.
+- `scope`: Always include `openid`. Add `profile`, `email`, `membership`, `groups`, or `offline_access` (for refresh tokens) as permitted for your client. `offline_access` also requires `prompt=consent` (OIDC Core §11), so the user is asked for consent on each such request; without it no refresh token is issued.
 - `code_challenge`: Base64URL-encoded SHA-256 hash of your PKCE `code_verifier`. PKCE (`S256`) is required for every client. In Discourse, enable the `openid connect use pkce` setting.
 
 ### Step 2: Callback with Code
@@ -103,7 +103,18 @@ Claims are returned in the `id_token` (RS256) and from UserInfo, based on the sc
 | `profile`        | `given_name` (`string`)<br>`family_name` (`string`)<br>`locale` (`"fi"` \| `"en"`)<br>`aalto_email_verified` (`boolean`)      | Name, language, and whether the user has a verified aalto.fi address (not student status: staff have them too) |
 | `email`          | `email` (`string`)<br>`email_verified` (`boolean`)<br>`verified_emails` (`string[]`)<br>`optional_emails_allowed` (`boolean`) | Primary email, all currently verified emails, and permission for optional emails                               |
 | `membership`     | `active_memberships` (`string[]`)                                                                                             | Identifiers of the user's active membership types                                                              |
+| `groups`         | `groups` (`string[]`)                                                                                                         | Current group slugs shared with this application, e.g. `["hallinto"]`                                          |
 | `offline_access` | _(issues `refresh_token`)_                                                                                                    | Enables refresh token generation                                                                               |
+
+### Sharing groups
+
+Before rolling back to a version without group support, stop requesting the `groups` scope and remove it from client registrations.
+
+Enable **Groups** in the application settings, select the groups the app may see, and request `scope=openid groups`. Each installation chooses its own groups. For Discourse, set the OpenID Connect groups claim to `groups` and map the returned slugs to custom groups.
+
+Consent covers the listed groups, including future membership changes. Adding a group, including one previously removed from sharing, requires fresh consent. Silent sign-in with `prompt=none` cannot complete until the user approves the new list. Existing tokens cannot reveal an unapproved group. The ID token and UserInfo contain a sorted list of permanent slugs for the user's active groups that both the admin and user allowed. An empty list means no matches. Without the scope the claim is omitted.
+
+Use UserInfo or refresh for current assignments. Removing a member or archiving a group stops disclosure on subsequent requests. Restoring a group resumes sharing for previously approved members. Issued ID tokens retain their original claims. A group name does not confer registry privileges.
 
 ---
 

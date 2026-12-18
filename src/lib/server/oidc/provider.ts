@@ -26,6 +26,7 @@ import { verifyClientSecret } from "./secret";
 import { createAuditLog } from "#lib/server/audit.js";
 import { sessionCookieName, validateSessionToken } from "#lib/server/auth/session.js";
 import { getUserSecondaryEmails, isSecondaryEmailValid } from "#lib/server/auth/secondary-email.js";
+import { groupDisclosure } from "./groups";
 import { canUseClient } from "./access";
 import { membershipTypeAt } from "#lib/server/membership/status.js";
 
@@ -252,6 +253,25 @@ function buildInteractionPolicy() {
       },
     ),
   );
+  policy.get("consent")?.checks.add(
+    new interactionPolicy.Check(
+      "group_consent",
+      "The application requests access to additional groups",
+      async (ctx: KoaContextWithOIDC) => {
+        const { session, client, params } = ctx.oidc;
+        if (
+          session?.accountId &&
+          client &&
+          typeof params?.scope === "string" &&
+          params.scope.split(" ").includes("groups")
+        ) {
+          const policy = await groupDisclosure(session.accountId, client.clientId);
+          if (policy?.needsConsent) return interactionPolicy.Check.REQUEST_PROMPT;
+        }
+        return interactionPolicy.Check.NO_NEED_TO_PROMPT;
+      },
+    ),
+  );
   return policy;
 }
 
@@ -336,6 +356,11 @@ const configuration: Configuration = {
           // The membership type the user holds now, by the same rule as members-only clients
           const membershipType = await membershipTypeAt(db, u.id, new Date());
           accountClaims.active_memberships = membershipType ? [membershipType] : [];
+        }
+
+        if (hasScope("groups") && client) {
+          const policy = await groupDisclosure(id, client.clientId);
+          if (policy) accountClaims.groups = policy.groups;
         }
 
         return accountClaims;

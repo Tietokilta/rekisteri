@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b41773ad-833f-43c1-85eb-42165d39d8b6",
+  "prevIds": [
+    "66f88f94-ec5a-4ac8-9687-96979ee46e54"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "oidc_client",
+        "shared_group_ids"
+      ],
+      "writes": [
+        "s|col|public.oidc_client.shared_group_ids",
+        "n|col|public.oidc_client.shared_group_ids",
+        "e|col|public.oidc_client.shared_group_ids"
+      ],
+      "reads": [
+        "n|tbl|public.oidc_client",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "oidc_consent",
+        "approved_group_ids"
+      ],
+      "writes": [
+        "s|col|public.oidc_consent.approved_group_ids",
+        "n|col|public.oidc_consent.approved_group_ids",
+        "e|col|public.oidc_consent.approved_group_ids"
+      ],
+      "reads": [
+        "n|tbl|public.oidc_consent",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "oidc_client",
+        "name": "shared_group_ids",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "oidc_consent",
+        "name": "approved_group_ids",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

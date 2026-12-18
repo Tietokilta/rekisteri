@@ -36,7 +36,7 @@ it("allows registering the first client without showing personal connected apps"
   const { layout, links, openApplications } = await setup(true);
   expect(layout).toMatchObject({ oidcEnabled: true, hasOidcClients: false });
   expect(links).toContain("/en/admin/applications");
-  await expect(openApplications()).resolves.toEqual({ oidcClients: [] });
+  await expect(openApplications()).resolves.toEqual({ oidcClients: [], groups: [] });
 });
 
 it("hides and blocks applications but keeps users and groups when OIDC is disabled", async () => {

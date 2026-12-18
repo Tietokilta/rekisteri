@@ -1,7 +1,7 @@
 import { error, invalid } from "@sveltejs/kit";
 import crypto from "node:crypto";
 import { form, getRequestEvent, type RemoteFormInvalidField } from "$app/server";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type * as v from "valibot";
 
 import { db } from "#lib/server/db/index.js";
@@ -235,6 +235,16 @@ function clientScopes(data: { idTokenClaims: string[] }): string[] {
   return [...new Set(["openid", ...data.idTokenClaims])];
 }
 
+async function checkedGroupIds(ids: string[]) {
+  if (!ids.length) return [];
+  const groups = await db
+    .select({ id: table.userGroup.id })
+    .from(table.userGroup)
+    .where(inArray(table.userGroup.id, ids));
+  if (groups.length !== ids.length) error(400, "Invalid group selection");
+  return ids.toSorted();
+}
+
 function requireOidcAdmin(event: ReturnType<typeof getRequestEvent>) {
   const LL = requireAdminWriteAccess(event);
   if (!env.OIDC_ENABLED) error(404, LL.error.resourceNotFound());
@@ -256,6 +266,7 @@ export const createOidcClient = form(createOidcClientSchema, async (data) => {
 
   const clientId = `client_${crypto.randomUUID().replaceAll("-", "")}`;
   const claims = clientScopes(data);
+  const sharedGroupIds = claims.includes("groups") ? await checkedGroupIds(data.sharedGroupIds) : [];
   const uris = data.redirectUris;
   const plainSecret = `sec_${crypto.randomBytes(24).toString("base64url")}`;
   const hashedSecret = hashClientSecret(plainSecret);
@@ -266,6 +277,7 @@ export const createOidcClient = form(createOidcClientSchema, async (data) => {
     clientSecret: hashedSecret,
     redirectUris: uris,
     scopes: claims,
+    sharedGroupIds,
     requireActiveMembership: data.requireActiveMembership,
     type: "authorization_code",
   });
@@ -277,6 +289,7 @@ export const createOidcClient = form(createOidcClientSchema, async (data) => {
       name: data.name,
       redirectUris: uris,
       scopes: claims,
+      sharedGroupIds,
       requireActiveMembership: data.requireActiveMembership,
       type: "authorization_code",
     },
@@ -291,18 +304,30 @@ export const updateOidcClient = form(updateOidcClientSchema, async (data) => {
   await getExistingOidcClient(data.id, LL);
 
   const claims = clientScopes(data);
+  const sharedGroupIds = claims.includes("groups") ? await checkedGroupIds(data.sharedGroupIds) : [];
   const uris = data.redirectUris;
 
-  await db
-    .update(table.oidcClient)
-    .set({
-      name: data.name,
-      redirectUris: uris,
-      scopes: claims,
-      requireActiveMembership: data.requireActiveMembership,
-      type: "authorization_code",
-    })
-    .where(eq(table.oidcClient.clientId, data.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(table.oidcClient)
+      .set({
+        name: data.name,
+        redirectUris: uris,
+        scopes: claims,
+        sharedGroupIds,
+        requireActiveMembership: data.requireActiveMembership,
+        type: "authorization_code",
+      })
+      .where(eq(table.oidcClient.clientId, data.id));
+
+    // Re-enabling a group must require fresh consent. Keep approvals for the other groups.
+    const approved = table.oidcConsent.approvedGroupIds;
+    const shared = sql.param(sharedGroupIds, table.oidcClient.sharedGroupIds);
+    await tx
+      .update(table.oidcConsent)
+      .set({ approvedGroupIds: sql`array(select unnest(${approved}) intersect select unnest(${shared}::text[]))` })
+      .where(and(eq(table.oidcConsent.clientId, data.id), sql`not (${approved} <@ ${shared}::text[])`));
+  });
 
   invalidateClientCache(data.id);
 
@@ -313,6 +338,7 @@ export const updateOidcClient = form(updateOidcClientSchema, async (data) => {
       name: data.name,
       redirectUris: uris,
       scopes: claims,
+      sharedGroupIds,
       requireActiveMembership: data.requireActiveMembership,
       type: "authorization_code",
     },
