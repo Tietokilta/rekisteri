@@ -4,7 +4,7 @@ import { waitForHydration } from "./helpers/hydration";
 import * as table from "../src/lib/server/db/schema";
 import { eq } from "drizzle-orm";
 import { verifyClientSecret } from "../src/lib/server/oidc/secret";
-import { REDIRECT_URI } from "./helpers/oidc";
+import { ALLOW_BUTTON, authorizeUrl, openTab, REDIRECT_URI, waitForCallbackUrl } from "./helpers/oidc";
 
 // An admin registers an application on the Applications page and gets a secret it can sign in with.
 // Redirect URI validation is unit-tested in tests/unit/oidc-client-schema.test.ts.
@@ -151,6 +151,67 @@ test.describe("OIDC applications admin create dialog", () => {
     await openDialog();
     await expectDefaults();
   });
+});
+
+test("restrict sign-in independently of group sharing and recheck pending consent", async ({
+  adminPage,
+  isolatedPage,
+  createOidcClient,
+  db,
+}) => {
+  const { clientId } = await createOidcClient();
+  const pending = await openTab(isolatedPage.context(), authorizeUrl(clientId));
+  const allow = pending.page.getByRole("button", { name: ALLOW_BUTTON });
+  await expect(allow).toBeVisible();
+  await adminPage.goto("/en/admin/applications");
+  await waitForHydration(adminPage);
+  const row = adminPage.getByTestId(`oidc-client-row-${clientId}`);
+  const edit = row.getByTitle("Edit");
+  const dialog = adminPage.getByRole("alertdialog");
+  const requireGroup = dialog.getByRole("checkbox", { name: /Require at least one/ });
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await edit.click();
+  await requireGroup.click();
+  await expect(save).toBeDisabled();
+  const board = dialog.getByRole("checkbox", { name: /Hallitus hallitus/ });
+  await board.check();
+  await save.click();
+  await expect(row).toContainText("Hallitus");
+  const callback = await waitForCallbackUrl(pending.page, () => allow.click());
+  expect(callback.searchParams.get("error")).toBe("access_denied");
+  await isolatedPage.goto(authorizeUrl(clientId));
+  await expect(isolatedPage.getByText(/Et kuulu kirjautumiseen/)).toBeVisible();
+  const client = await db.query.oidcClient.findFirst({ where: { clientId } });
+  expect(client?.sharedGroupIds).toEqual([]);
+  expect(client?.scopes).toEqual(["openid"]);
+  await edit.click();
+  await expect(board).toBeChecked();
+  await board.uncheck();
+  await expect(save).toBeDisabled();
+  await requireGroup.click();
+  await save.click();
+  await expect(row).not.toContainText("Hallitus");
+  await isolatedPage.reload();
+  await expect(isolatedPage.getByRole("button", { name: ALLOW_BUTTON })).toBeVisible();
+});
+
+test("a stale application edit cannot reopen group-restricted sign-in", async ({ adminPage, createOidcClient, db }) => {
+  const { clientId } = await createOidcClient();
+  await adminPage.goto("/en/admin/applications");
+  await waitForHydration(adminPage);
+  await adminPage.getByTestId(`oidc-client-row-${clientId}`).getByTitle("Edit").click();
+  const dialog = adminPage.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  const group = await db.query.userGroup.findFirst({ where: { slug: "hallinto" } });
+  assert(group);
+  await db
+    .update(table.oidcClient)
+    .set({ requiredGroupIds: [group.id] })
+    .where(eq(table.oidcClient.clientId, clientId));
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByText(/settings changed/)).toBeVisible();
+  const client = await db.query.oidcClient.findFirst({ where: { clientId } });
+  expect(client?.requiredGroupIds).toEqual([group.id]);
 });
 
 test("readonly admins can inspect endpoints but cannot manage applications", async ({

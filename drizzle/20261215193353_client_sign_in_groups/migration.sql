@@ -1,0 +1,2 @@
+ALTER TABLE "oidc_client" ADD COLUMN "required_group_ids" text[];--> statement-breakpoint
+ALTER TABLE "oidc_client" ADD CONSTRAINT "oidc_client_required_group_ids" CHECK (cardinality("required_group_ids") > 0);

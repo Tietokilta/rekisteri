@@ -8,7 +8,7 @@ import { getLL } from "#lib/server/i18n.js";
 import { finishInteraction, getInteraction } from "#lib/server/oidc/interaction.js";
 import { invalidateSession, deleteSessionTokenCookie } from "#lib/server/auth/session.js";
 import { auditFromEvent, createAuditLog } from "#lib/server/audit.js";
-import { canUseClient } from "#lib/server/oidc/access.js";
+import { clientAccessDenial } from "#lib/server/oidc/access.js";
 import { grantedScopes, sessionUser, unresolvableReason } from "#lib/server/oidc/login-decision.js";
 
 export const load: PageServerLoad = async (event) => {
@@ -91,8 +91,7 @@ export const load: PageServerLoad = async (event) => {
     ),
   ];
 
-  // Members-only clients: the page explains instead of asking for consent
-  const membersOnly = !!signedIn && !(await canUseClient(signedIn.user.id, client.clientId));
+  const denial = signedIn ? await clientAccessDenial(signedIn.user.id, client.clientId) : null;
   const scopes = grantedScopes(interaction.params.scope, client.scopes);
   const groupIds = scopes.includes("groups") ? client.sharedGroupIds : [];
   const alreadyApproved =
@@ -101,7 +100,7 @@ export const load: PageServerLoad = async (event) => {
     groupIds.every((id) => existingConsent.approvedGroupIds.includes(id));
 
   // AUTOMATIC AUTHORIZATION: the user already approved everything this request asks for
-  if (signedIn && existingConsent && alreadyApproved && !isForceConsent && !membersOnly) {
+  if (signedIn && existingConsent && alreadyApproved && !isForceConsent && !denial) {
     const provider = getOidcProvider();
     const grant = new provider.Grant({
       accountId: signedIn.user.id,
@@ -132,7 +131,7 @@ export const load: PageServerLoad = async (event) => {
   }
 
   const groups =
-    currentUser && !membersOnly && groupIds.length
+    currentUser && !denial && groupIds.length
       ? await db
           .select({
             name: userGroup.displayName,
@@ -163,9 +162,9 @@ export const load: PageServerLoad = async (event) => {
       slug,
       sharing: member ? (archived ? "restored" : "now") : "later",
     })),
-    selection: currentUser && !membersOnly ? JSON.stringify([currentUser.id, scopes, groupIds]) : "",
+    selection: currentUser && !denial ? JSON.stringify([currentUser.id, scopes, groupIds]) : "",
     prompt: interaction.prompt,
-    membersOnly,
+    denial,
     // Signed in, but the client asked for a fresh authentication
     reauthRequired: Boolean(locals.user) && !signedIn,
     user: currentUser
@@ -241,10 +240,12 @@ export const actions: Actions = {
       redirect(302, `/oidc/error?code=${errorCode}`);
     }
 
-    if (!(await canUseClient(locals.user.id, client.clientId))) {
+    const denial = await clientAccessDenial(locals.user.id, client.clientId);
+    if (denial) {
       return finishInteraction(interaction, {
         error: "access_denied",
-        error_description: "An active membership is required",
+        error_description:
+          denial === "membership" ? "An active membership is required" : "A required group membership is missing",
       });
     }
 

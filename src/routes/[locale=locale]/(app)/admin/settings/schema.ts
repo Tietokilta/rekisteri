@@ -121,6 +121,8 @@ const oidcClientFields = {
   name: v.pipe(v.string(), v.trim(), v.minLength(1, "Name is required"), v.maxLength(100)),
   redirectUris: redirectUrisSchema,
   idTokenClaims: scopesSchema,
+  restrictGroups: checkboxSchema,
+  requiredGroupIds: v.optional(v.array(v.pipe(v.string(), v.nonEmpty())), []),
   sharedGroupIds: v.optional(v.array(v.pipe(v.string(), v.nonEmpty())), []),
   requireActiveMembership: checkboxSchema,
 };
@@ -129,6 +131,7 @@ export const createOidcClientSchema = v.object(oidcClientFields);
 
 export const updateOidcClientSchema = v.object({
   id: v.pipe(v.string(), v.minLength(1)),
+  version: v.string(),
   ...oidcClientFields,
 });
 

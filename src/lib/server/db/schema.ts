@@ -383,18 +383,24 @@ export const appCustomization = snakeCase.table(
   ],
 );
 
-export const oidcClient = snakeCase.table("oidc_client", {
-  clientId: text().primaryKey(),
-  clientSecret: text().notNull(),
-  type: oidcGrantTypeEnum().notNull().default("authorization_code"),
-  name: text().notNull(),
-  redirectUris: jsonb().$type<string[]>().notNull().default([]),
-  // Only users with an active membership can sign in
-  requireActiveMembership: boolean().notNull().default(false),
-  sharedGroupIds: text().array().notNull().default([]),
-  scopes: jsonb().$type<string[]>().notNull().default([]),
-  ...timestamps,
-});
+export const oidcClient = snakeCase.table(
+  "oidc_client",
+  {
+    clientId: text().primaryKey(),
+    clientSecret: text().notNull(),
+    type: oidcGrantTypeEnum().notNull().default("authorization_code"),
+    name: text().notNull(),
+    redirectUris: jsonb().$type<string[]>().notNull().default([]),
+    // Only users with an active membership can sign in
+    requireActiveMembership: boolean().notNull().default(false),
+    // NULL disables the group check. A missing or archived group cannot satisfy it.
+    requiredGroupIds: text().array(),
+    sharedGroupIds: text().array().notNull().default([]),
+    scopes: jsonb().$type<string[]>().notNull().default([]),
+    ...timestamps,
+  },
+  (table) => [check("oidc_client_required_group_ids", sql`cardinality(${table.requiredGroupIds}) > 0`)],
+);
 
 export const oidcConsent = snakeCase.table(
   "oidc_consent",

@@ -19,6 +19,8 @@ export const load: PageServerLoad = async (event) => {
       type: oidcClient.type,
       redirectUris: oidcClient.redirectUris,
       scopes: oidcClient.scopes,
+      updatedAt: oidcClient.updatedAt,
+      requiredGroupIds: oidcClient.requiredGroupIds,
       sharedGroupIds: oidcClient.sharedGroupIds,
       requireActiveMembership: oidcClient.requireActiveMembership,
     })

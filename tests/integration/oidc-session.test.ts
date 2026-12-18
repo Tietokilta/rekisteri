@@ -6,6 +6,8 @@ import {
   authorize,
   createClient,
   exchangeCode,
+  getTokens,
+  refresh,
   interactionAt,
   signIn,
   startAuthorization,
@@ -134,6 +136,91 @@ describe("OIDC provider session", () => {
     });
   });
 
+  it("rechecks the last matching group on SSO, code exchange, refresh and UserInfo without the groups scope", async () => {
+    const { db } = server;
+    const userId = await createUser();
+    const clientId = crypto.randomUUID();
+    await createClient(db, { clientId, secret: SECRET, scopes: ["openid", "offline_access"] });
+    const groupId = crypto.randomUUID();
+    await db.insert(table.userGroup).values({ id: groupId, slug: groupId, displayName: "Staff" });
+    await db.insert(table.groupAssignment).values({ id: crypto.randomUUID(), userId, groupId });
+    const backup = crypto.randomUUID();
+    await db.insert(table.userGroup).values({ id: backup, slug: backup, displayName: "Second group" });
+    await db.insert(table.groupAssignment).values({ id: backup, userId, groupId: backup });
+    await db
+      .update(table.oidcClient)
+      .set({ requiredGroupIds: [groupId, backup] })
+      .where(eq(table.oidcClient.clientId, clientId));
+
+    const { jar } = await signIn(db, userId);
+    const tokens = await getTokens(server, {
+      clientId,
+      userId,
+      jar,
+      secret: SECRET,
+      scope: "openid offline_access",
+      params: { prompt: "consent" },
+    });
+    expect(tokens.refresh_token).toBeTruthy();
+    await db.delete(table.groupAssignment).where(eq(table.groupAssignment.id, backup));
+    const info = await userinfo(server, tokens.access_token);
+    expect(info.status).toBe(200);
+    expect(info.claims).not.toHaveProperty("groups");
+    const request = { clientId, scope: "openid" };
+    const pending = await startAuthorization(server, jar, request);
+    expect(isCallback(pending.location)).toBe(true);
+
+    await db.update(table.userGroup).set({ archivedAt: new Date() }).where(eq(table.userGroup.id, groupId));
+    const silent = await startAuthorization(server, jar, { ...request, params: { prompt: "none" } });
+    expect(silent.location.origin + silent.location.pathname).toBe(REDIRECT_URI);
+    expect(silent.location.searchParams.get("error")).toBe("interaction_required");
+    expect(await loginReasons((await startAuthorization(server, jar, request)).location)).toContain("client_access");
+    expect((await userinfo(server, tokens.access_token)).status).toBe(401);
+    const exchange = await exchangeCode(server, {
+      clientId,
+      secret: SECRET,
+      code: pending.location.searchParams.get("code") ?? "",
+      verifier: pending.pkce.verifier,
+    });
+    expect((await exchange.json()).error).toBe("invalid_grant");
+    const renewed = await refresh(server, { clientId, secret: SECRET, refreshToken: tokens.refresh_token ?? "" });
+    expect((await renewed.json()).error).toBe("invalid_grant");
+
+    // Losing the group blocks use of existing tokens without revoking them.
+    await db.update(table.userGroup).set({ archivedAt: null }).where(eq(table.userGroup.id, groupId));
+    expect((await userinfo(server, tokens.access_token)).status).toBe(200);
+    const restored = await refresh(server, { clientId, secret: SECRET, refreshToken: tokens.refresh_token ?? "" });
+    expect(restored.status).toBe(200);
+  });
+
+  it("requires both membership and a current selected group and stays closed when the group disappears", async () => {
+    const { clientAccessDenial } = await import("../../src/lib/server/oidc/access");
+    const { db } = server;
+    const [userId, clientId] = await Promise.all([createUser(), newClient(true)]);
+    const id = crypto.randomUUID();
+    await db.insert(table.userGroup).values({ id, slug: id, displayName: "Staff" });
+    await db.insert(table.groupAssignment).values({ id, userId, groupId: id });
+    await db
+      .update(table.oidcClient)
+      .set({ requiredGroupIds: [id] })
+      .where(eq(table.oidcClient.clientId, clientId));
+    expect(await clientAccessDenial(userId, clientId)).toBe("membership");
+    await addMembership(userId, new Date(Date.now() - DAY), new Date(Date.now() + DAY));
+    expect(await clientAccessDenial(userId, clientId)).toBeNull();
+    await db.delete(table.groupAssignment).where(eq(table.groupAssignment.id, id));
+    expect(await clientAccessDenial(userId, clientId)).toBe("group");
+    await db.insert(table.groupAssignment).values({ id: crypto.randomUUID(), userId, groupId: id });
+    expect(await clientAccessDenial(userId, clientId)).toBeNull();
+    await expect(
+      db.update(table.oidcClient).set({ requiredGroupIds: [] }).where(eq(table.oidcClient.clientId, clientId)),
+    ).rejects.toMatchObject({ cause: { constraint_name: "oidc_client_required_group_ids" } });
+    await db
+      .update(table.oidcClient)
+      .set({ requiredGroupIds: ["missing"] })
+      .where(eq(table.oidcClient.clientId, clientId));
+    expect(await clientAccessDenial(userId, clientId)).toBe("group");
+  });
+
   describe("members-only clients", () => {
     it("stops the member's code, tokens and later sign-ins once the membership ends", async () => {
       const [userId, clientId] = await Promise.all([createUser(), newClient(true)]);
@@ -168,7 +255,7 @@ describe("OIDC provider session", () => {
       expect((await userinfo(server, accessToken)).status).toBe(401);
 
       const third = await startAuthorization(server, first.jar, { clientId, scope: "openid" });
-      expect(await loginReasons(third.location)).toContain("active_membership");
+      expect(await loginReasons(third.location)).toContain("client_access");
     });
 
     it.for([
@@ -182,11 +269,11 @@ describe("OIDC provider session", () => {
         status: "awaiting_payment",
         allowed: false,
       },
-    ] as const)("canUseClient: $case → $allowed", async ({ membersOnly, status, allowed }) => {
-      const { canUseClient } = await import("../../src/lib/server/oidc/access");
+    ] as const)("client access: $case → $allowed", async ({ membersOnly, status, allowed }) => {
+      const { clientAccessDenial } = await import("../../src/lib/server/oidc/access");
       const [userId, clientId] = await Promise.all([createUser(), newClient(membersOnly)]);
       if (status) await addMembership(userId, new Date(Date.now() - DAY), new Date(Date.now() + DAY), status);
-      expect(await canUseClient(userId, clientId)).toBe(allowed);
+      expect(await clientAccessDenial(userId, clientId)).toBe(allowed ? null : "membership");
     });
   });
 });

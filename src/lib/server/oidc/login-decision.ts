@@ -20,7 +20,8 @@ const RESOLVABLE_REASONS = new Set([
   "max_age",
   "id_token_hint",
   "rekisteri_session",
-  "active_membership",
+  "active_membership", // Interactions opened before the client_access check was deployed.
+  "client_access",
 ]);
 
 // The subject of the (already validated) id_token_hint
