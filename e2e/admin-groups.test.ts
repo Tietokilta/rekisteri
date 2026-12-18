@@ -12,7 +12,7 @@ const test = base.extend<{ slug: string }>({
   },
 });
 
-test("add a group member, archive, restore and remove a member", async ({
+test("preview group members, archive, restore and remove a member", async ({
   adminPage: page,
   isolatedUser,
   slug,
@@ -40,19 +40,24 @@ test("add a group member, archive, restore and remove a member", async ({
   await button("Save").click();
   await expect(page.getByRole("heading", { name: "Updated group" })).toBeVisible();
   await expect(page.getByText("Board members")).toBeVisible();
-  await button("Add user").click();
-  await dialog.getByRole("searchbox").fill(isolatedUser.email);
-  await dialog.getByRole("radio", { name: /Test User/ }).check();
+  await button("Add users").click();
+  await dialog.getByLabel(/Paste email/).fill(isolatedUser.email);
+  await button("Preview members").click();
+  await expect(button("Add to group (1)")).toBeEnabled();
   await button("Cancel").click();
   await expect(dialog).toBeHidden();
   await page.reload();
   await waitForHydration(page);
   await expect(page.getByText("No one is in this group yet.")).toBeVisible();
   await expect(page.getByRole("table")).toBeHidden();
-  await button("Add user").click();
+  await button("Add users").click();
   await dialog.getByRole("searchbox").fill(isolatedUser.email);
-  await dialog.getByRole("radio", { name: /Test User/ }).check();
-  await button("Add to group").click();
+  await dialog.getByRole("checkbox", { name: /Test User/ }).check();
+  await dialog.getByLabel(/Paste email/).fill(`${isolatedUser.email},missing@example.com`);
+  await button("Preview members").click();
+  await expect(dialog.getByText("Duplicates skipped (1)")).toBeVisible();
+  await expect(dialog.getByText("missing@example.com")).toBeVisible();
+  await button("Add to group (1)").click();
   const row = page.getByRole("row").filter({ hasText: isolatedUser.email });
   await expect(row).toBeVisible();
   const myGroups = isolatedPage.getByRole("link", { name: "My groups" });
@@ -72,20 +77,20 @@ test("add a group member, archive, restore and remove a member", async ({
   await expect(isolatedPage.getByText("Updated group")).toHaveCount(0);
   await button("Restore").click();
   await dialog.getByRole("button", { name: "Restore" }).click();
-  await expect(button("Add user")).toBeVisible();
+  await expect(button("Add users")).toBeVisible();
   await readonlyAdminPage.goto(page.url());
   await expect(readonlyAdminPage.getByRole("table")).toContainText(isolatedUser.email);
-  await expect(readonlyAdminPage.getByRole("button", { name: "Add user" })).toBeHidden();
+  await expect(readonlyAdminPage.getByRole("button", { name: "Add users" })).toBeHidden();
   const response = await isolatedPage.goto(page.url());
   expect(response?.status()).toBe(404);
   await row.getByRole("button", { name: "Remove" }).click();
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("No one is in this group yet.")).toBeVisible();
   await expect(row).toHaveCount(0);
-  await expect(button("Add user")).toBeVisible();
+  await expect(button("Add users")).toBeVisible();
   await readonlyAdminPage.reload();
   await expect(readonlyAdminPage.getByText("No one is in this group yet.")).toBeVisible();
-  await expect(readonlyAdminPage.getByRole("button", { name: "Add user" })).toBeHidden();
+  await expect(readonlyAdminPage.getByRole("button", { name: "Add users" })).toBeHidden();
   await isolatedPage.goto("/en/settings/profile");
   await expect(myGroups).toHaveCount(0);
 });

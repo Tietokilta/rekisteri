@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import * as v from "valibot";
 import { db, type Schema } from "../db";
 import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
@@ -148,6 +148,7 @@ export async function getUserByEmail(email: string): Promise<User | null> {
 export async function getUsersByEmails(
   executor: PostgresJsDatabase<Schema> | PostgresJsTransaction<Schema>,
   emails: string[],
+  validAt?: Date,
 ): Promise<Map<string, User>> {
   if (emails.length === 0) {
     return new Map();
@@ -171,7 +172,13 @@ export async function getUsersByEmails(
     })
     .from(table.secondaryEmail)
     .innerJoin(table.user, eq(table.user.id, table.secondaryEmail.userId))
-    .where(and(inArray(table.secondaryEmail.email, normalizedEmails), isNotNull(table.secondaryEmail.verifiedAt)));
+    .where(
+      and(
+        inArray(table.secondaryEmail.email, normalizedEmails),
+        isNotNull(table.secondaryEmail.verifiedAt),
+        validAt && or(isNull(table.secondaryEmail.expiresAt), gt(table.secondaryEmail.expiresAt, validAt)),
+      ),
+    );
 
   for (const result of secondaryResults) {
     // Only add if not already found via primary email
