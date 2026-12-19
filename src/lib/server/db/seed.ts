@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
-import { seed, reset } from "drizzle-seed";
+import { reset } from "drizzle-seed";
 import * as table from "./schema";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
@@ -11,6 +11,7 @@ import { membershipTypesAt } from "../membership/status";
 import { academicYearOf } from "../../shared/membership-years";
 import { relations } from "./relations";
 import { hashClientSecret } from "../oidc/secret";
+import { seedMemberHistory } from "./seed-history";
 
 try {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
@@ -212,134 +213,17 @@ try {
     },
   ];
 
-  const insertedMemberships = await db
-    .insert(table.membership)
-    .values(membershipsToSeed)
-    .returning({ id: table.membership.id, endTime: table.membership.endTime });
+  await db.insert(table.membership).values(membershipsToSeed);
 
-  // Direct weights for each membership (must sum to 1.0 for memberships that should have members)
-  const weights = [
-    0.045, // 3rd prev varsinainen (5% of users * 90% varsinainen)
-    0.005, // 3rd prev ulkojäsen (5% of users * 10% ulkojäsen)
-    0.135, // 2nd prev varsinainen (15% of users * 90% varsinainen)
-    0.015, // 2nd prev ulkojäsen (15% of users * 10% ulkojäsen)
-    0.27, // Previous varsinainen (30% of users * 90% varsinainen)
-    0.027, // Previous ulkojäsen (30% of users * 9% ulkojäsen)
-    0.003, // Previous kannatusjäsen (30% of users * 1% kannatusjäsen)
-    0.45, // Current varsinainen (50% of users * 90% varsinainen)
-    0.045, // Current ulkojäsen (50% of users * 9% ulkojäsen)
-    0.005, // Current kannatusjäsen (50% of users * 1% kannatusjäsen)
-    // Upcoming memberships - no members seeded (upcoming period)
-    0, // Next varsinainen
-    0, // Next ulkojäsen
-    0, // Next alumnijäsen
-  ];
-
-  // Seed users only first
-  console.log("Seeding users...");
-  await seed(db, { user: table.user }, { count: 1000, version: "2" }).refine((f) => ({
-    user: {
-      columns: {
-        homeMunicipality: f.state(),
-        preferredLanguage: f.default({ defaultValue: "unspecified" }),
-        adminRole: f.default({ defaultValue: "none" }),
-        stripeCustomerId: f.default({ defaultValue: null }),
-        preferredName: f.default({ defaultValue: null }),
-      },
-    },
-  }));
+  // Member data is kept for at most seven years, the most production will hold
+  console.log("Seeding users and their membership history...");
+  await seedMemberHistory(db, { currentYear, years: 7 });
 
   // A single random order lets us sample the group rosters without replacement.
   const allUsers = await db
     .select({ id: table.user.id })
     .from(table.user)
     .orderBy(sql`random()`);
-
-  console.log("Seeding members with unique memberships per user...");
-
-  // Helper to select weighted random membership
-  function selectWeightedMembership(exclude?: string): string {
-    // Excluding the first period must not spill its weight into a future period.
-    const excluded = insertedMemberships.findIndex((m) => m.id === exclude);
-    const random = Math.random() * (1 - (weights[excluded] ?? 0));
-    let cumulativeWeight = 0;
-
-    for (let i = 0; i < insertedMemberships.length; i++) {
-      // Skip if this is the excluded membership
-      if (exclude && insertedMemberships[i]!.id === exclude) continue;
-
-      cumulativeWeight += weights[i]!;
-      if (random < cumulativeWeight) {
-        return insertedMemberships[i]!.id;
-      }
-    }
-    throw new Error("Invalid membership weights");
-  }
-
-  // Helper to select status based on membership period
-  function selectStatus(
-    membershipId: string,
-  ): "awaiting_payment" | "awaiting_approval" | "active" | "resigned" | "rejected" {
-    const membership = insertedMemberships.find((m) => m.id === membershipId);
-    if (!membership) return "active";
-
-    const isPast = academicYearOf(membership.endTime) < currentYear;
-
-    if (isPast) {
-      // For past memberships, mostly resigned with small chance of rejected
-      const random = Math.random();
-      if (random < 0.05) return "rejected";
-      return "resigned";
-    } else {
-      // For current/future memberships, use normal distribution
-      const random = Math.random();
-      if (random < 0.02) return "awaiting_approval";
-      if (random < 0.03) return "awaiting_payment";
-      if (random < 0.04) return "rejected";
-      return "active";
-    }
-  }
-
-  // Create members for each user
-  const membersToInsert = [];
-  for (const user of allUsers) {
-    // Skip the root admin user
-    if (user.id === rootUserId) continue;
-
-    // 50% chance of 1 membership, 50% chance of 2 memberships
-    const membershipCount = Math.random() < 0.5 ? 1 : 2;
-
-    // First membership
-    const firstMembershipId = selectWeightedMembership();
-    membersToInsert.push({
-      id: crypto.randomUUID(),
-      userId: user.id,
-      membershipId: firstMembershipId,
-      status: selectStatus(firstMembershipId),
-      stripeSessionId: null,
-    });
-
-    // Second membership (if applicable) - ensure it's different
-    if (membershipCount === 2) {
-      const secondMembershipId = selectWeightedMembership(firstMembershipId);
-      membersToInsert.push({
-        id: crypto.randomUUID(),
-        userId: user.id,
-        membershipId: secondMembershipId,
-        status: selectStatus(secondMembershipId),
-        stripeSessionId: null,
-      });
-    }
-  }
-
-  // Insert all members in batches
-  const batchSize = 100;
-  for (let i = 0; i < membersToInsert.length; i += batchSize) {
-    const batch = membersToInsert.slice(i, i + batchSize);
-    await db.insert(table.member).values(batch);
-  }
-
-  console.log(`Seeded ${membersToInsert.length} member records for ${allUsers.length - 1} users!`);
 
   // Seed association (yhteisöjäsen) memberships and members
   const associationMembershipId = crypto.randomUUID();
