@@ -28,11 +28,45 @@
   /** `mismatch`: the person is already in (or out), so the other direction was probably meant. */
   let feedback = $state<{ kind: "success" | "queued" | "error" | "mismatch"; text: string } | null>(null);
   let scanner: QrScanner | null = null;
+  let audio: AudioContext | undefined;
   let lastToken = "";
   let clearTokenTimer: ReturnType<typeof setTimeout> | undefined;
 
+  function open() {
+    if (scanning) return;
+    direction = "in";
+    feedback = null;
+    scanning = true;
+    // Mobile browsers need the user gesture here, before the camera reads a code.
+    try {
+      audio = new AudioContext();
+      void audio.resume().catch(() => {});
+    } catch {
+      // Scanning still works with text feedback when Web Audio is unavailable.
+    }
+  }
+
+  function play(context: AudioContext | undefined, ...notes: number[]) {
+    if (context?.state !== "running") return;
+    const now = context.currentTime;
+    for (const [index, frequency] of notes.entries()) {
+      const start = now + index * 0.15;
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.1, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+      tone.connect(gain).connect(context.destination);
+      tone.start(start);
+      tone.stop(start + 0.13);
+    }
+  }
+
   function close() {
     scanning = false;
+    void audio?.close();
+    audio = undefined;
     clearTimeout(clearTokenTimer);
     lastToken = "";
   }
@@ -45,6 +79,7 @@
     processing = true;
     feedback = null;
     const action = direction;
+    const context = audio;
     void onScan(token, action)
       .then((result) => {
         if (!result) {
@@ -69,6 +104,9 @@
       })
       .finally(() => {
         processing = false;
+        if (feedback?.kind === "success") play(context, 880);
+        else if (feedback?.kind === "error") play(context, 330, 220);
+        else if (feedback) play(context, 440, 440);
       });
   }
 
@@ -88,20 +126,10 @@
     };
   });
 
-  onDestroy(() => {
-    clearTimeout(clearTokenTimer);
-    scanner?.destroy();
-  });
+  onDestroy(close);
 </script>
 
-<Button
-  variant="outline"
-  onclick={() => {
-    direction = "in";
-    feedback = null;
-    scanning = true;
-  }}
->
+<Button variant="outline" onclick={open}>
   <QrCode class="mr-2 size-4" />
   {$LL.admin.meetings.scanQr()}
 </Button>
