@@ -161,6 +161,10 @@ export async function seedMemberHistory(
     .where(ne(table.user.adminRole, "admin"))
     .orderBy(table.user.id);
 
+  // Signups spread over the first two months of the year, but never past the moment the seed runs
+  const now = Date.now();
+  const signupDate = (year: number) => new Date(Math.min(Date.UTC(year, 7, 1 + Math.floor(random() * 60)), now));
+
   const members: (typeof table.member.$inferInsert)[] = [];
   const secondaryEmails: (typeof table.secondaryEmail.$inferInsert)[] = [];
   people.forEach((person, index) => {
@@ -182,11 +186,11 @@ export async function seedMemberHistory(
             : pending && roll < 0.03
               ? "awaiting_payment"
               : "active",
-        createdAt: new Date(Date.UTC(year, 7, 1 + Math.floor(random() * 60))),
+        createdAt: signupDate(year),
       });
     }
     if (person.aaltoEmail) {
-      const verifiedAt = new Date(Date.UTC(lastYear, 7, 1 + Math.floor(random() * 60)));
+      const verifiedAt = signupDate(lastYear);
       const name = `${user.firstNames ?? "x"}.${user.lastName ?? "x"}`.toLowerCase().replaceAll(/[^a-z.]/g, "");
       const email = `${name}${index}@aalto.fi`;
       secondaryEmails.push({
