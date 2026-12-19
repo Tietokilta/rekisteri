@@ -33,7 +33,7 @@ pnpm install
 cp .env.example .env
 pnpm db:start       # Start PostgreSQL in Docker
 pnpm db:migrate     # Migrate schema to database
-pnpm db:seed        # Seed with test data
+pnpm db:seed        # Seed production-sized test data
 
 # Development
 pnpm dev            # Start dev server
