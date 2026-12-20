@@ -1,31 +1,29 @@
 import { error } from "@sveltejs/kit";
-import { count, eq, getColumns, isNotNull } from "drizzle-orm";
-import { groupAssignment, oidcClient, userGroup } from "#lib/server/db/schema.js";
+import { isNull, or, sql } from "drizzle-orm";
+import { oidcClient } from "#lib/server/db/schema.js";
 import type { PageServerLoad } from "./$types";
 import { userHasAdminAccess } from "#lib/server/auth/admin.js";
 import { db } from "#lib/server/db/index.js";
 import { env } from "#lib/server/env.js";
+import { groupList, groupPaths } from "#lib/server/groups.js";
 
 export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.session || !userHasAdminAccess(locals.user)) error(404, "Not found");
+  const paths = groupPaths(db);
   const [rows, signInClients] = await Promise.all([
-    db
-      .select({ ...getColumns(userGroup), memberCount: count(groupAssignment.id) })
-      .from(userGroup)
-      .leftJoin(groupAssignment, eq(groupAssignment.groupId, userGroup.id))
-      .groupBy(userGroup.id)
-      .orderBy(userGroup.displayName, userGroup.slug),
+    groupList(db),
     env.OIDC_ENABLED
       ? db
-          .select({ name: oidcClient.name, requiredGroupIds: oidcClient.requiredGroupIds })
-          .from(oidcClient)
-          .where(isNotNull(oidcClient.requiredGroupIds))
+          .selectDistinct({ groupId: paths.source, name: oidcClient.name })
+          .from(paths)
+          .innerJoin(oidcClient, sql`${paths.target} = any(${oidcClient.requiredGroupIds})`)
+          .where(or(paths.active, isNull(paths.via)))
           .orderBy(oidcClient.name)
       : Promise.resolve([]),
   ]);
   const groups = rows.map((group) => ({
     ...group,
-    signInApps: signInClients.filter((client) => client.requiredGroupIds?.includes(group.id)).map((c) => c.name),
+    signInApps: signInClients.filter((client) => client.groupId === group.id).map((c) => c.name),
   }));
   return { groups };
 };
