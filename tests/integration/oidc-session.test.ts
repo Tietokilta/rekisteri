@@ -143,7 +143,10 @@ describe("OIDC provider session", () => {
     await createClient(db, { clientId, secret: SECRET, scopes: ["openid", "offline_access"] });
     const groupId = crypto.randomUUID();
     await db.insert(table.userGroup).values({ id: groupId, slug: groupId, displayName: "Staff" });
-    await db.insert(table.groupAssignment).values({ id: crypto.randomUUID(), userId, groupId });
+    const childGroupId = crypto.randomUUID();
+    await db.insert(table.userGroup).values({ id: childGroupId, slug: childGroupId, displayName: "Board" });
+    await db.insert(table.groupInclusion).values({ id: crypto.randomUUID(), parentGroupId: groupId, childGroupId });
+    await db.insert(table.groupAssignment).values({ id: crypto.randomUUID(), userId, groupId: childGroupId });
     const backup = crypto.randomUUID();
     await db.insert(table.userGroup).values({ id: backup, slug: backup, displayName: "Second group" });
     await db.insert(table.groupAssignment).values({ id: backup, userId, groupId: backup });

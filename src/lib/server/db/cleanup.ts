@@ -87,7 +87,7 @@ const RETENTION_POLICIES: RetentionPolicy[] = [
     description: "User data changes and administrative actions",
   },
   {
-    pattern: "group", // group.* and group_assignment.*
+    pattern: "group", // group.*, group_assignment.* and group_inclusion.*
     days: 1095,
     description: "Group and assignment changes",
   },
