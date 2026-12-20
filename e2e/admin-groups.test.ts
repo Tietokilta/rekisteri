@@ -1,9 +1,21 @@
-import { eq } from "drizzle-orm";
-import { groupAssignment, userGroup } from "#lib/server/db/schema.js";
+import { eq, inArray } from "drizzle-orm";
+import { groupAssignment, groupInclusion, userGroup } from "#lib/server/db/schema.js";
 import { test as base, expect } from "./fixtures/isolated-user";
 import { waitForHydration } from "./helpers/hydration";
 
-const test = base.extend<{ slug: string }>({
+const test = base.extend<{ slug: string; pair: { parent: string; child: string } }>({
+  pair: async ({ db, slug }, use) => {
+    const parent = crypto.randomUUID();
+    const child = crypto.randomUUID();
+    await db.insert(userGroup).values([
+      { id: parent, slug: parent, displayName: "Staff " + slug },
+      { id: child, slug: child, displayName: "Board " + slug },
+    ]);
+    await use({ parent, child });
+    await db.delete(groupInclusion).where(inArray(groupInclusion.parentGroupId, [parent, child]));
+    await db.delete(groupAssignment).where(inArray(groupAssignment.groupId, [parent, child]));
+    await db.delete(userGroup).where(inArray(userGroup.id, [parent, child]));
+  },
   slug: async ({ db, isolatedUser }, use) => {
     const slug = crypto.randomUUID();
     await use(slug);
@@ -132,4 +144,46 @@ test("dismissing the removal preview keeps the assignment active", async ({
   await expect(
     db.query.auditLog.findMany({ where: { targetId: id, action: "group_assignment.delete" } }),
   ).resolves.toHaveLength(0);
+});
+
+test("direct membership is opt-in when an address is already inherited", async ({
+  db,
+  slug,
+  pair,
+  adminPage: page,
+  isolatedUser,
+}) => {
+  await db.insert(groupInclusion).values({ id: slug, parentGroupId: pair.parent, childGroupId: pair.child });
+  await db.insert(groupAssignment).values({ id: slug, groupId: pair.child, userId: isolatedUser.id });
+  await page.goto(`/en/admin/groups/${pair.parent}`);
+  await waitForHydration(page);
+  await page.getByRole("button", { name: "Add users" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByLabel(/Paste email/).fill(isolatedUser.email);
+  await dialog.getByRole("button", { name: "Preview members" }).click();
+  const submit = dialog.getByRole("button", { name: /Add to group/ });
+  await expect(submit).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /directly/ }).check();
+  await submit.click();
+  const row = page.getByRole("row").filter({ hasText: isolatedUser.email });
+  await expect(row).toContainText("Direct and via Board");
+  await row.getByRole("button", { name: "Remove" }).click();
+  await expect(dialog).toContainText("Membership will continue through Board");
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(row).toContainText("Via Board");
+});
+
+test("the seeded board is included in Hallinto without duplicate assignments", async ({
+  adminPage: page,
+  adminUser,
+}) => {
+  await page.goto("/en/admin/groups");
+  const staff = page.getByRole("link").filter({ hasText: "Hallinto" });
+  await expect(staff).toContainText("Group members (40)");
+  await staff.click();
+  const row = page.getByRole("row").filter({ hasText: adminUser.email });
+  await expect(row.getByRole("link", { name: "Hallitus" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Remove" })).toHaveCount(0);
+  await page.goto("/en/settings/groups");
+  await expect(page.getByRole("listitem").filter({ hasText: "Hallinto" })).toContainText("Via Hallitus");
 });

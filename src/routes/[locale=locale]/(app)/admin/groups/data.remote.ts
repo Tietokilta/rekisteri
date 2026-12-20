@@ -57,6 +57,7 @@ export const assign = command(
     groupId: id,
     userIds: ids,
     emails: v.pipe(v.string(), v.maxLength(50_000)),
+    includeInherited: v.optional(v.boolean()),
     confirm: v.optional(ids),
   }),
   (input) => bulkAssignGroup(db, getRequestEvent(), input),

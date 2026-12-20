@@ -36,8 +36,10 @@
 
   async function change() {
     try {
-      if (member) await removeMember({ groupId: group.id, assignmentId: member.assignmentId });
-      else await archive({ id: group.id, archived: !group.archivedAt });
+      if (member) {
+        if (!member.assignmentId) return;
+        await removeMember({ groupId: group.id, assignmentId: member.assignmentId });
+      } else await archive({ id: group.id, archived: !group.archivedAt });
       open = false;
       await refreshAll();
     } catch {
@@ -93,12 +95,31 @@
               <Table.Cell class="wrap-anywhere whitespace-normal">
                 {formatDisplayName(person, "—")}
                 <div class="text-muted-foreground">{person.email}</div>
+                {#if person.via.length}
+                  <div class="text-muted-foreground">
+                    {person.assignmentId ? t.directAndVia() : t.via()}
+                    {#each person.via as source, i (source.id)}
+                      {#if i},
+                      {/if}<a
+                        class="underline underline-offset-2"
+                        href={route("/[locale=locale]/admin/groups/[id]", { locale: $locale, id: source.id })}
+                      >
+                        {source.name}
+                      </a>
+                    {/each}
+                  </div>
+                {/if}
               </Table.Cell>
               {#if data.canWrite}
                 <Table.Cell class="text-right">
-                  <Button size="sm" variant="ghost" disabled={pending} onclick={() => show(person)}>
-                    {t.remove()}
-                  </Button>
+                  {#if person.assignmentId}<Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={pending}
+                      onclick={() => show(person)}
+                    >
+                      {t.remove()}
+                    </Button>{/if}
                 </Table.Cell>
               {/if}
             </Table.Row>
@@ -118,6 +139,9 @@
       <Dialog.Description class="wrap-anywhere">
         {#if member}
           {formatDisplayName(member, "—")} ({member.email})
+          {#if member.via.length}
+            {t.remains({ groups: member.via.map((g) => g.name).join(", ") })}
+          {/if}
         {:else}
           {group.displayName} ({group.slug})
           {group.archivedAt ? t.restoreHint() : t.archiveHint()}

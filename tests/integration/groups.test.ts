@@ -17,6 +17,8 @@ import {
   assignGroup,
   createGroup,
   includeGroup,
+  groupList,
+  roster,
   unlinkGroup,
   effectiveGroups,
   updateGroup,
@@ -352,4 +354,31 @@ it("audits only the net change, allows unlinking archived groups and rejects sta
   await updateGroup(db, event, child, { archived: false });
   await includeGroup(db, event, parent, child);
   await expect(unlinkGroup(db, event, parent, id)).rejects.toMatchObject({ status: 409 });
+});
+
+it("counts members once and requires explicit opt-in to add inherited users directly", async () => {
+  const parent = await newGroup();
+  const child = await newGroup();
+  const { id: userId, email } = await createUser();
+  const event = request();
+  await assignGroup(db, event, { groupId: child, userId });
+  await includeGroup(db, event, parent, child);
+  const input = { groupId: parent, userIds: [], emails: email };
+  const rows = roster(db);
+  const read = () => db.select().from(rows).where(eq(rows.groupId, parent));
+  expect(await read()).toMatchObject([{ userId, assignmentId: null, via: [{ id: child }] }]);
+  expect(await bulkAssignGroup(db, event, input)).toMatchObject({
+    matches: [],
+    inherited: [{ id: userId }],
+    duplicates: [],
+  });
+  await expect(bulkAssignGroup(db, event, { ...input, confirm: [userId] })).rejects.toMatchObject({ status: 409 });
+  await bulkAssignGroup(db, event, { ...input, includeInherited: true, confirm: [userId] });
+  expect(await read()).toMatchObject([{ userId, assignmentId: expect.any(String), via: [{ id: child }] }]);
+  expect((await groupList(db)).find((g) => g.id === parent)?.memberCount).toBe(1);
+  expect(await bulkAssignGroup(db, event, input)).toMatchObject({
+    matches: [],
+    inherited: [],
+    duplicates: [{ id: userId }],
+  });
 });
