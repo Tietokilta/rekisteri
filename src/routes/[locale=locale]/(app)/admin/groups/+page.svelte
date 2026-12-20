@@ -165,12 +165,15 @@
 </main>
 
 {#if managingGroup && membersModal}
-  <GroupMembersModal
-    group={managingGroup}
-    canWrite={data.canWrite}
-    initialTab={membersModal.initialTab}
-    onclose={() => (membersModal = null)}
-  />
+  {#key managingGroup.id}
+    <GroupMembersModal
+      group={managingGroup}
+      canWrite={data.canWrite}
+      initialTab={membersModal.initialTab}
+      oninspect={(groupId) => (membersModal = { groupId, initialTab: "remove" })}
+      onclose={() => (membersModal = null)}
+    />
+  {/key}
 {/if}
 
 <Dialog.Root

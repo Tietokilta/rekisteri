@@ -11,27 +11,27 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { formatDisplayName, matchesSearchTokens } from "#lib/utils.js";
+  import IncludeGroup from "./include-group.svelte";
+  import type { PageData } from "./$types";
   import { assign, directory, groupMembers } from "./data.remote";
 
+  type Group = PageData["groups"][number];
   const {
     group,
+    oninspect,
     canWrite,
     initialTab = "remove",
     onclose,
   }: {
-    group: {
-      id: string;
-      displayName: string;
-      slug: string;
-      archivedAt: Date | null;
-      signInApps: string[];
-    };
+    group: Group;
+    oninspect: (groupId: string) => void;
     canWrite: boolean;
     initialTab?: "remove" | "add";
     onclose: () => void;
   } = $props();
 
   const t = $derived($LL.admin.groups);
+  let linking = $state<"include" | Group["children"][number]>();
   const canAdd = $derived(canWrite && !group.archivedAt);
   let activeTab = $state<"remove" | "add" | null>(null);
   const currentTab = $derived(activeTab ?? (initialTab === "add" && canAdd ? "add" : "remove"));
@@ -139,6 +139,19 @@
   </span>
 {/snippet}
 
+{#snippet related(source: Group["parents"][number])}
+  <button
+    type="button"
+    class="text-left wrap-anywhere underline underline-offset-2 disabled:no-underline"
+    disabled={hasSelection}
+    onclick={() => oninspect(source.id)}
+  >
+    {source.name}
+  </button>
+  <span class="wrap-anywhere text-muted-foreground">{source.slug}</span>
+  {#if source.archivedAt}<Badge variant="secondary">{t.archived()}</Badge>{/if}
+{/snippet}
+
 <Dialog.Root
   open
   onOpenChange={(open) => {
@@ -158,6 +171,36 @@
         {/if}
       </Dialog.Description>
     </Dialog.Header>
+
+    {#if group.parents.length}
+      <p class="text-sm">
+        {t.includedIn()}
+        {#each group.parents as parent, i (parent.id)}{#if i},
+          {/if}{@render related(parent)}{/each}
+      </p>
+    {/if}
+    {#if canAdd || group.children.length}
+      <section class="grid gap-1 text-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-semibold">{t.included()} ({group.children.length})</h3>
+          {#if canAdd}
+            <Button size="sm" variant="outline" disabled={hasSelection} onclick={() => (linking = "include")}>
+              {t.include()}
+            </Button>
+          {/if}
+        </div>
+        {#each group.children as child (child.link)}
+          <div class="flex items-center justify-between gap-2">
+            <div>{@render related(child)}</div>
+            {#if canWrite}
+              <Button size="sm" variant="ghost" disabled={hasSelection} onclick={() => (linking = child)}>
+                {t.unlink()}
+              </Button>
+            {/if}
+          </div>
+        {/each}
+      </section>
+    {/if}
 
     <form class="grid gap-4 text-sm" onsubmit={submitPreview}>
       <Tabs.Root
@@ -254,6 +297,15 @@
       </Dialog.Footer>
     </form>
   </Dialog.Content>
+
+  {#if linking}
+    <IncludeGroup
+      {group}
+      child={linking === "include" ? undefined : linking}
+      apps={group.signInApps}
+      onclose={() => (linking = undefined)}
+    />
+  {/if}
 
   <!-- Separate Preview Modal -->
   <Dialog.Root
