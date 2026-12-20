@@ -102,7 +102,7 @@ test.describe("OIDC consent and fresh login", () => {
         .where(eq(table.oidcClient.clientId, clientId));
       await isolatedPage.goto(authorizeUrl(clientId, { scope: "openid groups" }));
       const restored = isolatedPage.getByRole("list", {
-        name: /Shared if the group is restored|Näkyy, jos ryhmä palautetaan/,
+        name: /Shared if membership becomes active again|Näkyy, jos jäsenyys aktivoituu uudelleen/,
       });
       await expect(restored.getByRole("listitem")).toHaveText("Board");
     } finally {

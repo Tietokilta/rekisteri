@@ -1,21 +1,62 @@
 import { error, type RequestEvent } from "@sveltejs/kit";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
 import { getUsersByEmails } from "#lib/server/auth/secondary-email.js";
 import { auditFromEvent } from "#lib/server/audit.js";
 import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
 import type { Schema } from "#lib/server/db/index.js";
-import { groupAssignment, user, userGroup } from "#lib/server/db/schema.js";
+import { groupAssignment, groupInclusion, user, userGroup } from "#lib/server/db/schema.js";
 import { getLL } from "#lib/server/i18n.js";
 
 type Db = PostgresJsDatabase<Schema>;
 type GroupDetails = { displayName: string; description?: string | null };
-export function effectiveGroups(db: Db, userId: string) {
+
+// Walk groups, not users. UNION collapses converging paths while keeping the
+// immediate child for attribution. Inactive paths matter for consent and cycles.
+function groupPaths(db: Db) {
   return db
-    .select({ id: userGroup.id, slug: userGroup.slug, displayName: userGroup.displayName })
+    .select({
+      source: sql<string>`p.source`.as("source"),
+      target: sql<string>`p.target`.as("target"),
+      via: sql<string | null>`p.via`.as("via"),
+      active: sql<boolean>`p.active`.as("active"),
+    })
+    .from(sql`(
+    with recursive paths(source, target, via, active) as (
+      select id, id, null::text, archived_at is null from user_group
+      union
+      select p.source, g.id, p.target, p.active and g.archived_at is null
+      from paths p
+      join group_inclusion i on i.child_group_id = p.target
+      join user_group g on g.id = i.parent_group_id
+    )
+    select * from paths
+  ) p`)
+    .as("paths");
+}
+
+export function membershipSources(db: Db) {
+  const paths = groupPaths(db);
+  return db
+    .select({
+      userId: groupAssignment.userId,
+      assignmentId: groupAssignment.id,
+      groupId: paths.target,
+      via: paths.via,
+      active: paths.active,
+    })
     .from(groupAssignment)
-    .innerJoin(userGroup, eq(groupAssignment.groupId, userGroup.id))
-    .where(and(eq(groupAssignment.userId, userId), isNull(userGroup.archivedAt)))
+    .innerJoin(paths, eq(paths.source, groupAssignment.groupId))
+    .as("sources");
+}
+
+export function effectiveGroups(db: Db, userId: string) {
+  const sources = membershipSources(db);
+  return db
+    .selectDistinct({ id: userGroup.id, slug: userGroup.slug, displayName: userGroup.displayName })
+    .from(sources)
+    .innerJoin(userGroup, eq(sources.groupId, userGroup.id))
+    .where(and(eq(sources.userId, userId), sources.active))
     .orderBy(userGroup.slug);
 }
 
@@ -75,13 +116,75 @@ export async function updateGroup(
   });
 }
 
-async function lockActiveGroup(tx: PostgresJsTransaction<Schema>, event: RequestEvent, groupId: string) {
-  const [group] = await tx
+async function lockActiveGroups(tx: PostgresJsTransaction<Schema>, event: RequestEvent, ...ids: string[]) {
+  const groups = await tx
     .select({ id: userGroup.id })
     .from(userGroup)
-    .where(and(eq(userGroup.id, groupId), isNull(userGroup.archivedAt)))
+    .where(and(inArray(userGroup.id, ids), isNull(userGroup.archivedAt)))
+    .orderBy(userGroup.id)
     .for("update");
-  if (!group) error(404, getLL(event.locals.locale).error.resourceNotFound());
+  if (groups.length !== ids.length) error(404, getLL(event.locals.locale).error.resourceNotFound());
+}
+
+// Count people whose only active route into the parent is this child.
+async function affectedMembers(tx: PostgresJsTransaction<Schema>, parent: string, child: string) {
+  const sources = membershipSources(tx);
+  const affected = tx
+    .select({ id: sources.userId })
+    .from(sources)
+    .where(and(eq(sources.groupId, parent), sources.active))
+    .groupBy(sources.userId)
+    .having(sql`bool_and(${sources.via} is not distinct from ${child})`)
+    .as("affected");
+  const [row] = await tx.select({ total: count() }).from(affected);
+  return row?.total ?? 0;
+}
+
+export async function includeGroup(db: Db, event: RequestEvent, parentGroupId: string, childGroupId: string) {
+  requireAdmin(event);
+  return db.transaction(async (tx) => {
+    await lockActiveGroups(tx, event, parentGroupId, childGroupId);
+    const id = crypto.randomUUID();
+    await tx.insert(groupInclusion).values({ id, parentGroupId, childGroupId });
+    const affected = await affectedMembers(tx, parentGroupId, childGroupId);
+    await auditFromEvent(
+      event,
+      "group_inclusion.create",
+      {
+        targetType: "group_inclusion",
+        targetId: id,
+        metadata: { parentGroupId, childGroupId, affected },
+      },
+      tx,
+    );
+    return id;
+  });
+}
+
+export async function unlinkGroup(db: Db, event: RequestEvent, parentGroupId: string, id: string) {
+  requireAdmin(event);
+  return db.transaction(async (tx) => {
+    // Two children can be the last remaining paths for the same person.
+    await tx.select({ id: userGroup.id }).from(userGroup).where(eq(userGroup.id, parentGroupId)).for("update");
+    const [link] = await tx
+      .select()
+      .from(groupInclusion)
+      .where(and(eq(groupInclusion.id, id), eq(groupInclusion.parentGroupId, parentGroupId)))
+      .for("update");
+    if (!link) error(409, getLL(event.locals.locale).error.updateFailed());
+    const affected = await affectedMembers(tx, parentGroupId, link.childGroupId);
+    await tx.delete(groupInclusion).where(eq(groupInclusion.id, id));
+    await auditFromEvent(
+      event,
+      "group_inclusion.delete",
+      {
+        targetType: "group_inclusion",
+        targetId: id,
+        metadata: { parentGroupId, childGroupId: link.childGroupId, affected },
+      },
+      tx,
+    );
+  });
 }
 
 export async function assignGroup(
@@ -91,7 +194,7 @@ export async function assignGroup(
 ) {
   requireAdmin(event);
   return db.transaction(async (tx) => {
-    await lockActiveGroup(tx, event, groupId);
+    await lockActiveGroups(tx, event, groupId);
     const [id] = await insertAssignments(tx, event, groupId, [userId]);
     if (!id) throw new Error("Missing group assignment");
     return id;
@@ -147,7 +250,7 @@ export async function bulkAssignGroup(
 ) {
   requireAdmin(event);
   return db.transaction(async (tx) => {
-    await lockActiveGroup(tx, event, groupId);
+    await lockActiveGroups(tx, event, groupId);
 
     const addresses = emails
       .split(/[,;\r\n]/)

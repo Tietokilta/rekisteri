@@ -1,8 +1,9 @@
 import { redirect } from "@sveltejs/kit";
 import type { PageServerLoad, Actions } from "./$types";
 import { db } from "#lib/server/db/index.js";
-import { oidcClient, oidcConsent, userGroup, groupAssignment } from "#lib/server/db/schema.js";
-import { eq, and, inArray } from "drizzle-orm";
+import { oidcClient, oidcConsent, userGroup } from "#lib/server/db/schema.js";
+import { membershipSources } from "#lib/server/groups.js";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import { getOidcProvider } from "#lib/server/oidc/provider.js";
 import { getLL } from "#lib/server/i18n.js";
 import { finishInteraction, getInteraction } from "#lib/server/oidc/interaction.js";
@@ -130,21 +131,19 @@ export const load: PageServerLoad = async (event) => {
     return finishInteraction(interaction, result);
   }
 
+  const sources = membershipSources(db);
   const groups =
     currentUser && !denial && groupIds.length
       ? await db
           .select({
             name: userGroup.displayName,
             slug: userGroup.slug,
-            member: groupAssignment.id,
-            archived: userGroup.archivedAt,
+            active: sql<boolean | null>`bool_or(${sources.active})`,
           })
           .from(userGroup)
-          .leftJoin(
-            groupAssignment,
-            and(eq(groupAssignment.groupId, userGroup.id), eq(groupAssignment.userId, currentUser.id)),
-          )
+          .leftJoin(sources, and(eq(sources.groupId, userGroup.id), eq(sources.userId, currentUser.id)))
           .where(inArray(userGroup.id, groupIds))
+          .groupBy(userGroup.id)
           .orderBy(userGroup.slug)
       : [];
   const byName = Map.groupBy(groups, (group) => group.name);
@@ -157,10 +156,10 @@ export const load: PageServerLoad = async (event) => {
     },
     // What this request will be granted, shown on the consent screen
     scopes,
-    groups: groups.map(({ name, slug, member, archived }) => ({
+    groups: groups.map(({ name, slug, active }) => ({
       name: byName.get(name)?.length === 1 ? name : `${name} (${slug})`,
       slug,
-      sharing: member ? (archived ? "restored" : "now") : "later",
+      sharing: active === null ? "later" : active ? "now" : "restored",
     })),
     selection: currentUser && !denial ? JSON.stringify([currentUser.id, scopes, groupIds]) : "",
     prompt: interaction.prompt,

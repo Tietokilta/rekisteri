@@ -3,11 +3,21 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import { fakeRequestEvent } from "../utils/request-event";
-import { auditLog, groupAssignment, secondaryEmail, user, userGroup, type User } from "#lib/server/db/schema.js";
+import {
+  auditLog,
+  groupAssignment,
+  groupInclusion,
+  secondaryEmail,
+  user,
+  userGroup,
+  type User,
+} from "#lib/server/db/schema.js";
 import {
   bulkAssignGroup,
   assignGroup,
   createGroup,
+  includeGroup,
+  unlinkGroup,
   effectiveGroups,
   updateGroup,
   removeGroupMember,
@@ -148,6 +158,8 @@ it.for(["none", "readonly", "no session"] as const)(
     await expect(bulkAssignGroup(db, event, { groupId, userIds: [admin.id], emails: "" })).rejects.toMatchObject({
       status: 404,
     });
+    await expect(includeGroup(db, event, groupId, crypto.randomUUID())).rejects.toMatchObject({ status: 404 });
+    await expect(unlinkGroup(db, event, groupId, crypto.randomUUID())).rejects.toMatchObject({ status: 404 });
     await expect(removeGroupMember(db, event, groupId, crypto.randomUUID())).rejects.toMatchObject({ status: 404 });
     await expect(assignGroup(db, event, assignment)).rejects.toMatchObject({ status: 404 });
   },
@@ -227,4 +239,117 @@ it("removes one assignment with an audit entry and rejects stale removals after 
   const replacement = await assignGroup(db, event, { groupId, userId });
   await expect(remove()).rejects.toMatchObject({ status: 409 });
   expect(await db.query.groupAssignment.findFirst({ where: { groupId, userId } })).toMatchObject({ id: replacement });
+});
+
+async function newGroup() {
+  const slug = crypto.randomUUID();
+  return createGroup(db, request(), { slug, displayName: slug });
+}
+
+function link(parentGroupId: string, childGroupId: string) {
+  return { id: crypto.randomUUID(), parentGroupId, childGroupId };
+}
+
+it("deduplicates direct and inherited paths and suspends only those through archived groups", async () => {
+  const { id: userId } = await createUser();
+  const [a, b, c, d] = await Promise.all([newGroup(), newGroup(), newGroup(), newGroup()]);
+  const groups = async () => (await effectiveGroups(db, userId)).map((g) => g.id).toSorted();
+  await assignGroup(db, request(), { groupId: a, userId });
+  await db.insert(groupInclusion).values([link(b, a), link(c, a), link(d, b), link(d, c)]);
+  expect(await groups()).toEqual([a, b, c, d].toSorted());
+  await updateGroup(db, request(), b, { archived: true });
+  expect(await groups()).toEqual([a, c, d].toSorted());
+  await updateGroup(db, request(), c, { archived: true });
+  expect(await groups()).toEqual([a]);
+  const assignment = await assignGroup(db, request(), { groupId: d, userId });
+  await updateGroup(db, request(), b, { archived: false });
+  expect(await groups()).toEqual([a, b, d].toSorted());
+  await removeGroupMember(db, request(), d, assignment);
+  expect(await groups()).toEqual([a, b, d].toSorted());
+  await updateGroup(db, request(), a, { archived: true });
+  expect(await groups()).toEqual([]);
+});
+
+it("rejects cycles including archived groups, multi-row writes and changes to existing links", async () => {
+  const [a, b, c] = await Promise.all([newGroup(), newGroup(), newGroup()]);
+  const cycle = { cause: { constraint_name: "group_inclusion_cycle" } };
+  await expect(db.insert(groupInclusion).values(link(a, a))).rejects.toMatchObject({
+    cause: { constraint_name: "group_inclusion_not_self" },
+  });
+  await expect(db.insert(groupInclusion).values([link(a, b), link(b, a)])).rejects.toMatchObject(cycle);
+  const last = link(b, c);
+  await db.insert(groupInclusion).values([link(a, b), last]);
+  await updateGroup(db, request(), b, { archived: true });
+  await expect(db.insert(groupInclusion).values(link(c, a))).rejects.toMatchObject(cycle);
+  await expect(
+    db.update(groupInclusion).set({ childGroupId: a }).where(eq(groupInclusion.id, last.id)),
+  ).rejects.toMatchObject(cycle);
+});
+
+it.for(["repeatable read", "serializable"] as const)(
+  "rejects links with a stale %s snapshot",
+  async (isolationLevel) => {
+    const parent = await newGroup();
+    const child = await newGroup();
+    await expect(
+      db.transaction(
+        async (tx) => {
+          await tx.insert(groupInclusion).values(link(parent, child));
+        },
+        { isolationLevel },
+      ),
+    ).rejects.toMatchObject({ cause: { code: "25000" } });
+  },
+);
+
+it("serializes concurrent links even when their endpoints are disjoint", async () => {
+  const [a, b, c, d] = await Promise.all([newGroup(), newGroup(), newGroup(), newGroup()]);
+  await db.insert(groupInclusion).values([link(a, b), link(c, d)]);
+  const attempts = await Promise.allSettled([
+    db.insert(groupInclusion).values(link(b, c)),
+    db.insert(groupInclusion).values(link(d, a)),
+  ]);
+  expect(attempts.map((r) => r.status).toSorted()).toEqual(["fulfilled", "rejected"]);
+  expect(attempts.find((r) => r.status === "rejected")).toMatchObject({
+    reason: { cause: { constraint_name: "group_inclusion_cycle" } },
+  });
+});
+
+it("counts a lost membership once when overlapping links are removed concurrently", async () => {
+  const [parent, a, b] = await Promise.all([newGroup(), newGroup(), newGroup()]);
+  const links = [link(parent, a), link(parent, b)];
+  await db.insert(groupInclusion).values(links);
+  for (const groupId of [a, b]) await assignGroup(db, request(), { groupId, userId: admin.id });
+  await Promise.all(links.map(({ id }) => unlinkGroup(db, request(), parent, id)));
+  const audit = await db.query.auditLog.findMany({ where: { targetId: { in: links.map((l) => l.id) } } });
+  expect(audit).toHaveLength(2);
+  for (const affected of [0, 1])
+    expect(audit).toContainEqual(expect.objectContaining({ metadata: expect.objectContaining({ affected }) }));
+});
+
+it("audits only the net change, allows unlinking archived groups and rejects stale links", async () => {
+  const parent = await newGroup();
+  const child = await newGroup();
+  const { id: userId } = await createUser();
+  const event = request();
+  await assignGroup(db, event, { groupId: parent, userId });
+  await assignGroup(db, event, { groupId: child, userId });
+  await assignGroup(db, event, { groupId: child, userId: admin.id });
+  const id = await includeGroup(db, event, parent, child);
+  const audit = (action: string) => db.query.auditLog.findFirst({ where: { targetId: id, action } });
+  expect(await audit("group_inclusion.create")).toMatchObject({
+    userId: admin.id,
+    metadata: { parentGroupId: parent, childGroupId: child, affected: 1 },
+  });
+  await expect(includeGroup(db, event, parent, child)).rejects.toMatchObject({
+    cause: { constraint_name: "group_inclusion_parent_child_unique" },
+  });
+  await expect(unlinkGroup(db, event, child, id)).rejects.toMatchObject({ status: 409 });
+  await updateGroup(db, event, child, { archived: true });
+  await unlinkGroup(db, event, parent, id);
+  expect(await audit("group_inclusion.delete")).toMatchObject({ metadata: { affected: 0 } });
+  await expect(includeGroup(db, event, parent, child)).rejects.toMatchObject({ status: 404 });
+  await updateGroup(db, event, child, { archived: false });
+  await includeGroup(db, event, parent, child);
+  await expect(unlinkGroup(db, event, parent, id)).rejects.toMatchObject({ status: 409 });
 });
