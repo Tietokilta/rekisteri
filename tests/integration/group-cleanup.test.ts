@@ -42,6 +42,8 @@ it("keeps group and sign-in requirement changes for three years", async () => {
   await db.insert(auditLog).values([
     { id: "group", action: "group.create", createdAt: old },
     { id: "assignment", action: "group_assignment.create", createdAt: old },
+    { id: "inclusion", action: "group_inclusion.create", createdAt: daysAgo(1094) },
+    { id: "unlink", action: "group_inclusion.delete", createdAt: daysAgo(1096) },
     { id: "expired", action: "group.sign_in", createdAt: daysAgo(1096) },
     { id: "requirement", action: "group.sign_in", createdAt: daysAgo(1094) },
     { id: "client", action: "oidc_client.update", createdAt: daysAgo(181) },
@@ -51,5 +53,5 @@ it("keeps group and sign-in requirement changes for three years", async () => {
   await cleanupOldAuditLogs();
 
   const remaining = await db.select({ id: auditLog.id }).from(auditLog).orderBy(auditLog.id);
-  expect(remaining).toEqual([{ id: "recent" }, { id: "requirement" }]);
+  expect(remaining).toEqual([{ id: "inclusion" }, { id: "recent" }, { id: "requirement" }]);
 });
