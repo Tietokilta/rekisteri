@@ -500,7 +500,12 @@ try {
     { id: hallinto, slug: "hallinto", displayName: "Hallinto" },
   ]);
   const board = [rootUserId, ...regulars.slice(0, 8)];
-  const administration = [...board, ...regulars.slice(8), alumnus.id];
+  const administration = [...regulars.slice(8), alumnus.id];
+  await db.insert(table.groupInclusion).values({
+    id: crypto.randomUUID(),
+    parentGroupId: hallinto,
+    childGroupId: hallitus,
+  });
   await db
     .insert(table.groupAssignment)
     .values([

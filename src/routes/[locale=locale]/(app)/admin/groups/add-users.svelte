@@ -14,15 +14,23 @@
     group,
     members,
     onclose,
-  }: { group: { id: string; displayName: string }; members: { id: string }[]; onclose: () => void } = $props();
-  const previewSections = ["matches", "duplicates"] as const;
+  }: {
+    group: { id: string; displayName: string };
+    members: { id: string; assignmentId: string | null }[];
+    onclose: () => void;
+  } = $props();
+  const previewSections = ["matches", "inherited", "duplicates"] as const;
   let search = $state("");
   const checked = new SvelteSet<string>();
   let emails = $state("");
   let preview = $state<Awaited<ReturnType<typeof assign>>>();
   let failure = $state("");
   const users = $derived(directory());
-  const memberIds = $derived(new Set(members.map((member) => member.id)));
+  let includeInherited = $state(false);
+  const selected = $derived(
+    preview && (includeInherited ? [...preview.matches, ...preview.inherited] : preview.matches),
+  );
+  const memberIds = $derived(new Set(members.filter((m) => m.assignmentId).map((member) => member.id)));
   const results = $derived(
     users.current
       ?.filter(
@@ -39,9 +47,11 @@
         groupId: group.id,
         userIds: [...checked],
         emails,
-        confirm: preview?.matches.map((u) => u.id),
+        includeInherited,
+        confirm: selected?.map((u) => u.id),
       });
       if (!preview) {
+        includeInherited = false;
         preview = result;
         return;
       }
@@ -76,6 +86,11 @@
                   {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
                 </p>
               {/each}
+              {#if key === "inherited"}
+                <label class="mt-2 flex items-center gap-2">
+                  <input type="checkbox" bind:checked={includeInherited} />{$LL.admin.groups.alsoDirect()}
+                </label>
+              {/if}
             </div>{/if}
         {/each}
         {#if preview.unmatched.length}<div>
@@ -112,8 +127,8 @@
           <Button variant="outline" disabled={!!assign.pending} onclick={() => (preview = undefined)}>
             {$LL.common.edit()}
           </Button>
-          <Button type="submit" disabled={!!assign.pending || !preview.matches.length}>
-            {$LL.admin.groups.apply({ count: preview.matches.length })}
+          <Button type="submit" disabled={!!assign.pending || !selected?.length}>
+            {$LL.admin.groups.apply({ count: selected?.length ?? 0 })}
           </Button>
         {:else}
           <Button type="submit" disabled={!!assign.pending || (!checked.size && !emails.trim())}>

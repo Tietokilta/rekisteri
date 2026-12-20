@@ -10,6 +10,12 @@
     <li class="p-4 wrap-anywhere">
       <span class="font-medium">{group.displayName}</span>
       <span class="ml-2 font-mono text-sm text-muted-foreground">{group.slug}</span>
+      {#if group.via.length}
+        <p class="text-sm text-muted-foreground">
+          {group.direct ? $LL.admin.groups.directAndVia() : $LL.admin.groups.via()}
+          {group.via.join(", ")}
+        </p>
+      {/if}
     </li>
   {:else}
     <li class="p-4 text-muted-foreground">{$LL.settings.noGroups()}</li>

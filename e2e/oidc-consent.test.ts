@@ -19,6 +19,20 @@ import {
 // The rules behind it are unit-tested in tests/unit/oidc-login-decision.test.ts.
 
 test.describe("OIDC consent and fresh login", () => {
+  test("consent shows an inherited group without naming its source", async ({ adminPage, db, createOidcClient }) => {
+    const { clientId } = await createOidcClient({ scopes: ["openid", "groups"] });
+    const staff = await db.query.userGroup.findFirst({ where: { slug: "hallinto" } });
+    assert(staff);
+    await db
+      .update(table.oidcClient)
+      .set({ sharedGroupIds: [staff.id] })
+      .where(eq(table.oidcClient.clientId, clientId));
+    await adminPage.goto(authorizeUrl(clientId, { scope: "openid groups" }));
+    const shared = adminPage.getByRole("list", { name: /Shared now|Näkyy nyt/ });
+    await expect(shared.getByRole("listitem")).toHaveText("Hallinto");
+    await expect(adminPage.getByRole("listitem").filter({ hasText: "Hallitus" })).toHaveCount(0);
+  });
+
   test("consent covers only the approved scopes; asking for more shows the consent screen again", async ({
     browser,
     db,
