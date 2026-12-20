@@ -2,12 +2,17 @@ import { command, getRequestEvent, query } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 import { db } from "#lib/server/db/index.js";
-import { user } from "#lib/server/db/schema.js";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
+import { groupInclusion, user, userGroup } from "#lib/server/db/schema.js";
 import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
 import {
   MAX_GROUP_ADDITIONS,
   bulkAssignGroup,
   createGroup,
+  groupList,
+  groupPaths,
+  includeGroup,
+  unlinkGroup,
   groupUserFields,
   updateGroup,
   removeGroupMember,
@@ -50,6 +55,41 @@ export const directory = query(async () => {
   if (!locals.session || !userHasAdminWriteAccess(locals.user)) error(404, "Not found");
   return db.select(groupUserFields).from(user).orderBy(user.email);
 });
+
+export const choices = query(id, async (parent) => {
+  const { locals } = getRequestEvent();
+  if (!locals.session || !userHasAdminWriteAccess(locals.user)) error(404, "Not found");
+  const paths = groupPaths(db);
+  const ancestors = db.select({ id: paths.target }).from(paths).where(eq(paths.source, parent));
+  const included = db
+    .select({ id: groupInclusion.childGroupId })
+    .from(groupInclusion)
+    .where(eq(groupInclusion.parentGroupId, parent));
+  return groupList(db).where(
+    and(isNull(userGroup.archivedAt), notInArray(userGroup.id, ancestors), notInArray(userGroup.id, included)),
+  );
+});
+
+export const include = command(v.object({ parent: id, child: id }), async ({ parent, child }) => {
+  try {
+    await includeGroup(db, getRequestEvent(), parent, child);
+  } catch (err) {
+    const cause = err instanceof Error && err.cause;
+    if (
+      cause &&
+      typeof cause === "object" &&
+      "constraint_name" in cause &&
+      (cause.constraint_name === "group_inclusion_cycle" ||
+        cause.constraint_name === "group_inclusion_parent_child_unique")
+    ) {
+      error(409, "Group relationship changed");
+    }
+    throw err;
+  }
+});
+export const unlink = command(v.object({ parent: id, link: id }), ({ parent, link }) =>
+  unlinkGroup(db, getRequestEvent(), parent, link),
+);
 
 const ids = v.pipe(v.array(v.string()), v.maxLength(MAX_GROUP_ADDITIONS));
 export const assign = command(

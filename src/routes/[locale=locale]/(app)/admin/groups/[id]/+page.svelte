@@ -13,6 +13,7 @@
   import * as Dialog from "#lib/components/ui/alert-dialog/index.js";
   import GroupEditor from "../group-editor.svelte";
   import AddUsers from "../add-users.svelte";
+  import IncludeGroup from "./include-group.svelte";
   import { archive, removeMember } from "../data.remote";
 
   const { data }: PageProps = $props();
@@ -24,6 +25,8 @@
   let adding = $state(false);
   let open = $state(false);
   let member = $state<Member>();
+  let linking = $state(false);
+  let unlinking = $state<PageProps["data"]["children"][number]>();
   let failed = $state(false);
   const pending = $derived(!!(archive.pending || removeMember.pending));
 
@@ -52,6 +55,21 @@
   <Button onclick={() => (adding = true)}>{t.add()}</Button>
 {/snippet}
 
+{#snippet includeButton()}
+  <Button variant="outline" onclick={() => (linking = true)}>{t.include()}</Button>
+{/snippet}
+
+{#snippet groupLink(source: { id: string; name: string; slug?: string; archivedAt?: Date | null })}
+  <a
+    class="wrap-anywhere underline underline-offset-2"
+    href={route("/[locale=locale]/admin/groups/[id]", { locale: $locale, id: source.id })}
+  >
+    {source.name}
+  </a>
+  {#if source.slug}<span class="wrap-anywhere text-muted-foreground"> {source.slug}</span>{/if}
+  {#if source.archivedAt}<Badge variant="secondary">{t.archived()}</Badge>{/if}
+{/snippet}
+
 <main class="container mx-auto max-w-[1400px] px-4 py-6">
   <a
     class="mb-3 inline-block text-sm text-muted-foreground hover:underline"
@@ -68,13 +86,50 @@
     {/snippet}
   </AdminPageHeader>
   {#if group.description}<p class="mb-4 wrap-anywhere whitespace-pre-line">{group.description}</p>{/if}
+  {#if data.parents.length}
+    <p class="mb-3 text-sm text-muted-foreground">
+      {t.includedIn()}
+      {#each data.parents as parent, i (parent.id)}{#if i},
+        {/if}{@render groupLink(parent)}{/each}
+    </p>
+  {/if}
   {#if data.signInApps.length}
     <p class="mb-3 text-sm wrap-anywhere">{t.signInApps({ apps: data.signInApps.join(", ") })}</p>
   {/if}
   {#if group.archivedAt}<Badge variant="secondary">{t.archivedHint()}</Badge>{/if}
+  {#if data.children.length}
+    <div class="my-4 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-xl font-semibold">{t.included()}</h2>
+      {#if canAdd}{@render includeButton()}{/if}
+    </div>
+    <ul class="divide-y rounded-md border">
+      {#each data.children as child (child.link)}
+        <li class="flex items-center justify-between gap-2 p-2 text-sm">
+          <div>{@render groupLink(child)}</div>
+          {#if data.canWrite}
+            <Button
+              size="sm"
+              variant="ghost"
+              onclick={() => {
+                unlinking = child;
+                linking = true;
+              }}
+            >
+              {t.unlink()}
+            </Button>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
   <div class="my-4 flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-xl font-semibold">{t.members()} ({data.members.length})</h2>
-    {#if canAdd && data.members.length}{@render addUser()}{/if}
+    {#if canAdd}
+      <div class="flex flex-wrap gap-2">
+        {#if !data.children.length}{@render includeButton()}{/if}
+        {#if data.members.length}{@render addUser()}{/if}
+      </div>
+    {/if}
   </div>
   {#if !data.members.length}
     <Empty.Root class="border">
@@ -100,12 +155,7 @@
                     {person.assignmentId ? t.directAndVia() : t.via()}
                     {#each person.via as source, i (source.id)}
                       {#if i},
-                      {/if}<a
-                        class="underline underline-offset-2"
-                        href={route("/[locale=locale]/admin/groups/[id]", { locale: $locale, id: source.id })}
-                      >
-                        {source.name}
-                      </a>
+                      {/if}{@render groupLink(source)}
                     {/each}
                   </div>
                 {/if}
@@ -131,6 +181,17 @@
 </main>
 
 {#if adding}<AddUsers {group} members={data.members} onclose={() => (adding = false)} />{/if}
+{#if linking}
+  <IncludeGroup
+    {group}
+    child={unlinking}
+    apps={data.signInApps}
+    onclose={() => {
+      linking = false;
+      unlinking = undefined;
+    }}
+  />
+{/if}
 
 <Dialog.Root bind:open>
   <Dialog.Content class="max-h-[90dvh] overflow-y-auto">

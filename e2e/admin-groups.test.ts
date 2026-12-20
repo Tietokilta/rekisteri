@@ -187,3 +187,42 @@ test("the seeded board is included in Hallinto without duplicate assignments", a
   await page.goto("/en/settings/groups");
   await expect(page.getByRole("listitem").filter({ hasText: "Hallinto" })).toContainText("Via Hallitus");
 });
+
+test("include and unlink a group without changing the source roster", async ({
+  db,
+  isolatedUser,
+  adminPage: page,
+  readonlyAdminPage,
+  pair,
+  slug,
+}) => {
+  await db.insert(groupAssignment).values({ id: slug, groupId: pair.child, userId: isolatedUser.id });
+  const parent = `/en/admin/groups/${pair.parent}`;
+  await page.goto(parent);
+  await waitForHydration(page);
+  const dialog = page.getByRole("alertdialog");
+  await page.getByRole("button", { name: "Include group" }).click();
+  await dialog.getByRole("searchbox").fill(slug);
+  const option = dialog.getByRole("radio");
+  await expect(option).toHaveCount(1);
+  await option.check();
+  await dialog.getByRole("button", { name: "Include group" }).click();
+  const row = page.getByRole("row").filter({ hasText: isolatedUser.email });
+  await expect(row).toContainText("Via Board");
+  await readonlyAdminPage.goto(page.url());
+  await expect(readonlyAdminPage.getByRole("heading", { name: "Included groups" })).toBeVisible();
+  await expect(readonlyAdminPage.getByRole("button", { name: "Unlink" })).toHaveCount(0);
+  await row.getByRole("link", { name: /Board/ }).click();
+  await expect(page.getByRole("link", { name: /Staff/ })).toBeVisible();
+  await page.getByRole("button", { name: "Include group" }).click();
+  await dialog.getByRole("searchbox").fill(slug);
+  await expect(dialog.getByText("No available groups found.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("link", { name: /Staff/ }).click();
+  await page.getByRole("button", { name: "Unlink" }).click();
+  await expect(dialog.getByRole("heading")).toContainText(`(${pair.child})`);
+  await dialog.getByRole("button", { name: "Unlink" }).click();
+  await expect(page.getByText("No one is in this group yet.")).toBeVisible();
+  await page.goto(`/en/admin/groups/${pair.child}`);
+  await expect(row).toContainText(isolatedUser.email);
+});

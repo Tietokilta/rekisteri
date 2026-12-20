@@ -4,7 +4,7 @@ import type { PageServerLoad } from "./$types";
 import { userHasAdminAccess } from "#lib/server/auth/admin.js";
 import { db } from "#lib/server/db/index.js";
 import { env } from "#lib/server/env.js";
-import { user, oidcClient } from "#lib/server/db/schema.js";
+import { groupInclusion, user, userGroup, oidcClient } from "#lib/server/db/schema.js";
 import { groupPaths, groupUserFields, roster } from "#lib/server/groups.js";
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -39,5 +39,29 @@ export const load: PageServerLoad = async ({ locals, params }) => {
         )
         .orderBy(oidcClient.name)
     : [];
-  return { group, members, signInApps: signInApps.map((app) => app.name) };
+  const links = await db
+    .select({
+      link: groupInclusion.id,
+      parent: groupInclusion.parentGroupId,
+      id: userGroup.id,
+      name: userGroup.displayName,
+      slug: userGroup.slug,
+      archivedAt: userGroup.archivedAt,
+    })
+    .from(groupInclusion)
+    .innerJoin(
+      userGroup,
+      or(
+        and(eq(groupInclusion.parentGroupId, group.id), eq(groupInclusion.childGroupId, userGroup.id)),
+        and(eq(groupInclusion.childGroupId, group.id), eq(groupInclusion.parentGroupId, userGroup.id)),
+      ),
+    )
+    .orderBy(userGroup.displayName, userGroup.slug);
+  return {
+    group,
+    members,
+    signInApps: signInApps.map((app) => app.name),
+    parents: links.filter((l) => l.parent !== group.id),
+    children: links.filter((l) => l.parent === group.id),
+  };
 };
