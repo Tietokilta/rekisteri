@@ -25,6 +25,7 @@
   import * as Table from "#lib/components/ui/table/index.js";
   import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import * as Select from "#lib/components/ui/select/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -37,7 +38,7 @@
   import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
   import Copy from "@lucide/svelte/icons/copy";
   import Check from "@lucide/svelte/icons/check";
-  import Download from "@lucide/svelte/icons/download";
+  import Upload from "@lucide/svelte/icons/upload";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import ExportDialog from "./export-dialog.svelte";
   import {
@@ -373,6 +374,33 @@
   let selectedYear = $state<string>(urlParams.get("year") ?? "all");
   let selectedType = $state<string>(urlParams.get("type") ?? "all");
   let selectedStatus = $state<string>(urlParams.get("status") ?? "all");
+
+  const selectedTypeLabel = $derived.by(() => {
+    if (selectedType === "all") return $LL.admin.members.table.all();
+    const match = membershipTypes.find((type) => type.id === selectedType);
+    return match ? getLocalizedTypeName(match.name) : selectedType;
+  });
+
+  const selectedStatusLabel = $derived.by(() => {
+    switch (selectedStatus) {
+      case "all":
+        return $LL.admin.members.table.all();
+      case "active":
+        return $LL.admin.members.table.active();
+      case "resigned":
+        return $LL.admin.members.table.resigned();
+      case "rejected":
+        return $LL.admin.members.table.rejected();
+      case "awaiting_approval":
+        return $LL.admin.members.table.awaitingApproval();
+      case "awaiting_payment":
+        return $LL.admin.members.table.awaitingPayment();
+      case NOT_RENEWED:
+        return $LL.admin.members.table.notRenewed();
+      default:
+        return selectedStatus;
+    }
+  });
 
   // Sync state to URL with debouncing
   $effect(() => {
@@ -920,9 +948,73 @@
 
 <div class="space-y-4">
   <!-- Filters and Search -->
-  <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-    <div class="flex flex-wrap gap-2">
-      <Input placeholder={$LL.admin.members.table.search()} type="search" class="max-w-sm" bind:value={globalFilter} />
+  <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div class="flex flex-wrap items-center gap-3">
+      <Input
+        placeholder={$LL.admin.members.table.search()}
+        type="search"
+        class="w-full sm:w-64"
+        bind:value={globalFilter}
+      />
+      <!-- Year Filter -->
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-medium">{$LL.admin.members.table.filterYear()}</span>
+        <Select.Root type="single" bind:value={selectedYear}>
+          <Select.Trigger data-testid="year-filter" aria-label={$LL.admin.members.table.filterYear()}>
+            {selectedYear === "all" ? $LL.admin.members.table.all() : selectedYear}
+          </Select.Trigger>
+          <Select.Content>
+            <Select.Item value="all">{$LL.admin.members.table.all()}</Select.Item>
+            {#each years as year (year)}
+              <Select.Item value={year.toString()}>{year}</Select.Item>
+            {/each}
+          </Select.Content>
+        </Select.Root>
+      </div>
+
+      <!-- Type Filter -->
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-medium">{$LL.admin.members.table.filterType()}</span>
+        <Select.Root type="single" bind:value={selectedType}>
+          <Select.Trigger data-testid="type-filter" aria-label={$LL.admin.members.table.filterType()}>
+            {selectedTypeLabel}
+          </Select.Trigger>
+          <Select.Content>
+            <Select.Item value="all">{$LL.admin.members.table.all()}</Select.Item>
+            {#each membershipTypes as type (type.id)}
+              <Select.Item value={type.id}>{$locale === "fi" ? type.name.fi : type.name.en}</Select.Item>
+            {/each}
+          </Select.Content>
+        </Select.Root>
+      </div>
+
+      <!-- Status Filter -->
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-medium">{$LL.admin.members.table.filterStatus()}</span>
+        <Select.Root type="single" bind:value={selectedStatus}>
+          <Select.Trigger data-testid="status-filter" aria-label={$LL.admin.members.table.filterStatus()}>
+            {selectedStatusLabel}
+          </Select.Trigger>
+          <Select.Content>
+            <Select.Item value="all">{$LL.admin.members.table.all()}</Select.Item>
+            <Select.Item value="active">{$LL.admin.members.table.active()}</Select.Item>
+            <Select.Item value="resigned">{$LL.admin.members.table.resigned()}</Select.Item>
+            <Select.Item value="rejected">{$LL.admin.members.table.rejected()}</Select.Item>
+            <Select.Item value="awaiting_approval">{$LL.admin.members.table.awaitingApproval()}</Select.Item>
+            <Select.Item value="awaiting_payment">{$LL.admin.members.table.awaitingPayment()}</Select.Item>
+            <Select.Item
+              value={NOT_RENEWED}
+              title={$LL.admin.members.table.notRenewedHint()}
+              data-testid="not-renewed-filter"
+            >
+              {$LL.admin.members.table.notRenewed()}
+            </Select.Item>
+          </Select.Content>
+        </Select.Root>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
       <Button variant="outline" size="default" onclick={copyMembersAsText}>
         {#if copySuccess}
           <Check class="mr-2 size-4" />
@@ -941,16 +1033,16 @@
                 <Check class="mr-2 size-4 text-green-600" />
                 {$LL.admin.members.table.exported()}
               {:else}
-                <Download class="mr-2 size-4" />
+                <Upload class="mr-2 size-4" />
                 {$LL.admin.members.table.export()}
               {/if}
               <ChevronDown class="ml-2 size-4 opacity-70" />
             </Button>
           {/snippet}
         </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="start" class="w-64">
+        <DropdownMenu.Content align="end" class="w-64">
           <DropdownMenu.Item onclick={exportCurrentViewAsCSV} data-testid="export-current-view">
-            <Download class="mr-2 size-4" />
+            <Upload class="mr-2 size-4" />
             <span>{$LL.admin.members.table.exportCurrentView()}</span>
           </DropdownMenu.Item>
           <DropdownMenu.Item
@@ -958,7 +1050,7 @@
             onclick={exportSelectedRowsAsCSV}
             data-testid="export-selected-rows"
           >
-            <Download class="mr-2 size-4" />
+            <Upload class="mr-2 size-4" />
             <span>
               {$LL.admin.members.table.exportSelectedRows({ count: table.getSelectedRowModel().rows.length })}
             </span>
@@ -996,495 +1088,403 @@
         </DropdownMenu.Content>
       </DropdownMenu.Root>
     </div>
-    <div class="flex flex-col gap-3">
-      <!-- Year Filter -->
-      <div class="flex flex-wrap gap-2">
-        <span class="text-sm font-medium">{$LL.admin.members.table.filterYear()}</span>
-        <Button
-          variant={selectedYear === "all" ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedYear = "all")}
-        >
-          {$LL.admin.members.table.all()}
-        </Button>
-        {#each years as year (year)}
-          <Button
-            variant={selectedYear === year.toString() ? "default" : "outline"}
-            size="sm"
-            onclick={() => (selectedYear = year.toString())}
-          >
-            {year}
-          </Button>
-        {/each}
-      </div>
-
-      <!-- Type Filter -->
-      <div class="flex flex-wrap gap-2">
-        <span class="text-sm font-medium">{$LL.admin.members.table.filterType()}</span>
-        <Button
-          variant={selectedType === "all" ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedType = "all")}
-        >
-          {$LL.admin.members.table.all()}
-        </Button>
-        {#each membershipTypes as type (type.id)}
-          <Button
-            variant={selectedType === type.id ? "default" : "outline"}
-            size="sm"
-            onclick={() => (selectedType = type.id)}
-          >
-            {$locale === "fi" ? type.name.fi : type.name.en}
-          </Button>
-        {/each}
-      </div>
-
-      <!-- Status Filter -->
-      <div class="flex flex-wrap gap-2">
-        <span class="text-sm font-medium">{$LL.admin.members.table.filterStatus()}</span>
-        <Button
-          variant={selectedStatus === "all" ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedStatus = "all")}
-        >
-          {$LL.admin.members.table.all()}
-        </Button>
-        <Button
-          variant={selectedStatus === "active" ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedStatus = "active")}
-        >
-          {$LL.admin.members.table.active()}
-        </Button>
-        <Button
-          variant={selectedStatus === "resigned" ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedStatus = "resigned")}
-        >
-          {$LL.admin.members.table.resigned()}
-        </Button>
-        <Button
-          variant={selectedStatus === "rejected" ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedStatus = "rejected")}
-        >
-          {$LL.admin.members.table.rejected()}
-        </Button>
-        <Button
-          variant={selectedStatus === "awaiting_approval" ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedStatus = "awaiting_approval")}
-        >
-          {$LL.admin.members.table.awaitingApproval()}
-        </Button>
-        <Button
-          variant={selectedStatus === "awaiting_payment" ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedStatus = "awaiting_payment")}
-        >
-          {$LL.admin.members.table.awaitingPayment()}
-        </Button>
-        <Button
-          variant={selectedStatus === NOT_RENEWED ? "default" : "outline"}
-          size="sm"
-          onclick={() => (selectedStatus = NOT_RENEWED)}
-          title={$LL.admin.members.table.notRenewedHint()}
-          data-testid="not-renewed-filter"
-        >
-          {$LL.admin.members.table.notRenewed()}
-        </Button>
-      </div>
-    </div>
   </div>
 
-  <!-- Bulk Action Toolbar (only for admins with write access) -->
-  {#if canWrite && selectedCount > 0}
-    <div class="flex flex-wrap items-center gap-2 rounded-md border bg-muted/50 p-3" data-testid="bulk-action-toolbar">
-      <span class="text-sm font-medium">
-        {$LL.admin.members.table.selectedCount({ count: selectedCount })}
-      </span>
-      <div class="flex flex-wrap gap-2">
-        {#if canApprove}
-          <Button
-            size="sm"
-            variant="default"
-            onclick={() => (showApproveDialog = true)}
-            disabled={bulkActionLoading}
-            data-testid="bulk-approve-button"
-          >
-            {$LL.admin.members.table.bulkApprove({
-              count: statusCounts.awaitingApproval + statusCounts.awaitingPayment,
-            })}
-          </Button>
-        {/if}
-        {#if canDeemResigned}
-          <Button
-            size="sm"
-            variant="outline"
-            onclick={() => {
-              deemResignedReason = $LL.admin.members.table.deemResignedDefaultReason();
-              showDeemResignedDialog = true;
-            }}
-            disabled={bulkActionLoading}
-            data-testid="bulk-deem-resigned-button"
-          >
-            {$LL.admin.members.table.bulkDeemResigned({ count: statusCounts.eligibleForDeemResigned })}
-          </Button>
-        {/if}
-      </div>
-      <Button size="sm" variant="ghost" onclick={clearSelection} disabled={bulkActionLoading}>
-        {$LL.admin.members.table.clearSelection()}
-      </Button>
-    </div>
-  {/if}
-
-  <!-- Table -->
-  <div class="rounded-md border">
-    <Table.Root>
-      <Table.Header>
-        {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
-          <Table.Row>
-            {#each headerGroup.headers as header (header.id)}
-              <Table.Head>
-                {#if header.column.id === "select"}
-                  <Checkbox
-                    checked={table.getIsAllPageRowsSelected()}
-                    indeterminate={table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected()}
-                    onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-                    aria-label={$LL.admin.members.table.selectAll()}
-                    data-testid="select-all-checkbox"
-                  />
-                {:else if !header.isPlaceholder}
-                  {#if header.column.getCanSort()}
+  <!-- Table and Pagination -->
+  <div class="relative">
+    <div class="rounded-md border">
+      <Table.Root stickyHeader>
+        <Table.Header>
+          {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
+            <Table.Row>
+              {#each headerGroup.headers as header (header.id)}
+                <Table.Head>
+                  {#if header.column.id === "select"}
+                    <Checkbox
+                      checked={table.getIsAllPageRowsSelected()}
+                      indeterminate={table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected()}
+                      onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+                      aria-label={$LL.admin.members.table.selectAll()}
+                      data-testid="select-all-checkbox"
+                    />
+                  {:else if !header.isPlaceholder}
+                    {#if header.column.getCanSort()}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="-ml-3 h-8 data-[state=open]:bg-accent"
+                        onclick={() => header.column.toggleSorting()}
+                      >
+                        <FlexRender {header} />
+                        <ArrowUpDown class="ml-2 size-4" />
+                      </Button>
+                    {:else}
+                      <FlexRender {header} />
+                    {/if}
+                  {/if}
+                </Table.Head>
+              {/each}
+            </Table.Row>
+          {/each}
+        </Table.Header>
+        <Table.Body>
+          {#each table.getRowModel().rows as row (row.id)}
+            <Table.Row data-state={row.getIsSelected() ? "selected" : undefined}>
+              {#each row.getVisibleCells() as cell (cell.id)}
+                <Table.Cell>
+                  {#if cell.column.id === "select"}
+                    <Checkbox
+                      checked={row.getIsSelected()}
+                      onCheckedChange={(value) => row.toggleSelected(!!value)}
+                      aria-label={$LL.admin.members.table.selectRow()}
+                      data-testid="row-select-checkbox"
+                    />
+                  {:else if cell.column.id === "expand"}
+                    {@const expandKey = row.original.userId ?? row.original.id}
                     <Button
                       variant="ghost"
                       size="sm"
-                      class="-ml-3 h-8 data-[state=open]:bg-accent"
-                      onclick={() => header.column.toggleSorting()}
+                      onclick={() => {
+                        if (expandedRows.has(expandKey)) {
+                          expandedRows = new Set([...expandedRows].filter((key) => key !== expandKey));
+                        } else {
+                          expandedRows = new Set([...expandedRows, expandKey]);
+                        }
+                      }}
                     >
-                      <FlexRender {header} />
-                      <ArrowUpDown class="ml-2 size-4" />
-                    </Button>
-                  {:else}
-                    <FlexRender {header} />
-                  {/if}
-                {/if}
-              </Table.Head>
-            {/each}
-          </Table.Row>
-        {/each}
-      </Table.Header>
-      <Table.Body>
-        {#each table.getRowModel().rows as row (row.id)}
-          <Table.Row data-state={row.getIsSelected() ? "selected" : undefined}>
-            {#each row.getVisibleCells() as cell (cell.id)}
-              <Table.Cell>
-                {#if cell.column.id === "select"}
-                  <Checkbox
-                    checked={row.getIsSelected()}
-                    onCheckedChange={(value) => row.toggleSelected(!!value)}
-                    aria-label={$LL.admin.members.table.selectRow()}
-                    data-testid="row-select-checkbox"
-                  />
-                {:else if cell.column.id === "expand"}
-                  {@const expandKey = row.original.userId ?? row.original.id}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onclick={() => {
-                      if (expandedRows.has(expandKey)) {
-                        expandedRows = new Set([...expandedRows].filter((key) => key !== expandKey));
-                      } else {
-                        expandedRows = new Set([...expandedRows, expandKey]);
-                      }
-                    }}
-                  >
-                    {#if expandedRows.has(expandKey)}
-                      <ChevronDown class="size-4" />
-                    {:else}
-                      <ChevronRight class="size-4" />
-                    {/if}
-                  </Button>
-                {:else if cell.column.id === "name" && isPersonMember(row.original) && (row.original.firstNames || row.original.lastName)}
-                  <LegalName user={row.original} />
-                {:else if cell.column.id === "status"}
-                  <div class="flex flex-wrap items-center gap-1">
-                    <Badge variant={getStatusColor(row.original.status)}>
-                      {formatStatus(row.original.status)}
-                    </Badge>
-                    {#if row.original.userId && renewalCheckUsers.has(row.original.userId)}
-                      <Badge
-                        variant="outline"
-                        class="border-amber-500 text-amber-700 dark:text-amber-400"
-                        title={$LL.admin.members.table.checkFirstHint()}
-                        data-testid="renewal-check-badge"
-                      >
-                        {$LL.admin.members.table.checkFirst()}
-                      </Badge>
-                    {/if}
-                  </div>
-                {:else if cell.column.id === "membershipTypeId"}
-                  {@const filteredMemberships = getFilteredMemberships(row.original.allMemberships)}
-                  <div class="flex items-center gap-2">
-                    <span>{getLocalizedTypeName(row.original.membershipTypeName)}</span>
-                    {#if filteredMemberships.length > 1}
-                      <Badge variant="secondary" class="text-xs">
-                        {$LL.admin.members.table.membershipsCount({ count: filteredMemberships.length })}
-                      </Badge>
-                    {/if}
-                  </div>
-                {:else}
-                  <FlexRender {cell} />
-                {/if}
-              </Table.Cell>
-            {/each}
-          </Table.Row>
-          {#if expandedRows.has(row.original.userId ?? row.original.id)}
-            {@const filteredMemberships = getFilteredMemberships(row.original.allMemberships)}
-            <Table.Row class="bg-muted/50">
-              <Table.Cell colspan={columns.length}>
-                <div class="p-4">
-                  <!-- Details section: User Details for persons, Organization Details for associations -->
-                  {#if isPersonMember(row.original)}
-                    <div class="mb-4 space-y-2">
-                      <h4 class="font-semibold">{$LL.admin.members.table.userDetails()}</h4>
-                      <dl class="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
-                        <div>
-                          <dt class="text-muted-foreground">{$LL.admin.members.table.userIdLabel()}</dt>
-                          <dd class="font-mono">{row.original.userId}</dd>
-                        </div>
-                        <div>
-                          <dt class="text-muted-foreground">{$LL.admin.members.table.emailLabel()}</dt>
-                          <dd>{row.original.email ?? "-"}</dd>
-                        </div>
-                        <div>
-                          <dt class="text-muted-foreground">{$LL.admin.members.table.municipalityLabel()}</dt>
-                          <dd>{row.original.homeMunicipality ?? "-"}</dd>
-                        </div>
-                        <div>
-                          <dt class="text-muted-foreground">{$LL.admin.members.table.preferredLanguageLabel()}</dt>
-                          <dd>
-                            {#if row.original.preferredLanguage === "finnish"}
-                              {$LL.user.preferredLanguageOptions.finnish()}
-                            {:else if row.original.preferredLanguage === "english"}
-                              {$LL.user.preferredLanguageOptions.english()}
-                            {:else}
-                              {$LL.user.preferredLanguageOptions.unspecified()}
-                            {/if}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt class="text-muted-foreground">{$LL.admin.members.table.emailAllowedLabel()}</dt>
-                          <dd>
-                            {row.original.isAllowedEmails
-                              ? $LL.admin.members.table.yes()
-                              : $LL.admin.members.table.no()}
-                          </dd>
-                        </div>
-                        {#if row.original.secondaryEmails.length > 0}
-                          <div class="col-span-2">
-                            <dt class="text-muted-foreground">{$LL.admin.members.table.secondaryEmailsLabel()}</dt>
-                            <dd class="break-all">{row.original.secondaryEmails.join(", ")}</dd>
-                          </div>
-                        {/if}
-                      </dl>
-                    </div>
-                  {:else}
-                    <div class="mb-4 space-y-2">
-                      <h4 class="font-semibold">{$LL.admin.members.organizationDetails()}</h4>
-                      <dl class="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
-                        <div>
-                          <dt class="text-muted-foreground">{$LL.admin.members.organizationName()}</dt>
-                          <dd>{row.original.organizationName}</dd>
-                        </div>
-                      </dl>
-                    </div>
-                  {/if}
-
-                  <!-- Filtered Memberships -->
-                  <div class="space-y-3">
-                    <h4 class="font-semibold">
-                      {#if filteredMemberships.length !== row.original.membershipCount}
-                        {$LL.admin.members.table.memberships()} ({$LL.admin.members.table.membershipsOf({
-                          filtered: filteredMemberships.length,
-                          total: row.original.membershipCount,
-                        })})
+                      {#if expandedRows.has(expandKey)}
+                        <ChevronDown class="size-4" />
                       {:else}
-                        {$LL.admin.members.table.memberships()} ({filteredMemberships.length})
+                        <ChevronRight class="size-4" />
                       {/if}
-                    </h4>
-                    <div class="space-y-3">
-                      {#each filteredMemberships as membership (membership.id)}
-                        {@const memberName = formatMemberName(row.original)}
-                        <div class="rounded-md border p-4">
-                          <div class="mb-3 grid gap-2 text-sm md:grid-cols-3">
-                            <div>
-                              <dt class="text-muted-foreground">{$LL.admin.members.table.typeLabel()}</dt>
-                              <dd class="font-medium">{getLocalizedTypeName(membership.membershipTypeName)}</dd>
-                            </div>
-                            <div>
-                              <dt class="text-muted-foreground">{$LL.admin.members.table.periodLabel()}</dt>
-                              <dd>
-                                {membership.membershipStartTime
-                                  ? formatDate(membership.membershipStartTime, $locale)
-                                  : "-"} - {membership.membershipEndTime
-                                  ? formatDate(membership.membershipEndTime, $locale)
-                                  : "-"}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt class="text-muted-foreground">{$LL.admin.members.table.priceLabel()}</dt>
-                              <dd class="font-mono text-xs">
-                                {membership.membershipStripePriceId ?? "-"}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt class="text-muted-foreground">{$LL.admin.members.table.statusLabel()}</dt>
-                              <dd>
-                                <Badge variant={getStatusColor(membership.status)}>
-                                  {formatStatus(membership.status)}
-                                </Badge>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt class="text-muted-foreground">{$LL.admin.members.table.createdLabel()}</dt>
-                              <dd>{formatDateTime(membership.createdAt, $locale)}</dd>
-                            </div>
-                            {#if membership.stripeSessionId}
-                              <div>
-                                <dt class="text-muted-foreground">{$LL.admin.members.table.stripeSessionLabel()}</dt>
-                                <dd class="font-mono text-xs">{membership.stripeSessionId}</dd>
-                              </div>
-                            {/if}
-                            <div class="md:col-span-3">
-                              <dt class="text-muted-foreground">{$LL.admin.members.table.descriptionLabel()}</dt>
-                              <dd class="whitespace-pre-wrap">
-                                {membership.description || $LL.admin.members.table.descriptionFallback()}
-                              </dd>
-                            </div>
+                    </Button>
+                  {:else if cell.column.id === "name" && isPersonMember(row.original) && (row.original.firstNames || row.original.lastName)}
+                    <LegalName user={row.original} />
+                  {:else if cell.column.id === "status"}
+                    <div class="flex flex-wrap items-center gap-1">
+                      <Badge variant={getStatusColor(row.original.status)}>
+                        {formatStatus(row.original.status)}
+                      </Badge>
+                      {#if row.original.userId && renewalCheckUsers.has(row.original.userId)}
+                        <Badge
+                          variant="outline"
+                          class="border-amber-500 text-amber-700 dark:text-amber-400"
+                          title={$LL.admin.members.table.checkFirstHint()}
+                          data-testid="renewal-check-badge"
+                        >
+                          {$LL.admin.members.table.checkFirst()}
+                        </Badge>
+                      {/if}
+                    </div>
+                  {:else if cell.column.id === "membershipTypeId"}
+                    {@const filteredMemberships = getFilteredMemberships(row.original.allMemberships)}
+                    <div class="flex items-center gap-2">
+                      <span>{getLocalizedTypeName(row.original.membershipTypeName)}</span>
+                      {#if filteredMemberships.length > 1}
+                        <Badge variant="secondary" class="text-xs">
+                          {$LL.admin.members.table.membershipsCount({ count: filteredMemberships.length })}
+                        </Badge>
+                      {/if}
+                    </div>
+                  {:else}
+                    <FlexRender {cell} />
+                  {/if}
+                </Table.Cell>
+              {/each}
+            </Table.Row>
+            {#if expandedRows.has(row.original.userId ?? row.original.id)}
+              {@const filteredMemberships = getFilteredMemberships(row.original.allMemberships)}
+              <Table.Row class="bg-muted/50">
+                <Table.Cell colspan={columns.length}>
+                  <div class="p-4">
+                    <!-- Details section: User Details for persons, Organization Details for associations -->
+                    {#if isPersonMember(row.original)}
+                      <div class="mb-4 space-y-2">
+                        <h4 class="font-semibold">{$LL.admin.members.table.userDetails()}</h4>
+                        <dl class="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
+                          <div>
+                            <dt class="text-muted-foreground">{$LL.admin.members.table.userIdLabel()}</dt>
+                            <dd class="font-mono">{row.original.userId}</dd>
                           </div>
-
-                          <!-- Admin Actions per membership (only for admins with write access) -->
-                          {#if canWrite}
-                            {#if membership.status === "awaiting_approval"}
-                              <div class="flex gap-2 border-t pt-3">
-                                {#if canChangeMemberType(membership)}
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    data-testid={`change-membership-type-${membership.id}`}
-                                    onclick={() => openTypeChange(membership.id, memberName, membership)}
-                                  >
-                                    {$LL.admin.members.table.changeMembershipType()}
-                                  </Button>
-                                {/if}
-                                <Button
-                                  size="sm"
-                                  variant="default"
-                                  onclick={() => openIndividualAction("approve", membership.id, memberName)}
-                                >
-                                  {$LL.admin.members.table.approve()}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  onclick={() => openIndividualAction("reject", membership.id, memberName)}
-                                >
-                                  {$LL.admin.members.table.reject()}
-                                </Button>
-                              </div>
-                            {:else if membership.status === "resigned" || membership.status === "rejected"}
-                              <div class="flex gap-2 border-t pt-3">
-                                <Button
-                                  size="sm"
-                                  variant="default"
-                                  onclick={() => openIndividualAction("reactivate", membership.id, memberName)}
-                                >
-                                  {$LL.admin.members.table.reactivate()}
-                                </Button>
-                              </div>
-                            {:else if membership.status === "awaiting_payment"}
-                              <div class="flex gap-2 border-t pt-3">
-                                <Button
-                                  size="sm"
-                                  variant="default"
-                                  onclick={() => openIndividualAction("approve", membership.id, memberName)}
-                                >
-                                  {$LL.admin.members.table.approve()}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  onclick={() => openIndividualAction("reject", membership.id, memberName)}
-                                >
-                                  {$LL.admin.members.table.reject()}
-                                </Button>
-                              </div>
-                            {:else if membership.status === "active"}
-                              <div class="flex gap-2 border-t pt-3">
-                                {#if canChangeMemberType(membership)}
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    data-testid={`change-membership-type-${membership.id}`}
-                                    onclick={() => openTypeChange(membership.id, memberName, membership)}
-                                  >
-                                    {$LL.admin.members.table.changeMembershipType()}
-                                  </Button>
-                                {/if}
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onclick={() => openIndividualAction("deemResigned", membership.id, memberName)}
-                                >
-                                  {$LL.admin.members.table.deemResigned() +
-                                    " (" +
-                                    page.data.customizations.memberResignRule +
-                                    ")"}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  onclick={() => openIndividualAction("resign", membership.id, memberName)}
-                                >
-                                  {$LL.admin.members.table.resignMembership() +
-                                    " (" +
-                                    page.data.customizations.memberResignRule +
-                                    ")"}
-                                </Button>
-                              </div>
-                            {/if}
+                          <div>
+                            <dt class="text-muted-foreground">{$LL.admin.members.table.emailLabel()}</dt>
+                            <dd>{row.original.email ?? "-"}</dd>
+                          </div>
+                          <div>
+                            <dt class="text-muted-foreground">{$LL.admin.members.table.municipalityLabel()}</dt>
+                            <dd>{row.original.homeMunicipality ?? "-"}</dd>
+                          </div>
+                          <div>
+                            <dt class="text-muted-foreground">{$LL.admin.members.table.preferredLanguageLabel()}</dt>
+                            <dd>
+                              {#if row.original.preferredLanguage === "finnish"}
+                                {$LL.user.preferredLanguageOptions.finnish()}
+                              {:else if row.original.preferredLanguage === "english"}
+                                {$LL.user.preferredLanguageOptions.english()}
+                              {:else}
+                                {$LL.user.preferredLanguageOptions.unspecified()}
+                              {/if}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt class="text-muted-foreground">{$LL.admin.members.table.emailAllowedLabel()}</dt>
+                            <dd>
+                              {row.original.isAllowedEmails
+                                ? $LL.admin.members.table.yes()
+                                : $LL.admin.members.table.no()}
+                            </dd>
+                          </div>
+                          {#if row.original.secondaryEmails.length > 0}
+                            <div class="col-span-2">
+                              <dt class="text-muted-foreground">{$LL.admin.members.table.secondaryEmailsLabel()}</dt>
+                              <dd class="break-all">{row.original.secondaryEmails.join(", ")}</dd>
+                            </div>
                           {/if}
-                        </div>
-                      {/each}
+                        </dl>
+                      </div>
+                    {:else}
+                      <div class="mb-4 space-y-2">
+                        <h4 class="font-semibold">{$LL.admin.members.organizationDetails()}</h4>
+                        <dl class="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
+                          <div>
+                            <dt class="text-muted-foreground">{$LL.admin.members.organizationName()}</dt>
+                            <dd>{row.original.organizationName}</dd>
+                          </div>
+                        </dl>
+                      </div>
+                    {/if}
+
+                    <!-- Filtered Memberships -->
+                    <div class="space-y-3">
+                      <h4 class="font-semibold">
+                        {#if filteredMemberships.length !== row.original.membershipCount}
+                          {$LL.admin.members.table.memberships()} ({$LL.admin.members.table.membershipsOf({
+                            filtered: filteredMemberships.length,
+                            total: row.original.membershipCount,
+                          })})
+                        {:else}
+                          {$LL.admin.members.table.memberships()} ({filteredMemberships.length})
+                        {/if}
+                      </h4>
+                      <div class="space-y-3">
+                        {#each filteredMemberships as membership (membership.id)}
+                          {@const memberName = formatMemberName(row.original)}
+                          <div class="rounded-md border p-4">
+                            <div class="mb-3 grid gap-2 text-sm md:grid-cols-3">
+                              <div>
+                                <dt class="text-muted-foreground">{$LL.admin.members.table.typeLabel()}</dt>
+                                <dd class="font-medium">{getLocalizedTypeName(membership.membershipTypeName)}</dd>
+                              </div>
+                              <div>
+                                <dt class="text-muted-foreground">{$LL.admin.members.table.periodLabel()}</dt>
+                                <dd>
+                                  {membership.membershipStartTime
+                                    ? formatDate(membership.membershipStartTime, $locale)
+                                    : "-"} - {membership.membershipEndTime
+                                    ? formatDate(membership.membershipEndTime, $locale)
+                                    : "-"}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt class="text-muted-foreground">{$LL.admin.members.table.priceLabel()}</dt>
+                                <dd class="font-mono text-xs">
+                                  {membership.membershipStripePriceId ?? "-"}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt class="text-muted-foreground">{$LL.admin.members.table.statusLabel()}</dt>
+                                <dd>
+                                  <Badge variant={getStatusColor(membership.status)}>
+                                    {formatStatus(membership.status)}
+                                  </Badge>
+                                </dd>
+                              </div>
+                              <div>
+                                <dt class="text-muted-foreground">{$LL.admin.members.table.createdLabel()}</dt>
+                                <dd>{formatDateTime(membership.createdAt, $locale)}</dd>
+                              </div>
+                              {#if membership.stripeSessionId}
+                                <div>
+                                  <dt class="text-muted-foreground">{$LL.admin.members.table.stripeSessionLabel()}</dt>
+                                  <dd class="font-mono text-xs">{membership.stripeSessionId}</dd>
+                                </div>
+                              {/if}
+                              <div class="md:col-span-3">
+                                <dt class="text-muted-foreground">{$LL.admin.members.table.descriptionLabel()}</dt>
+                                <dd class="whitespace-pre-wrap">
+                                  {membership.description || $LL.admin.members.table.descriptionFallback()}
+                                </dd>
+                              </div>
+                            </div>
+
+                            <!-- Admin Actions per membership (only for admins with write access) -->
+                            {#if canWrite}
+                              {#if membership.status === "awaiting_approval"}
+                                <div class="flex gap-2 border-t pt-3">
+                                  {#if canChangeMemberType(membership)}
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      data-testid={`change-membership-type-${membership.id}`}
+                                      onclick={() => openTypeChange(membership.id, memberName, membership)}
+                                    >
+                                      {$LL.admin.members.table.changeMembershipType()}
+                                    </Button>
+                                  {/if}
+                                  <Button
+                                    size="sm"
+                                    variant="default"
+                                    onclick={() => openIndividualAction("approve", membership.id, memberName)}
+                                  >
+                                    {$LL.admin.members.table.approve()}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onclick={() => openIndividualAction("reject", membership.id, memberName)}
+                                  >
+                                    {$LL.admin.members.table.reject()}
+                                  </Button>
+                                </div>
+                              {:else if membership.status === "resigned" || membership.status === "rejected"}
+                                <div class="flex gap-2 border-t pt-3">
+                                  <Button
+                                    size="sm"
+                                    variant="default"
+                                    onclick={() => openIndividualAction("reactivate", membership.id, memberName)}
+                                  >
+                                    {$LL.admin.members.table.reactivate()}
+                                  </Button>
+                                </div>
+                              {:else if membership.status === "awaiting_payment"}
+                                <div class="flex gap-2 border-t pt-3">
+                                  <Button
+                                    size="sm"
+                                    variant="default"
+                                    onclick={() => openIndividualAction("approve", membership.id, memberName)}
+                                  >
+                                    {$LL.admin.members.table.approve()}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onclick={() => openIndividualAction("reject", membership.id, memberName)}
+                                  >
+                                    {$LL.admin.members.table.reject()}
+                                  </Button>
+                                </div>
+                              {:else if membership.status === "active"}
+                                <div class="flex gap-2 border-t pt-3">
+                                  {#if canChangeMemberType(membership)}
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      data-testid={`change-membership-type-${membership.id}`}
+                                      onclick={() => openTypeChange(membership.id, memberName, membership)}
+                                    >
+                                      {$LL.admin.members.table.changeMembershipType()}
+                                    </Button>
+                                  {/if}
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onclick={() => openIndividualAction("deemResigned", membership.id, memberName)}
+                                  >
+                                    {$LL.admin.members.table.deemResigned() +
+                                      " (" +
+                                      page.data.customizations.memberResignRule +
+                                      ")"}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onclick={() => openIndividualAction("resign", membership.id, memberName)}
+                                  >
+                                    {$LL.admin.members.table.resignMembership() +
+                                      " (" +
+                                      page.data.customizations.memberResignRule +
+                                      ")"}
+                                  </Button>
+                                </div>
+                              {/if}
+                            {/if}
+                          </div>
+                        {/each}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </Table.Cell>
-            </Table.Row>
-          {/if}
-        {/each}
-      </Table.Body>
-    </Table.Root>
-  </div>
+                </Table.Cell>
+              </Table.Row>
+            {/if}
+          {/each}
+        </Table.Body>
+      </Table.Root>
+    </div>
 
-  <!-- Pagination -->
-  <div class="flex items-center justify-between">
-    <div class="text-sm text-muted-foreground">
-      {$LL.admin.members.table.showing({
-        start: table.getFilteredRowModel().rows.length === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1,
-        end: Math.min((pagination.pageIndex + 1) * pagination.pageSize, table.getFilteredRowModel().rows.length),
-        total: table.getFilteredRowModel().rows.length,
-      })}
+    <!-- Pagination -->
+    <div class="mt-4 flex min-h-12 flex-wrap items-center justify-between gap-2">
+      <div class="text-sm text-muted-foreground">
+        {$LL.admin.members.table.showing({
+          start: table.getFilteredRowModel().rows.length === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1,
+          end: Math.min((pagination.pageIndex + 1) * pagination.pageSize, table.getFilteredRowModel().rows.length),
+          total: table.getFilteredRowModel().rows.length,
+        })}
+      </div>
+      <div class="flex gap-2">
+        <Button variant="outline" size="sm" onclick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+          {$LL.admin.members.table.previous()}
+        </Button>
+        <Button variant="outline" size="sm" onclick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+          {$LL.admin.members.table.next()}
+        </Button>
+      </div>
     </div>
-    <div class="flex gap-2">
-      <Button variant="outline" size="sm" onclick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
-        {$LL.admin.members.table.previous()}
-      </Button>
-      <Button variant="outline" size="sm" onclick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
-        {$LL.admin.members.table.next()}
-      </Button>
-    </div>
+
+    <!-- Floating Bulk Action Toolbar (only for admins with write access) -->
+    {#if canWrite && selectedCount > 0}
+      <div class="pointer-events-none sticky bottom-4 z-40 mt-3 flex min-h-12 items-center justify-center lg:-mt-12">
+        <div
+          class="pointer-events-auto flex max-h-12 max-w-full items-center gap-3 overflow-x-auto rounded-lg border bg-popover/95 px-4 py-1.5 text-popover-foreground shadow-lg ring-1 ring-border/50 backdrop-blur-sm"
+          data-testid="bulk-action-toolbar"
+        >
+          <span class="text-sm font-medium whitespace-nowrap">
+            {$LL.admin.members.table.selectedCount({ count: selectedCount })}
+          </span>
+          <div class="flex items-center gap-2">
+            {#if canApprove}
+              <Button
+                size="sm"
+                variant="default"
+                onclick={() => (showApproveDialog = true)}
+                disabled={bulkActionLoading}
+                data-testid="bulk-approve-button"
+              >
+                {$LL.admin.members.table.bulkApprove({
+                  count: statusCounts.awaitingApproval + statusCounts.awaitingPayment,
+                })}
+              </Button>
+            {/if}
+            {#if canDeemResigned}
+              <Button
+                size="sm"
+                variant="outline"
+                onclick={() => {
+                  deemResignedReason = $LL.admin.members.table.deemResignedDefaultReason();
+                  showDeemResignedDialog = true;
+                }}
+                disabled={bulkActionLoading}
+                data-testid="bulk-deem-resigned-button"
+              >
+                {$LL.admin.members.table.bulkDeemResigned({ count: statusCounts.eligibleForDeemResigned })}
+              </Button>
+            {/if}
+          </div>
+          <Button size="sm" variant="ghost" onclick={clearSelection} disabled={bulkActionLoading}>
+            {$LL.admin.members.table.clearSelection()}
+          </Button>
+        </div>
+      </div>
+    {/if}
   </div>
 </div>
 

@@ -8,7 +8,7 @@
   import MembersTableSkeleton from "./members-table-skeleton.svelte";
   import CreateMemberForm from "./create-member-form.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
-  import Upload from "@lucide/svelte/icons/upload";
+  import Download from "@lucide/svelte/icons/download";
   import Plus from "@lucide/svelte/icons/plus";
 
   const { data }: PageProps = $props();
@@ -20,17 +20,17 @@
   <AdminPageHeader title={$LL.admin.members.title()} description={$LL.admin.members.description()}>
     {#snippet actions()}
       {#if data.canWrite}
-        <Button onclick={() => (createSheetOpen = true)} data-testid="add-member-button">
-          <Plus class="size-4" />
-          {$LL.admin.members.addMember()}
-        </Button>
         <Button
           href={route("/[locale=locale]/admin/members/import", { locale: $locale })}
           variant="outline"
           data-testid="import-members-button"
         >
-          <Upload />
+          <Download />
           {$LL.admin.import.title()}
+        </Button>
+        <Button onclick={() => (createSheetOpen = true)} data-testid="add-member-button">
+          <Plus class="size-4" />
+          {$LL.admin.members.addMember()}
         </Button>
       {/if}
     {/snippet}
