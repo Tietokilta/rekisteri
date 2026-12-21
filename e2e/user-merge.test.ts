@@ -329,9 +329,9 @@ test.describe("User Merge Feature", () => {
         strip.locator(`tr[data-year="${year}"] td[data-column="${column}"]`);
 
       await expect(strip.getByRole("rowheader", { name: formatAcademicYear(firstYear) })).toBeVisible();
-      await expect(strip.getByRole("columnheader", { name: "Lähdetili" })).toBeVisible();
-      await expect(strip.getByRole("columnheader", { name: "Kohdetili" })).toBeVisible();
-      await expect(strip.getByRole("columnheader", { name: "Tulos" })).toBeVisible();
+      await expect(strip.getByRole("columnheader", { name: "Lähde", exact: true })).toBeVisible();
+      await expect(strip.getByRole("columnheader", { name: "Kohde", exact: true })).toBeVisible();
+      await expect(strip.getByRole("columnheader", { name: "Tulos", exact: true })).toBeVisible();
       await expect(strip.getByRole("columnheader", { name: new RegExp(secondaryUser.email) })).toBeVisible();
       await expect(strip.getByRole("columnheader", { name: new RegExp(primaryUser.email) }).first()).toBeVisible();
 

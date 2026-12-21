@@ -206,7 +206,6 @@
       onselectsource={(id) => (secondaryUser = usersById.get(id) ?? null)}
       onclearsource={() => (secondaryUser = null)}
       onswap={swapMergeUsers}
-      onselectsuggestion={openSuggestedMerge}
       onclose={closeMergeModal}
       onmerged={handleMerged}
     />
