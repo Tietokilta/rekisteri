@@ -109,7 +109,8 @@ test.describe("Admin Bulk Actions", () => {
       await expect(adminPage.getByRole("heading", { name: "Jäsenrekisteri" })).toBeVisible();
 
       // Filter by awaiting approval status
-      await adminPage.getByRole("button", { name: "Odottaa hyväksyntää" }).click();
+      await adminPage.getByTestId("status-filter").click();
+      await adminPage.getByRole("option", { name: "Odottaa hyväksyntää" }).click();
 
       // Search for our test users
       await adminPage.getByPlaceholder("Hae jäseniä").fill("bulk-approve");
@@ -150,7 +151,8 @@ test.describe("Admin Bulk Actions", () => {
       await expect(adminPage.getByText(thirdTestUser.email)).toBeHidden();
 
       // Additionally verify they appear in the "active" filter
-      await adminPage.getByRole("button", { name: "Aktiivinen" }).click();
+      await adminPage.getByTestId("status-filter").click();
+      await adminPage.getByRole("option", { name: "Aktiivinen" }).click();
       await adminPage.getByPlaceholder("Hae jäseniä").fill("bulk-approve");
       await expect(adminPage.getByText(firstTestUser.email)).toBeVisible();
       await expect(adminPage.getByText(secondTestUser.email)).toBeVisible();

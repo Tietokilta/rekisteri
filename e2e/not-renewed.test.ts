@@ -131,6 +131,7 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await waitForHydration(adminPage);
   await adminPage.getByPlaceholder("Hae jäseniä").fill(tag);
 
+  await adminPage.getByTestId("status-filter").click();
   await adminPage.getByTestId("not-renewed-filter").click();
   await expect(rowOf(emails.lapsed).getByTestId("renewal-check-badge")).toBeVisible();
   await expect(rowOf(emails.pending)).toBeVisible();
@@ -140,13 +141,16 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await expect(rowOf(emails.lapsedOtherAccount)).toBeHidden();
 
   // The year filter matches the lapsed period, though the unpaid checkout is the newer row
-  await adminPage.getByRole("button", { name: endedYear, exact: true }).click();
+  await adminPage.getByTestId("year-filter").click();
+  await adminPage.getByRole("option", { name: endedYear, exact: true }).click();
   await expect(rowOf(emails.pending)).toBeVisible();
   await expect(rowOf(emails.lapsed)).toBeVisible();
-  await adminPage.getByRole("button", { name: "Kaikki" }).first().click();
+  await adminPage.getByTestId("year-filter").click();
+  await adminPage.getByRole("option", { name: "Kaikki", exact: true }).click();
 
   // Selecting everyone also picks up the honorary and switched members, whose ended rows the dialog skips
-  await adminPage.getByRole("button", { name: "Kaikki" }).nth(2).click();
+  await adminPage.getByTestId("status-filter").click();
+  await adminPage.getByRole("option", { name: "Kaikki", exact: true }).click();
   await expect(rowOf(emails.honorary)).toBeVisible();
   await adminPage.getByTestId("select-all-checkbox").click();
 

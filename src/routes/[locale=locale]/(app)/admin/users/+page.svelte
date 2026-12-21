@@ -565,7 +565,7 @@
     <div class="mb-8" data-testid="admins-section">
       <h2 class="mb-4 text-xl font-semibold">{$LL.admin.users.adminsSection()}</h2>
       <div class="rounded-md border">
-        <Table.Root>
+        <Table.Root stickyHeader>
           <Table.Header>
             <Table.Row>
               <Table.Head class="w-[150px]">{$LL.admin.users.table.id()}</Table.Head>
@@ -660,7 +660,7 @@
   <div>
     <h2 class="mb-4 text-xl font-semibold">{$LL.admin.users.usersSection()}</h2>
     <div class="rounded-md border">
-      <Table.Root>
+      <Table.Root stickyHeader>
         <Table.Header>
           <Table.Row>
             <Table.Head class="w-[150px]">{$LL.admin.users.table.id()}</Table.Head>
