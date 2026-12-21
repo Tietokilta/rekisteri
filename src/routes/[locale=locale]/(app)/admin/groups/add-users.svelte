@@ -5,6 +5,7 @@
   import { LL } from "#lib/i18n/i18n-svelte.js";
   import * as Dialog from "#lib/components/ui/alert-dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { formatDisplayName, matchesSearchTokens } from "#lib/utils.js";
@@ -88,10 +89,9 @@
           <div class="max-h-36 overflow-y-auto rounded-md border p-2">
             {#each results ?? [] as person (person.id)}
               <label class="flex items-center gap-2 p-1 hover:bg-muted">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={checked.has(person.id)}
-                  onchange={(e) => (e.currentTarget.checked ? checked.add(person.id) : checked.delete(person.id))}
+                  onCheckedChange={(isChecked) => (isChecked ? checked.add(person.id) : checked.delete(person.id))}
                 />
                 <span class="wrap-anywhere">
                   {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>

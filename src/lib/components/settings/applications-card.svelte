@@ -50,32 +50,32 @@
             <AppWindow class="text-muted-foreground" />
           </Item.Media>
           <Item.Content>
-            <Item.Title class="flex flex-wrap items-center gap-2 font-normal">
-              <span class="font-medium text-foreground">{grant.clientName}</span>
-              <span class="font-mono text-xs text-muted-foreground">(ID: {grant.clientId})</span>
+            <Item.Title class="flex-wrap">
+              {grant.clientName}
+              <span class="font-mono text-xs font-normal text-muted-foreground">(ID: {grant.clientId})</span>
             </Item.Title>
             <Item.Description class="flex flex-col gap-2 pt-1">
               <!-- spans: the description renders as a <p>, which can't contain a <div> -->
               <span class="flex flex-wrap items-center gap-1.5">
-                <span class="mr-1 text-xs text-muted-foreground">{$LL.settings.applications.scopes()}:</span>
+                <span class="mr-1 text-xs">{$LL.settings.applications.scopes()}:</span>
                 {#each grant.grantedScopes as scope (scope)}
                   {#if scope === "openid"}
                     <Badge
                       variant="outline"
-                      class="gap-1 border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 text-[11px] text-orange-700 dark:text-orange-300"
+                      class="border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 text-[11px] text-orange-700 dark:text-orange-300"
                     >
-                      <ScopeIcon scopeId={scope} class="size-3.5 shrink-0 opacity-90" />
-                      <span>{getScopeTitle(scope)}</span>
+                      <ScopeIcon scopeId={scope} class="opacity-90" />
+                      {getScopeTitle(scope)}
                     </Badge>
                   {:else}
-                    <Badge variant="outline" class="gap-1 px-1.5 py-0.5 text-[11px]">
-                      <ScopeIcon scopeId={scope} class="size-3.5 shrink-0 opacity-80" />
-                      <span>{getScopeTitle(scope)}</span>
+                    <Badge variant="outline" class="px-1.5 py-0.5 text-[11px]">
+                      <ScopeIcon scopeId={scope} class="opacity-80" />
+                      {getScopeTitle(scope)}
                     </Badge>
                   {/if}
                 {/each}
               </span>
-              <span class="flex items-center gap-1 text-xs text-muted-foreground">
+              <span class="flex items-center gap-1 text-xs">
                 <Clock class="size-3" />
                 {$LL.settings.applications.grantedOn()}: {formatDate(grant.createdAt)}
               </span>
@@ -98,8 +98,8 @@
                 class="text-destructive hover:bg-destructive/10 hover:text-destructive"
                 disabled={!!revokeForm.pending}
               >
-                <ShieldOff class="size-4" />
-                <span>{$LL.settings.applications.revoke()}</span>
+                <ShieldOff />
+                {$LL.settings.applications.revoke()}
               </Button>
             </form>
           </Item.Actions>

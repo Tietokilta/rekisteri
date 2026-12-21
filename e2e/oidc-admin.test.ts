@@ -176,7 +176,7 @@ test("restrict sign-in independently of group sharing and recheck pending consen
   const board = dialog.getByRole("checkbox", { name: /Hallitus hallitus/ });
   await board.check();
   await save.click();
-  await expect(row).toContainText("Hallitus");
+  await expect(row).toContainText("hallitus");
   const callback = await waitForCallbackUrl(pending.page, () => allow.click());
   expect(callback.searchParams.get("error")).toBe("access_denied");
   await isolatedPage.goto(authorizeUrl(clientId));
@@ -190,7 +190,7 @@ test("restrict sign-in independently of group sharing and recheck pending consen
   await expect(save).toBeDisabled();
   await requireGroup.click();
   await save.click();
-  await expect(row).not.toContainText("Hallitus");
+  await expect(row).not.toContainText("hallitus");
   await isolatedPage.reload();
   await expect(isolatedPage.getByRole("button", { name: ALLOW_BUTTON })).toBeVisible();
 });
@@ -212,6 +212,23 @@ test("a stale application edit cannot reopen group-restricted sign-in", async ({
   await expect(dialog.getByText(/settings changed/)).toBeVisible();
   const client = await db.query.oidcClient.findFirst({ where: { clientId } });
   expect(client?.requiredGroupIds).toEqual([group.id]);
+});
+
+test("clicking outside dismisses the create and edit application modals", async ({ adminPage, createOidcClient }) => {
+  const { clientId } = await createOidcClient();
+  await adminPage.goto("/en/admin/applications");
+  await waitForHydration(adminPage);
+  const dialog = adminPage.getByRole("alertdialog");
+
+  await adminPage.getByRole("button", { name: "New application" }).click();
+  await expect(dialog).toBeVisible();
+  await adminPage.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+
+  await adminPage.getByTestId(`oidc-client-row-${clientId}`).getByTitle("Edit").click();
+  await expect(dialog).toBeVisible();
+  await adminPage.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
 });
 
 test("readonly admins can inspect endpoints but cannot manage applications", async ({

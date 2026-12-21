@@ -104,7 +104,34 @@
 </script>
 
 {#snippet newApplication()}
-  <Button type="button" onclick={() => (showCreateOidcModal = true)}>{oidcAdmin.newClient()}</Button>
+  <Button onclick={() => (showCreateOidcModal = true)}>{oidcAdmin.newClient()}</Button>
+{/snippet}
+
+{#snippet secretDisplay(secret: string, onDone: () => void)}
+  <AlertDialog.Header>
+    <AlertDialog.Title class="flex items-center gap-2 text-green-700 dark:text-green-400">
+      <Key class="size-5" />
+      {oidcAdmin.secret.newTitle()}
+    </AlertDialog.Title>
+    <AlertDialog.Description class="pt-2 text-xs leading-relaxed">
+      {oidcAdmin.secret.newDescription()}
+    </AlertDialog.Description>
+  </AlertDialog.Header>
+
+  <div class="flex items-center gap-2">
+    <code class="flex-1 rounded border bg-background px-3 py-1.5 text-xs font-semibold break-all select-all">
+      {secret}
+    </code>
+    <Button variant="outline" size="sm" onclick={() => copyToClipboard(secret)}>
+      <Copy class="size-3.5" />
+    </Button>
+  </div>
+
+  <AlertDialog.Footer>
+    <Button size="sm" onclick={onDone}>
+      {$LL.common.done()}
+    </Button>
+  </AlertDialog.Footer>
 {/snippet}
 
 <main class="container mx-auto max-w-[1400px] px-4 py-6">
@@ -113,9 +140,20 @@
       {#each data.groups.filter((group) => !group.archivedAt || selected.includes(group.id)) as group (group.id)}
         <label class="flex min-h-10 items-center gap-2 px-3 py-1 text-sm hover:bg-muted/50">
           {#if signIn}
-            <input type="checkbox" name={fieldName} value={group.id} bind:group={required} />
+            <Checkbox
+              name={fieldName}
+              value={group.id}
+              checked={required.includes(group.id)}
+              onCheckedChange={(checked) => {
+                required = checked
+                  ? required.includes(group.id)
+                    ? required
+                    : [...required, group.id]
+                  : required.filter((id) => id !== group.id);
+              }}
+            />
           {:else}
-            <input type="checkbox" name={fieldName} value={group.id} checked={selected.includes(group.id)} />
+            <Checkbox name={fieldName} value={group.id} checked={selected.includes(group.id)} />
           {/if}
           <span class="min-w-0 wrap-anywhere">
             {group.displayName} <code class="text-xs text-muted-foreground">{group.slug}</code>
@@ -123,7 +161,7 @@
           {#if group.archivedAt}<Badge variant="secondary">{$LL.admin.groups.archived()}</Badge>{/if}
         </label>
       {:else}
-        <p class="p-3 text-sm">{$LL.admin.groups.empty()}</p>
+        <p class="p-3 text-sm text-muted-foreground">{$LL.admin.groups.empty()}</p>
       {/each}
     </div>
   {/snippet}
@@ -136,14 +174,14 @@
   )}
     <fieldset class="space-y-2 text-sm">
       <legend class="font-medium">{oidcAdmin.form.signInRules()}</legend>
-      <label class="flex items-start gap-2 text-xs">
+      <label class="flex items-start gap-2">
         <Checkbox name={membersName} checked={membersOnly} class="mt-0.5" />
         <span>
-          <span class="font-medium text-foreground">{oidcAdmin.form.membersOnly()}</span>
-          <span class="block text-muted-foreground">{oidcAdmin.form.membersOnlyDescription()}</span>
+          <span class="font-medium">{oidcAdmin.form.membersOnly()}</span>
+          <span class="block text-xs text-muted-foreground">{oidcAdmin.form.membersOnlyDescription()}</span>
         </span>
       </label>
-      <label class="flex items-center gap-2 text-xs font-medium">
+      <label class="flex items-center gap-2 font-medium">
         <Checkbox name={restrictName} bind:checked={restrictGroups} />
         {oidcAdmin.form.requireGroup()}
       </label>
@@ -155,7 +193,7 @@
   {/snippet}
   <AdminPageHeader title={oidcAdmin.title()} description={oidcAdmin.description()}>
     {#snippet actions()}
-      <Button type="button" variant="outline" onclick={() => (showInfoModal = true)}>
+      <Button variant="outline" onclick={() => (showInfoModal = true)}>
         {oidcAdmin.endpoints.button()}
       </Button>
       {#if data.canWrite && sortedOidcClients.length}
@@ -163,411 +201,396 @@
       {/if}
     {/snippet}
   </AdminPageHeader>
-  <div class={sortedOidcClients.length ? "rounded-xl border border-border/60 bg-card p-5 shadow-xs" : undefined}>
-    <!-- Create New Application Form / Popup Modal -->
-    <AlertDialog.Root open={showCreateOidcModal} onOpenChange={(open) => (showCreateOidcModal = open)}>
-      <AlertDialog.Content class="max-h-[85vh] overflow-y-auto p-6 sm:max-w-2xl">
-        {#key showCreateOidcModal}
-          {#if showCreateOidcModal}
-            <form
-              {...createOidcClient.preflight(createOidcClientSchema).enhance(async ({ submit }) => {
-                await submit();
-                if (!createOidcClient.result?.success) {
-                  return;
-                }
-
-                if (createOidcClient.result.clientSecret) {
-                  newCreatedSecret = createOidcClient.result.clientSecret;
-                }
-                showCreateOidcModal = false;
-                await refreshAll();
-                toast.success(oidcAdmin.toast.createSuccess());
-              })}
-              {@attach resetCreateForm}
-              class="space-y-4"
-            >
-              <div class="flex items-center justify-between border-b border-border/60 pb-3">
-                <AlertDialog.Title class="text-base font-semibold text-foreground">
-                  {oidcAdmin.form.createTitle()}
-                </AlertDialog.Title>
-                <div class="flex items-center gap-2">
-                  <Button type="button" variant="outline" size="sm" onclick={() => (showCreateOidcModal = false)}>
-                    {$LL.common.cancel()}
-                  </Button>
-                  <Button type="submit" size="sm" disabled={missingSelection || !!createOidcClient.pending}>
-                    {$LL.common.create()}
-                  </Button>
-                </div>
-              </div>
-
-              <div>
-                <label for="create-app-name" class="block text-xs font-medium text-foreground">
-                  {oidcAdmin.form.applicationName()}
-                </label>
-                <Input
-                  type="text"
-                  id="create-app-name"
-                  name={createOidcClient.fields.name.as("text").name}
-                  placeholder={oidcAdmin.form.applicationNamePlaceholder()}
-                  class="mt-1"
-                  required
-                />
-                {#if createOidcClient.fields.name.issues()?.length}
-                  <p class="mt-1 text-xs text-destructive">{createOidcClient.fields.name.issues()?.[0]?.message}</p>
-                {/if}
-              </div>
-
-              <div>
-                <label for="create-redirect-uris" class="block text-xs font-medium text-foreground">
-                  {oidcAdmin.redirectUris()}
-                  {$LL.common.onePerLine()}
-                </label>
-                <textarea
-                  id="create-redirect-uris"
-                  name={createOidcClient.fields.redirectUris.as("text").name}
-                  rows={3}
-                  placeholder={oidcAdmin.form.redirectUrisPlaceholder()}
-                  class="mt-1 flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  required></textarea>
-                {#if createOidcClient.fields.redirectUris.issues()?.length}
-                  <p class="mt-1 text-xs text-destructive">
-                    {createOidcClient.fields.redirectUris.issues()?.[0]?.message}
-                  </p>
-                {/if}
-              </div>
-
-              {@render signInRules(
-                createOidcClient.fields.requireActiveMembership.as("checkbox").name,
-                createOidcClient.fields.restrictGroups.as("checkbox").name,
-                createOidcClient.fields.requiredGroupIds.as("checkbox", "group").name,
-                false,
-                [],
-              )}
-
-              <!-- Configurable Scopes Section -->
-              <OidcClientConfig
-                bind:scopes={createAllowedScopes}
-                claimsName={createOidcClient.fields.idTokenClaims.as("checkbox", "openid").name}
-                testIdPrefix="scope_category_create"
-              />
-              {#if createAllowedScopes.includes("groups")}
-                <fieldset class="space-y-2">
-                  <legend class="text-sm font-medium">{oidcAdmin.form.shareGroups()}</legend>
-                  {@render groupList(createOidcClient.fields.sharedGroupIds.as("checkbox", "group").name, [])}
-                </fieldset>
-              {/if}
-            </form>
-          {/if}
-        {/key}
-      </AlertDialog.Content>
-    </AlertDialog.Root>
-
-    <!-- Edit Application Form / Popup Modal -->
-    <AlertDialog.Root
-      open={!!editingOidcClient}
-      onOpenChange={(open) => {
-        if (!open) editingOidcClient = null;
-      }}
-    >
-      {#if editingOidcClient}
-        <AlertDialog.Content class="max-h-[85vh] overflow-y-auto p-6 sm:max-w-2xl">
+  <!-- Create New Application Form / Popup Modal -->
+  <AlertDialog.Root open={showCreateOidcModal} onOpenChange={(open) => (showCreateOidcModal = open)}>
+    <AlertDialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      {#key showCreateOidcModal}
+        {#if showCreateOidcModal}
           <form
-            {...updateOidcClient.preflight(updateOidcClientSchema).enhance(async ({ submit }) => {
+            {...createOidcClient.preflight(createOidcClientSchema).enhance(async ({ submit }) => {
               await submit();
-              if (!updateOidcClient.result?.success) {
+              if (!createOidcClient.result?.success) {
                 return;
               }
 
-              editingOidcClient = null;
+              if (createOidcClient.result.clientSecret) {
+                newCreatedSecret = createOidcClient.result.clientSecret;
+              }
+              showCreateOidcModal = false;
               await refreshAll();
-              toast.success(oidcAdmin.toast.updateSuccess());
+              toast.success(oidcAdmin.toast.createSuccess());
             })}
+            {@attach resetCreateForm}
             class="space-y-4"
           >
-            <input {...updateOidcClient.fields.id.as("hidden", editingOidcClient.id)} />
-            <input {...updateOidcClient.fields.version.as("hidden", editingOidcClient.version)} />
-            {#each updateOidcClient.fields.issues() ?? [] as issue, i (i)}
-              <p class="text-sm text-destructive">{issue.message}</p>
-            {/each}
-
             <div class="flex items-center justify-between border-b border-border/60 pb-3">
-              <AlertDialog.Title class="text-base font-semibold text-foreground">
-                {oidcAdmin.form.editTitle({ name: editingOidcClient.name })}
+              <AlertDialog.Title class="text-base">
+                {oidcAdmin.form.createTitle()}
               </AlertDialog.Title>
               <div class="flex items-center gap-2">
-                <Button type="button" variant="outline" size="sm" onclick={() => (editingOidcClient = null)}>
+                <Button variant="outline" size="sm" onclick={() => (showCreateOidcModal = false)}>
                   {$LL.common.cancel()}
                 </Button>
-                <Button type="submit" size="sm" disabled={missingSelection || !!updateOidcClient.pending}>
-                  {$LL.common.save()}
+                <Button type="submit" size="sm" disabled={missingSelection || !!createOidcClient.pending}>
+                  {$LL.common.create()}
                 </Button>
               </div>
             </div>
 
             <div>
-              <label for="edit-name" class="text-xs font-medium text-foreground">
+              <label for="create-app-name" class="block text-sm font-medium">
                 {oidcAdmin.form.applicationName()}
               </label>
               <Input
-                id="edit-name"
-                name={updateOidcClient.fields.name.as("text").name}
                 type="text"
-                bind:value={editingOidcClient.name}
-                required
+                id="create-app-name"
+                name={createOidcClient.fields.name.as("text").name}
+                placeholder={oidcAdmin.form.applicationNamePlaceholder()}
                 class="mt-1"
+                required
               />
+              {#if createOidcClient.fields.name.issues()?.length}
+                <p class="mt-1 text-xs text-destructive">{createOidcClient.fields.name.issues()?.[0]?.message}</p>
+              {/if}
             </div>
 
             <div>
-              <label for="edit-redirect-uris" class="text-xs font-medium text-foreground">
+              <label for="create-redirect-uris" class="block text-sm font-medium">
                 {oidcAdmin.redirectUris()}
                 {$LL.common.onePerLine()}
               </label>
               <textarea
-                id="edit-redirect-uris"
-                name={updateOidcClient.fields.redirectUris.as("text").name}
+                id="create-redirect-uris"
+                name={createOidcClient.fields.redirectUris.as("text").name}
                 rows={3}
-                bind:value={editingOidcClient.redirectUris}
+                placeholder={oidcAdmin.form.redirectUrisPlaceholder()}
                 class="mt-1 flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 required></textarea>
-              {#if updateOidcClient.fields.redirectUris.issues()?.length}
+              {#if createOidcClient.fields.redirectUris.issues()?.length}
                 <p class="mt-1 text-xs text-destructive">
-                  {updateOidcClient.fields.redirectUris.issues()?.[0]?.message}
+                  {createOidcClient.fields.redirectUris.issues()?.[0]?.message}
                 </p>
               {/if}
             </div>
 
             {@render signInRules(
-              updateOidcClient.fields.requireActiveMembership.as("checkbox").name,
-              updateOidcClient.fields.restrictGroups.as("checkbox").name,
-              updateOidcClient.fields.requiredGroupIds.as("checkbox", "group").name,
-              editingOidcClient.requireActiveMembership,
-              editingOidcClient.requiredGroupIds ?? [],
+              createOidcClient.fields.requireActiveMembership.as("checkbox").name,
+              createOidcClient.fields.restrictGroups.as("checkbox").name,
+              createOidcClient.fields.requiredGroupIds.as("checkbox", "group").name,
+              false,
+              [],
             )}
 
             <!-- Configurable Scopes Section -->
             <OidcClientConfig
-              bind:scopes={editingOidcClient.scopes}
-              claimsName={updateOidcClient.fields.idTokenClaims.as("checkbox", "openid").name}
-              testIdPrefix="scope_category_edit"
+              bind:scopes={createAllowedScopes}
+              claimsName={createOidcClient.fields.idTokenClaims.as("checkbox", "openid").name}
+              testIdPrefix="scope_category_create"
             />
-            {#if editingOidcClient.scopes.includes("groups")}
+            {#if createAllowedScopes.includes("groups")}
               <fieldset class="space-y-2">
                 <legend class="text-sm font-medium">{oidcAdmin.form.shareGroups()}</legend>
-                {@render groupList(
-                  updateOidcClient.fields.sharedGroupIds.as("checkbox", "group").name,
-                  editingOidcClient.sharedGroupIds,
-                )}
+                {@render groupList(createOidcClient.fields.sharedGroupIds.as("checkbox", "group").name, [])}
               </fieldset>
             {/if}
           </form>
-        </AlertDialog.Content>
-      {/if}
-    </AlertDialog.Root>
+        {/if}
+      {/key}
+    </AlertDialog.Content>
+  </AlertDialog.Root>
 
-    <!-- Registered Clients List -->
-    <div class="space-y-3">
-      {#each sortedOidcClients as client (client.clientId)}
-        <div
-          class="rounded-xl border border-border bg-card p-4 transition-all hover:border-border/80"
-          data-testid={`oidc-client-row-${client.clientId}`}
+  <!-- Edit Application Form / Popup Modal -->
+  <AlertDialog.Root
+    open={!!editingOidcClient}
+    onOpenChange={(open) => {
+      if (!open) editingOidcClient = null;
+    }}
+  >
+    {#if editingOidcClient}
+      <AlertDialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <form
+          {...updateOidcClient.preflight(updateOidcClientSchema).enhance(async ({ submit }) => {
+            await submit();
+            if (!updateOidcClient.result?.success) {
+              return;
+            }
+
+            editingOidcClient = null;
+            await refreshAll();
+            toast.success(oidcAdmin.toast.updateSuccess());
+          })}
+          class="space-y-4"
         >
-          <div class="flex flex-col">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="flex flex-wrap gap-3">
-                <h2 class="font-semibold text-foreground">{client.name}</h2>
-                <div class="flex flex-wrap items-center gap-1.5">
+          <input {...updateOidcClient.fields.id.as("hidden", editingOidcClient.id)} />
+          <input {...updateOidcClient.fields.version.as("hidden", editingOidcClient.version)} />
+          {#each updateOidcClient.fields.issues() ?? [] as issue, i (i)}
+            <p class="text-xs text-destructive">{issue.message}</p>
+          {/each}
+
+          <div class="flex items-center justify-between border-b border-border/60 pb-3">
+            <AlertDialog.Title class="text-base">
+              {oidcAdmin.form.editTitle({ name: editingOidcClient.name })}
+            </AlertDialog.Title>
+            <div class="flex items-center gap-2">
+              <Button variant="outline" size="sm" onclick={() => (editingOidcClient = null)}>
+                {$LL.common.cancel()}
+              </Button>
+              <Button type="submit" size="sm" disabled={missingSelection || !!updateOidcClient.pending}>
+                {$LL.common.save()}
+              </Button>
+            </div>
+          </div>
+
+          <div>
+            <label for="edit-name" class="block text-sm font-medium">
+              {oidcAdmin.form.applicationName()}
+            </label>
+            <Input
+              id="edit-name"
+              name={updateOidcClient.fields.name.as("text").name}
+              type="text"
+              bind:value={editingOidcClient.name}
+              required
+              class="mt-1"
+            />
+          </div>
+
+          <div>
+            <label for="edit-redirect-uris" class="block text-sm font-medium">
+              {oidcAdmin.redirectUris()}
+              {$LL.common.onePerLine()}
+            </label>
+            <textarea
+              id="edit-redirect-uris"
+              name={updateOidcClient.fields.redirectUris.as("text").name}
+              rows={3}
+              bind:value={editingOidcClient.redirectUris}
+              class="mt-1 flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              required></textarea>
+            {#if updateOidcClient.fields.redirectUris.issues()?.length}
+              <p class="mt-1 text-xs text-destructive">
+                {updateOidcClient.fields.redirectUris.issues()?.[0]?.message}
+              </p>
+            {/if}
+          </div>
+
+          {@render signInRules(
+            updateOidcClient.fields.requireActiveMembership.as("checkbox").name,
+            updateOidcClient.fields.restrictGroups.as("checkbox").name,
+            updateOidcClient.fields.requiredGroupIds.as("checkbox", "group").name,
+            editingOidcClient.requireActiveMembership,
+            editingOidcClient.requiredGroupIds ?? [],
+          )}
+
+          <!-- Configurable Scopes Section -->
+          <OidcClientConfig
+            bind:scopes={editingOidcClient.scopes}
+            claimsName={updateOidcClient.fields.idTokenClaims.as("checkbox", "openid").name}
+            testIdPrefix="scope_category_edit"
+          />
+          {#if editingOidcClient.scopes.includes("groups")}
+            <fieldset class="space-y-2">
+              <legend class="text-sm font-medium">{oidcAdmin.form.shareGroups()}</legend>
+              {@render groupList(
+                updateOidcClient.fields.sharedGroupIds.as("checkbox", "group").name,
+                editingOidcClient.sharedGroupIds,
+              )}
+            </fieldset>
+          {/if}
+        </form>
+      </AlertDialog.Content>
+    {/if}
+  </AlertDialog.Root>
+
+  <!-- Registered Clients List -->
+  <div class="space-y-3">
+    {#each sortedOidcClients as client (client.clientId)}
+      <div
+        class="rounded-xl border bg-card p-4 transition-all hover:border-border/80"
+        data-testid={`oidc-client-row-${client.clientId}`}
+      >
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="flex flex-wrap gap-3">
+            <h2 class="font-semibold">{client.name}</h2>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Badge
+                variant="outline"
+                class="border-blue-500/30 bg-blue-500/10 font-mono text-[10px] text-blue-700 dark:text-blue-300"
+              >
+                <Binary />
+                {client.type}
+              </Badge>
+              {#if client.requireActiveMembership}
+                <Badge variant="outline" class="text-[10px]">{oidcAdmin.form.membersOnly()}</Badge>
+              {/if}
+
+              <ArrowRight class="size-3 shrink-0 text-muted-foreground/70" />
+
+              <Badge variant="outline" class="border-primary/30 bg-primary/10 font-mono text-[10px] text-primary">
+                <IdCardLanyard />
+                id_token
+              </Badge>
+
+              {#if client.scopes.includes("offline_access")}
+                <Badge variant="outline" class="border-primary/30 bg-primary/10 font-mono text-[10px] text-primary">
+                  <CloudSync />
+                  refresh_token
+                </Badge>
+              {/if}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              title={oidcAdmin.secret.regenerate()}
+              onclick={() => {
+                regeneratedSecret = null;
+                regeneratingClient = { id: client.clientId, name: client.name };
+              }}
+              disabled={!data.canWrite}
+            >
+              <RotateCcwKey class="size-3.5" />
+              <span class="sr-only">{oidcAdmin.secret.regenerate()}</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onclick={() => {
+                required = [...(client.requiredGroupIds ?? [])];
+                restrictGroups = client.requiredGroupIds !== null;
+                editingOidcClient = {
+                  version: client.updatedAt.toISOString(),
+                  requiredGroupIds: client.requiredGroupIds,
+                  id: client.clientId,
+                  name: client.name,
+                  redirectUris: client.redirectUris.join("\n"),
+                  scopes: [...client.scopes],
+                  sharedGroupIds: client.sharedGroupIds,
+                  requireActiveMembership: client.requireActiveMembership,
+                };
+              }}
+              disabled={!data.canWrite}
+              title={$LL.common.edit()}
+            >
+              <Edit3 class="size-3.5" />
+              <span class="sr-only">{$LL.common.edit()}</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onclick={() => (deletingClient = { id: client.clientId, name: client.name })}
+              disabled={!data.canWrite}
+              class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              title={$LL.common.delete()}
+            >
+              <Trash2 class="size-3.5" />
+              <span class="sr-only">{$LL.common.delete()}</span>
+            </Button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="space-y-1">
+            <p class="text-[11px] font-medium text-muted-foreground">{oidcAdmin.clientId()}</p>
+            <div
+              class="flex w-fit items-center gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-1 font-mono text-xs"
+            >
+              <span>{client.clientId}</span>
+              <button
+                type="button"
+                onclick={() => copyToClipboard(client.clientId)}
+                class="text-muted-foreground hover:text-foreground"
+              >
+                <Copy class="size-3" />
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <p class="text-[11px] font-medium text-muted-foreground">{oidcAdmin.claims()}</p>
+            <div class="flex flex-wrap gap-1">
+              {#each getClaimsForScopes(client.scopes) as claimKey (claimKey)}
+                {#if OPENID_CLAIM_KEYS.has(claimKey)}
                   <Badge
-                    variant="outline"
-                    class="gap-1 border-blue-500/30 bg-blue-500/10 font-mono text-[10px] text-blue-700 dark:text-blue-300"
+                    variant="secondary"
+                    class="bg-orange-500/15 px-1.5 py-0.5 font-mono text-[10px] text-orange-700 dark:text-orange-300"
                   >
-                    <Binary class="size-3" />
-                    <span>{client.type}</span>
+                    {claimKey}
                   </Badge>
-                  {#if client.requireActiveMembership}
-                    <Badge variant="outline" class="text-[10px]">{oidcAdmin.form.membersOnly()}</Badge>
-                  {/if}
-
-                  <ArrowRight class="size-3 shrink-0 text-muted-foreground/70" />
-
-                  <Badge
-                    variant="outline"
-                    class="gap-1 border-primary/30 bg-primary/10 font-mono text-[10px] text-primary"
-                  >
-                    <IdCardLanyard class="size-3" />
-                    <span>id_token</span>
+                {:else}
+                  <Badge variant="secondary" class="bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] text-primary">
+                    {claimKey}
                   </Badge>
+                {/if}
+              {/each}
+            </div>
+          </div>
 
-                  {#if client.scopes?.includes("offline_access")}
-                    <Badge
-                      variant="outline"
-                      class="gap-1 border-primary/30 bg-primary/10 font-mono text-[10px] text-primary"
-                    >
-                      <CloudSync class="size-3" />
-                      <span>refresh_token</span>
-                    </Badge>
-                  {/if}
-                </div>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  title={oidcAdmin.secret.regenerate()}
-                  onclick={() => {
-                    regeneratedSecret = null;
-                    regeneratingClient = { id: client.clientId, name: client.name };
-                  }}
-                  disabled={!data.canWrite}
-                  class="h-8"
-                >
-                  <RotateCcwKey class="size-3.5" />
-                  <span class="sr-only">{oidcAdmin.secret.regenerate()}</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onclick={() => {
-                    required = [...(client.requiredGroupIds ?? [])];
-                    restrictGroups = client.requiredGroupIds !== null;
-                    editingOidcClient = {
-                      version: client.updatedAt.toISOString(),
-                      requiredGroupIds: client.requiredGroupIds,
-                      id: client.clientId,
-                      name: client.name,
-                      redirectUris: client.redirectUris.join("\n"),
-                      scopes: [...client.scopes],
-                      sharedGroupIds: client.sharedGroupIds,
-                      requireActiveMembership: client.requireActiveMembership,
-                    };
-                  }}
-                  disabled={!data.canWrite}
-                  class="h-8"
-                  title={$LL.common.edit()}
-                >
-                  <Edit3 class="size-3.5" />
-                  <span class="sr-only">{$LL.common.edit()}</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onclick={() => (deletingClient = { id: client.clientId, name: client.name })}
-                  disabled={!data.canWrite}
-                  class="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  title={$LL.common.delete()}
-                >
-                  <Trash2 class="size-3.5" />
-                  <span class="sr-only">{$LL.common.delete()}</span>
-                </Button>
+          {#if client.requiredGroupIds}
+            <div class="space-y-1">
+              <p class="text-[11px] font-medium text-muted-foreground">{oidcAdmin.form.selectedGroups()}</p>
+              <div class="flex flex-wrap gap-1">
+                {#each data.groups.filter((group) => client.requiredGroupIds?.includes(group.id)) as group (group.id)}
+                  <Badge variant="secondary" class="px-1.5 py-0.5 font-mono text-[10px]">
+                    {group.slug}{group.archivedAt ? " (" + $LL.admin.groups.archived() + ")" : ""}
+                  </Badge>
+                {/each}
               </div>
             </div>
-
-            <div class="space-y-2">
-              <div>
-                <p class="text-[11px] font-medium text-muted-foreground">{oidcAdmin.clientId()}</p>
-                <div class="flex flex-wrap items-center text-xs text-muted-foreground">
+          {/if}
+          {#if client.scopes.includes("groups")}
+            <div class="space-y-1">
+              <p class="text-[11px] font-medium text-muted-foreground">{$LL.nav.admin.groups()}</p>
+              <div class="flex flex-wrap gap-1">
+                {#each data.groups.filter((group) => client.sharedGroupIds.includes(group.id)) as group (group.id)}
+                  <Badge variant="secondary" class="px-1.5 py-0.5 font-mono text-[10px]">
+                    {group.slug}{group.archivedAt ? " (" + $LL.admin.groups.archived() + ")" : ""}
+                  </Badge>
+                {:else}
+                  <span class="font-mono text-[10px] text-muted-foreground">—</span>
+                {/each}
+              </div>
+            </div>
+          {/if}
+          {#if client.type === "authorization_code" && client.redirectUris.length > 0}
+            <div class="space-y-1">
+              <p class="text-[11px] font-medium text-muted-foreground">{oidcAdmin.redirectUris()}</p>
+              <div class="flex flex-wrap gap-1.5">
+                {#each client.redirectUris as uri, idx (`uri-${uri}-${idx}`)}
                   <div
                     class="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-1 font-mono text-xs"
                   >
-                    <span class="text-foreground">{client.clientId}</span>
+                    <span class="break-all">{uri}</span>
                     <button
                       type="button"
-                      onclick={() => copyToClipboard(client.clientId)}
-                      class="hover:text-foreground"
+                      onclick={() => copyToClipboard(uri)}
+                      title={$LL.common.copyUri()}
+                      class="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
                     >
                       <Copy class="size-3" />
                     </button>
                   </div>
-                </div>
+                {/each}
               </div>
-
-              <div>
-                <div class="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                  <span>{oidcAdmin.claims()}</span>
-                </div>
-                <div class="mt-1.5 flex flex-wrap gap-1">
-                  {#each getClaimsForScopes(client.scopes) as claimKey (claimKey)}
-                    {#if OPENID_CLAIM_KEYS.has(claimKey)}
-                      <Badge
-                        variant="secondary"
-                        class="bg-orange-500/15 px-1.5 py-0.5 font-mono text-[10px] text-orange-700 dark:text-orange-300"
-                      >
-                        {claimKey}
-                      </Badge>
-                    {:else}
-                      <Badge variant="secondary" class="bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] text-primary">
-                        {claimKey}
-                      </Badge>
-                    {/if}
-                  {/each}
-                </div>
-              </div>
-
-              {#if client.requiredGroupIds}
-                <div class="flex flex-wrap gap-1 text-xs">
-                  <span class="text-muted-foreground">{oidcAdmin.form.selectedGroups()}</span>
-                  {#each data.groups.filter((group) => client.requiredGroupIds?.includes(group.id)) as group (group.id)}
-                    <Badge variant="secondary">
-                      {group.displayName}{group.archivedAt ? " (" + $LL.admin.groups.archived() + ")" : ""}
-                    </Badge>
-                  {/each}
-                </div>
-              {/if}
-              {#if client.scopes.includes("groups")}
-                <div class="flex flex-wrap gap-1 text-xs">
-                  <span class="text-muted-foreground">{$LL.nav.admin.groups()}</span>
-                  {#each data.groups.filter((group) => client.sharedGroupIds.includes(group.id)) as group (group.id)}
-                    <Badge variant="secondary">
-                      {group.displayName}{group.archivedAt ? " (" + $LL.admin.groups.archived() + ")" : ""}
-                    </Badge>
-                  {:else}
-                    <span>—</span>
-                  {/each}
-                </div>
-              {/if}
-              {#if client.type === "authorization_code" && client.redirectUris.length > 0}
-                <div>
-                  <p class="text-[11px] font-medium text-muted-foreground">{oidcAdmin.redirectUris()}:</p>
-                  <div class="mt-1 flex flex-wrap gap-1.5">
-                    {#each client.redirectUris as uri, idx (`uri-${uri}-${idx}`)}
-                      <div
-                        class="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-1 font-mono text-xs"
-                      >
-                        <span class="break-all text-foreground">{uri}</span>
-                        <button
-                          type="button"
-                          onclick={() => copyToClipboard(uri)}
-                          title={$LL.common.copyUri()}
-                          class="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                          <Copy class="size-3" />
-                        </button>
-                      </div>
-                    {/each}
-                  </div>
-                </div>
-              {/if}
             </div>
-          </div>
-        </div>
-      {:else}
-        <Empty.Root class="border">
-          <Empty.Header>
-            <Empty.Media variant="icon"><AppWindow /></Empty.Media>
-            <Empty.Title>{oidcAdmin.emptyState()}</Empty.Title>
-          </Empty.Header>
-          {#if data.canWrite}
-            <Empty.Content>{@render newApplication()}</Empty.Content>
           {/if}
-        </Empty.Root>
-      {/each}
-    </div>
+        </div>
+      </div>
+    {:else}
+      <Empty.Root class="border">
+        <Empty.Header>
+          <Empty.Media variant="icon"><AppWindow /></Empty.Media>
+          <Empty.Title>{oidcAdmin.emptyState()}</Empty.Title>
+        </Empty.Header>
+        {#if data.canWrite}
+          <Empty.Content>{@render newApplication()}</Empty.Content>
+        {/if}
+      </Empty.Root>
+    {/each}
   </div>
 </main>
 
@@ -587,7 +610,7 @@
         <AlertDialog.Header>
           <AlertDialog.Title class="flex items-center gap-2">
             <RotateCcwKey class="size-5 text-amber-500" />
-            <span>{oidcAdmin.secret.regenerateTitle()}</span>
+            {oidcAdmin.secret.regenerateTitle()}
           </AlertDialog.Title>
           <AlertDialog.Description class="text-xs leading-relaxed">
             <p class="mb-2 text-sm font-medium text-amber-500">{regeneratingClient.name}</p>
@@ -616,9 +639,8 @@
           <input
             {...regenerateOidcClientSecret.for(regeneratingClient.id).fields.id.as("hidden", regeneratingClient.id)}
           />
-          <AlertDialog.Footer class="flex justify-end gap-2">
+          <AlertDialog.Footer>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onclick={() => {
@@ -636,51 +658,15 @@
               class="bg-amber-500 hover:bg-amber-500/90"
             >
               <RotateCcwKey class="mr-1 size-3.5" />
-              <span>{oidcAdmin.secret.regenerate()}</span>
+              {oidcAdmin.secret.regenerate()}
             </Button>
           </AlertDialog.Footer>
         </form>
       {:else}
-        <!-- New Secret Display Step -->
-        <AlertDialog.Header>
-          <AlertDialog.Title class="flex items-center gap-2 text-green-700 dark:text-green-400">
-            <Key class="size-5" />
-            <span>{oidcAdmin.secret.newTitle()}</span>
-          </AlertDialog.Title>
-          <AlertDialog.Description class="pt-2 text-xs leading-relaxed">
-            {oidcAdmin.secret.newDescription()}
-          </AlertDialog.Description>
-        </AlertDialog.Header>
-
-        <div class="flex items-center gap-2">
-          <code
-            class="flex-1 rounded border border-border bg-background px-3 py-1.5 font-mono text-xs font-semibold break-all text-foreground select-all"
-          >
-            {regeneratedSecret}
-          </code>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onclick={() => regeneratedSecret && copyToClipboard(regeneratedSecret)}
-            class="h-8 shrink-0 gap-1.5 px-2.5"
-          >
-            <Copy class="size-3.5" />
-          </Button>
-        </div>
-
-        <AlertDialog.Footer class="flex justify-end">
-          <Button
-            type="button"
-            size="sm"
-            onclick={() => {
-              regeneratingClient = null;
-              regeneratedSecret = null;
-            }}
-          >
-            {$LL.common.done()}
-          </Button>
-        </AlertDialog.Footer>
+        {@render secretDisplay(regeneratedSecret, () => {
+          regeneratingClient = null;
+          regeneratedSecret = null;
+        })}
       {/if}
     </AlertDialog.Content>
   {/if}
@@ -695,44 +681,7 @@
 >
   {#if newCreatedSecret}
     <AlertDialog.Content class="sm:max-w-md">
-      <AlertDialog.Header>
-        <AlertDialog.Title class="flex items-center gap-2 text-green-700 dark:text-green-400">
-          <Key class="size-5" />
-          <span>{oidcAdmin.secret.newTitle()}</span>
-        </AlertDialog.Title>
-        <AlertDialog.Description class="pt-2 text-xs leading-relaxed">
-          {oidcAdmin.secret.newDescription()}
-        </AlertDialog.Description>
-      </AlertDialog.Header>
-
-      <div class="flex items-center gap-2">
-        <code
-          class="flex-1 rounded border border-border bg-background px-3 py-1.5 font-mono text-xs font-semibold break-all text-foreground select-all"
-        >
-          {newCreatedSecret}
-        </code>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onclick={() => newCreatedSecret && copyToClipboard(newCreatedSecret)}
-          class="h-8 shrink-0 gap-1.5 px-2.5"
-        >
-          <Copy class="size-3.5" />
-        </Button>
-      </div>
-
-      <AlertDialog.Footer class="flex justify-end">
-        <Button
-          type="button"
-          size="sm"
-          onclick={() => {
-            newCreatedSecret = null;
-          }}
-        >
-          {$LL.common.done()}
-        </Button>
-      </AlertDialog.Footer>
+      {@render secretDisplay(newCreatedSecret, () => (newCreatedSecret = null))}
     </AlertDialog.Content>
   {/if}
 </AlertDialog.Root>
@@ -749,9 +698,9 @@
       <AlertDialog.Header>
         <AlertDialog.Title class="flex items-center gap-2">
           <Trash2 class="size-5 text-destructive" />
-          <span>{oidcAdmin.delete.title()}</span>
+          {oidcAdmin.delete.title()}
         </AlertDialog.Title>
-        <AlertDialog.Description class="flex flex-col text-xs leading-relaxed">
+        <AlertDialog.Description class="text-xs leading-relaxed">
           <p class="mb-2 text-sm font-medium text-destructive">{deletingClient.name}</p>
           <p>{oidcAdmin.delete.description()}</p>
         </AlertDialog.Description>
@@ -769,8 +718,8 @@
           })}
       >
         <input {...deleteOidcClient.for(deletingClient.id).fields.id.as("hidden", deletingClient.id)} />
-        <AlertDialog.Footer class="flex justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" onclick={() => (deletingClient = null)}>
+        <AlertDialog.Footer>
+          <Button variant="outline" size="sm" onclick={() => (deletingClient = null)}>
             {$LL.common.cancel()}
           </Button>
           <Button
@@ -780,7 +729,7 @@
             disabled={!!deleteOidcClient.for(deletingClient.id).pending}
           >
             <Trash2 class="mr-1 size-3.5" />
-            <span>{$LL.common.delete()}</span>
+            {$LL.common.delete()}
           </Button>
         </AlertDialog.Footer>
       </form>
@@ -791,55 +740,51 @@
 <!-- Endpoints Modal -->
 <AlertDialog.Root open={showInfoModal} onOpenChange={(open) => (showInfoModal = open)}>
   <AlertDialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-    <AlertDialog.Header class="flex flex-row items-center justify-between">
+    <AlertDialog.Header class="flex-row items-center justify-between">
       <div>
-        <AlertDialog.Title class="flex items-center gap-2 text-base font-semibold">
+        <AlertDialog.Title class="flex items-center gap-2 text-base">
           <Info class="size-5 text-primary" />
-          <span>{oidcAdmin.endpoints.title()}</span>
+          {oidcAdmin.endpoints.title()}
         </AlertDialog.Title>
         <AlertDialog.Description class="text-xs">
           {oidcAdmin.endpoints.description()}
         </AlertDialog.Description>
       </div>
 
-      <Button type="button" size="sm" variant="outline" onclick={() => (showInfoModal = false)}>
+      <Button size="sm" variant="outline" onclick={() => (showInfoModal = false)}>
         {$LL.common.close()}
       </Button>
     </AlertDialog.Header>
 
-    <div class="mt-4 space-y-3 text-xs">
-      <div class="grid grid-cols-1 gap-2">
-        {#each endpoints as ep (ep.url)}
-          <div class="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
-            <div class="min-w-0 flex-1">
-              <p class="font-medium text-foreground">{ep.label}</p>
-              <code class="block truncate font-mono text-[11px] text-muted-foreground select-all">{ep.url}</code>
-            </div>
-            <div class="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onclick={() => browser && window.open(ep.url, "_blank")}
-                class="h-7 px-2 text-muted-foreground hover:text-foreground"
-                title={oidcAdmin.endpoints.openLink()}
-              >
-                <ExternalLink class="size-3.5" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onclick={() => copyToClipboard(ep.url)}
-                class="h-7 px-2 text-muted-foreground hover:text-foreground"
-                title={oidcAdmin.endpoints.copyLink()}
-              >
-                <Copy class="size-3.5" />
-              </Button>
-            </div>
+    <div class="mt-4 grid gap-2 text-xs">
+      {#each endpoints as ep (ep.url)}
+        <div class="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+          <div class="min-w-0 flex-1">
+            <p class="font-medium">{ep.label}</p>
+            <code class="block truncate text-[11px] text-muted-foreground select-all">{ep.url}</code>
           </div>
-        {/each}
-      </div>
+          <div class="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={() => browser && window.open(ep.url, "_blank")}
+              class="h-7 px-2 text-muted-foreground hover:text-foreground"
+              title={oidcAdmin.endpoints.openLink()}
+            >
+              <ExternalLink class="size-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={() => copyToClipboard(ep.url)}
+              class="h-7 px-2 text-muted-foreground hover:text-foreground"
+              title={oidcAdmin.endpoints.copyLink()}
+            >
+              <Copy class="size-3.5" />
+            </Button>
+          </div>
+        </div>
+      {/each}
     </div>
   </AlertDialog.Content>
 </AlertDialog.Root>
