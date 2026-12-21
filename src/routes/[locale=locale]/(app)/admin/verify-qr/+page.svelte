@@ -6,7 +6,7 @@
   import CircleX from "@lucide/svelte/icons/circle-x";
   import X from "@lucide/svelte/icons/x";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
-  import { cn, formatFullName, formatDate as formatDateUtil } from "#lib/utils.js";
+  import { cn, formatFullName, formatDate as formatDateUtil, lightDismissDialog } from "#lib/utils.js";
   import AdminPageHeader from "#lib/components/admin-page-header.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -171,12 +171,11 @@
 <!-- Scan result dialog -->
 <dialog
   bind:this={dialog}
+  closedby="any"
+  {@attach lightDismissDialog}
   onclose={() => {
     scannedUser = null;
     processing = false;
-  }}
-  onclick={(e) => {
-    if (e.target === dialog) dialog?.close();
   }}
   class={cn(
     "fixed m-auto w-full max-w-md rounded-2xl border-4 bg-background p-0 text-foreground backdrop:bg-black/60",

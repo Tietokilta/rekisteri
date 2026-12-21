@@ -1,5 +1,6 @@
 <script lang="ts">
   import { LL } from "#lib/i18n/i18n-svelte.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Tabs from "#lib/components/ui/tabs/index.js";
   import type { PageData } from "../$types";
@@ -45,11 +46,7 @@
         </p>
 
         <label class="mt-3 flex items-center gap-2 text-sm text-foreground">
-          <input
-            type="checkbox"
-            bind:checked={useCustomAccentColor}
-            class="rounded border-gray-300 text-primary focus:ring-primary"
-          />
+          <Checkbox bind:checked={useCustomAccentColor} />
           {$LL.admin.settings.brandingDefaults.useAccentColor()}
         </label>
 
