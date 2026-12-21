@@ -8,24 +8,7 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import AdminPageHeader from "#lib/components/admin-page-header.svelte";
-  import * as Card from "#lib/components/ui/card/index.js";
-  import * as Alert from "#lib/components/ui/alert/index.js";
-  import X from "@lucide/svelte/icons/x";
-  import AlertCircle from "@lucide/svelte/icons/alert-circle";
-  import CheckCircle from "@lucide/svelte/icons/check-circle-2";
-  import {
-    updateUserRole,
-    mergeUsers,
-    mergeMeetingConflicts,
-    mergeMembershipHistory,
-    mergeAppUsage,
-  } from "./data.remote";
-  import MembershipYearStrip from "#lib/components/membership-year-strip.svelte";
-  import {
-    academicYearsCovered,
-    findBlockingMergeConflicts,
-    formatAcademicYear,
-  } from "#lib/shared/membership-years.js";
+  import { updateUserRole } from "./data.remote";
   import { toast } from "svelte-sonner";
   import { refreshAll } from "$app/navigation";
   import { formatFullName, matchesSearchTokens } from "#lib/utils.js";
@@ -36,7 +19,7 @@
   import { mergeSuggestions } from "./suggestions.remote";
   import MergeSuggestions from "./merge-suggestions.svelte";
   import MergeButton from "./merge-button.svelte";
-  import LikelyMatches from "./likely-matches.svelte";
+  import UserMergeWizard from "./user-merge-wizard.svelte";
 
   const { data }: PageProps = $props();
 
@@ -46,23 +29,13 @@
   const pageSize = 50;
 
   // Merge users state
-  type MergeStep = 1 | 2 | 3;
   let mergeModalOpen = $state(false);
-  let mergeStep = $state<MergeStep>(1);
   let primaryUser = $state<(typeof data.users)[number] | null>(null);
   let secondaryUser = $state<(typeof data.users)[number] | null>(null);
-  let secondarySearchQuery = $state("");
-  let confirmPrimaryEmail = $state("");
-  let confirmSecondaryEmail = $state("");
-  let mergeInProgress = $state(false);
 
   function openMergeModal(user: (typeof data.users)[number]) {
     primaryUser = user;
     secondaryUser = null;
-    secondarySearchQuery = "";
-    confirmPrimaryEmail = "";
-    confirmSecondaryEmail = "";
-    mergeStep = 1;
     mergeModalOpen = true;
   }
 
@@ -103,9 +76,6 @@
     suggestionsQuery && (suggestionsQuery.error ? "error" : suggestionsQuery.current ? "ready" : "loading"),
   );
   const suggestionHistory = $derived(suggestionsQuery?.current?.history ?? {});
-  // Shown before any search; picking one opens the suggestion in its own direction
-  const likelyMatches = $derived(primaryUser && !secondarySearchQuery ? (matchesByUser.get(primaryUser.id) ?? []) : []);
-  const matchCountOf = (userId: string) => matchesByUser.get(userId)?.length ?? 0;
 
   async function openSuggestedMerge(suggestion: MergeSuggestion) {
     const primary = usersById.get(suggestion.primaryUserId);
@@ -113,7 +83,6 @@
     if (!primary || !secondary) return;
     openMergeModal(primary);
     secondaryUser = secondary;
-    mergeStep = 2;
     await tick();
     document.querySelector('[data-testid="merge-wizard"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -122,86 +91,16 @@
     mergeModalOpen = false;
     primaryUser = null;
     secondaryUser = null;
-    secondarySearchQuery = "";
-    confirmPrimaryEmail = "";
-    confirmSecondaryEmail = "";
-    mergeStep = 1;
   }
 
-  function nextStep() {
-    if (mergeStep < 3) {
-      mergeStep = (mergeStep + 1) as MergeStep;
-    }
-  }
-
-  function previousStep() {
-    if (mergeStep > 1) {
-      mergeStep = (mergeStep - 1) as MergeStep;
-    }
-  }
-
-  const availableSecondaryUsers = $derived(
-    data.users.filter(
-      (u) =>
-        u.id !== primaryUser?.id &&
-        matchesSearchTokens(secondarySearchQuery, [u.email, u.firstNames, u.preferredName, u.lastName]),
-    ),
-  );
-
-  // Same arguments as the strip's query in step 2, so this reads the same cached result
-  const mergeHistory = $derived(
-    primaryUser && secondaryUser
-      ? mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })
-      : undefined,
-  );
-  const mergeApps = $derived(
-    primaryUser && secondaryUser
-      ? mergeAppUsage({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })
-      : undefined,
-  );
-  // Wait for the strip and the app list before letting the admin on. If they fail to load, the server check still applies.
-  const mergeBlocked = $derived(
-    !mergeHistory ||
-      mergeHistory.loading ||
-      (!!mergeHistory.current &&
-        findBlockingMergeConflicts(mergeHistory.current.primary, mergeHistory.current.secondary).length > 0) ||
-      !mergeApps ||
-      mergeApps.loading ||
-      (!!mergeApps.current && mergeApps.current.primary.length > 0 && mergeApps.current.secondary.length > 0),
-  );
-
-  async function handleMerge() {
+  function swapMergeUsers() {
     if (!primaryUser || !secondaryUser) return;
+    [primaryUser, secondaryUser] = [secondaryUser, primaryUser];
+  }
 
-    mergeInProgress = true;
-
-    try {
-      const result = await mergeUsers({
-        primaryUserId: primaryUser.id,
-        secondaryUserId: secondaryUser.id,
-        confirmPrimaryEmail,
-        confirmSecondaryEmail,
-      });
-
-      if (result.success) {
-        toast.success($LL.admin.users.merge.success());
-        closeMergeModal();
-        // Refresh data to reflect changes
-        await refreshAll();
-      }
-    } catch (err) {
-      // Handle SvelteKit error responses
-      let errorMessage = "Unknown error";
-      if (err && typeof err === "object" && "error" in err) {
-        const errorObj = err.error as { message?: string };
-        errorMessage = errorObj.message ?? "Unknown error";
-      } else if (err instanceof Error) {
-        errorMessage = err.message;
-      }
-      toast.error(errorMessage);
-    } finally {
-      mergeInProgress = false;
-    }
+  async function handleMerged() {
+    closeMergeModal();
+    await refreshAll();
   }
 
   // Split users into admins (admin or readonly) and non-admins
@@ -284,270 +183,34 @@
 </script>
 
 <main class="container mx-auto max-w-[1400px] px-4 py-6" data-testid="admin-users-page">
-  <AdminPageHeader title={$LL.admin.users.title()} description={$LL.admin.users.description()} />
+  <AdminPageHeader title={$LL.admin.users.title()} description={$LL.admin.users.description()}>
+    {#snippet actions()}
+      <Input
+        placeholder={$LL.admin.users.table.search()}
+        type="search"
+        class="w-full sm:w-80"
+        bind:value={searchQuery}
+      />
+    {/snippet}
+  </AdminPageHeader>
 
   <!-- Merge Users Modal/Card (only for users with write access) -->
   {#if data.canWrite && mergeModalOpen && primaryUser}
-    <Card.Root class="mb-6 border-2 border-primary" data-testid="merge-wizard">
-      <Card.Header>
-        <div class="flex items-start justify-between">
-          <div>
-            <Card.Title>{$LL.admin.users.merge.title()}</Card.Title>
-            <Card.Description>{$LL.admin.users.merge.description()}</Card.Description>
-          </div>
-          <Button variant="ghost" size="icon" onclick={closeMergeModal} data-testid="merge-wizard-close">
-            <X class="size-4" />
-          </Button>
-        </div>
-      </Card.Header>
-      <Card.Content>
-        <!-- Step 1: Select secondary user -->
-        {#if mergeStep === 1}
-          <div class="space-y-4">
-            <h3 class="text-lg font-semibold">{$LL.admin.users.merge.step1Title()}</h3>
-
-            <div>
-              <p class="mb-2 text-sm font-medium">{$LL.admin.users.merge.primaryUser()}</p>
-              <div class="rounded-md border bg-muted p-3">
-                <p class="font-mono text-sm">{primaryUser.email}</p>
-                {#if primaryUser.firstNames || primaryUser.lastName}
-                  <p class="text-sm text-muted-foreground">
-                    <LegalName user={primaryUser} />
-                  </p>
-                {/if}
-              </div>
-            </div>
-
-            <div>
-              <p class="mb-2 text-sm font-medium">{$LL.admin.users.merge.selectSecondary()}</p>
-              <Input
-                placeholder={$LL.admin.users.merge.selectSecondaryPlaceholder()}
-                type="search"
-                bind:value={secondarySearchQuery}
-              />
-            </div>
-
-            {#if likelyMatches.length > 0}
-              <LikelyMatches matches={likelyMatches} onselect={openSuggestedMerge} />
-            {/if}
-
-            {#if secondarySearchQuery}
-              <div class="max-h-64 space-y-2 overflow-y-auto rounded-md border p-2">
-                {#each availableSecondaryUsers.slice(0, 10) as user (user.id)}
-                  <button
-                    type="button"
-                    onclick={() => {
-                      secondaryUser = user;
-                      nextStep();
-                    }}
-                    class="flex w-full items-start justify-between rounded-md p-3 text-left hover:bg-muted"
-                  >
-                    <div>
-                      <p class="font-mono text-sm">{user.email}</p>
-                      {#if user.firstNames || user.lastName}
-                        <p class="text-sm text-muted-foreground">
-                          <LegalName {user} />
-                        </p>
-                      {/if}
-                    </div>
-                    <Badge variant={getRoleBadgeVariant(user.adminRole)}>
-                      {getRoleLabel(user.adminRole)}
-                    </Badge>
-                  </button>
-                {/each}
-                {#if availableSecondaryUsers.length === 0}
-                  <p class="py-4 text-center text-sm text-muted-foreground">
-                    {$LL.admin.users.table.noResults()}
-                  </p>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/if}
-
-        <!-- Step 2: Review merge data -->
-        {#if mergeStep === 2 && secondaryUser}
-          <div class="space-y-4">
-            <h3 class="text-lg font-semibold">{$LL.admin.users.merge.step2Title()}</h3>
-
-            <div class="grid gap-4 md:grid-cols-2">
-              <div>
-                <p class="mb-2 text-sm font-medium text-primary">
-                  {$LL.admin.users.merge.primaryUser()}
-                </p>
-                <div class="rounded-md border border-primary/20 bg-primary/5 p-3">
-                  <p class="font-mono text-sm">{primaryUser.email}</p>
-                  {#if primaryUser.firstNames || primaryUser.lastName}
-                    <p class="text-sm text-muted-foreground">
-                      <LegalName user={primaryUser} />
-                    </p>
-                  {/if}
-                  <Badge variant={getRoleBadgeVariant(primaryUser.adminRole)} class="mt-2">
-                    {getRoleLabel(primaryUser.adminRole)}
-                  </Badge>
-                </div>
-              </div>
-
-              <div>
-                <p class="mb-2 text-sm font-medium text-destructive">
-                  {$LL.admin.users.merge.secondaryUser()}
-                </p>
-                <div class="rounded-md border border-destructive/20 bg-destructive/5 p-3">
-                  <p class="font-mono text-sm">{secondaryUser.email}</p>
-                  {#if secondaryUser.firstNames || secondaryUser.lastName}
-                    <p class="text-sm text-muted-foreground">
-                      <LegalName user={secondaryUser} />
-                    </p>
-                  {/if}
-                  <Badge variant={getRoleBadgeVariant(secondaryUser.adminRole)} class="mt-2">
-                    {getRoleLabel(secondaryUser.adminRole)}
-                  </Badge>
-                </div>
-              </div>
-            </div>
-
-            {#await mergeMembershipHistory({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id })}
-              <p class="text-sm text-muted-foreground">{$LL.admin.users.merge.checkingMemberships()}</p>
-            {:then history}
-              {@const conflicts = findBlockingMergeConflicts(history.primary, history.secondary)}
-              <MembershipYearStrip
-                primary={{ label: primaryUser.email, members: history.primary }}
-                secondary={{ label: secondaryUser.email, members: history.secondary }}
-              />
-              {#if conflicts.length > 0}
-                <Alert.Root variant="destructive" data-testid="merge-membership-conflicts">
-                  <AlertCircle class="size-4" />
-                  <Alert.Title>{$LL.admin.users.yearStrip.conflictTitle()}</Alert.Title>
-                  <Alert.Description>
-                    {$LL.admin.users.yearStrip.conflictDescription({
-                      memberships: conflicts
-                        .map(({ secondary: m }) => {
-                          const name = $locale === "fi" ? m.membershipTypeName.fi : m.membershipTypeName.en;
-                          return `${name} ${academicYearsCovered(m.startTime, m.endTime).map(formatAcademicYear).join(", ")}`;
-                        })
-                        .join(", "),
-                    })}
-                  </Alert.Description>
-                </Alert.Root>
-              {/if}
-            {/await}
-
-            <Alert.Root>
-              <CheckCircle class="size-4" />
-              <Alert.Title>{$LL.admin.users.merge.willBeMerged()}</Alert.Title>
-              <Alert.Description>
-                <ul class="mt-2 list-inside list-disc space-y-1 text-sm">
-                  <li>{$LL.admin.users.merge.primaryEmailWillBecome()}</li>
-                  <li>{$LL.admin.users.merge.memberships()}</li>
-                  <li>{$LL.admin.users.merge.secondaryEmails()}</li>
-                  <li>{$LL.admin.users.merge.passkeys()}</li>
-                  <li>{$LL.admin.users.merge.meetingAttendance()}</li>
-                </ul>
-              </Alert.Description>
-            </Alert.Root>
-
-            {#await mergeMeetingConflicts({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id }) then meetings}
-              {#if meetings.length > 0}
-                <Alert.Root variant="destructive" data-testid="merge-shared-meetings">
-                  <AlertCircle class="size-4" />
-                  <Alert.Title>{$LL.admin.users.merge.sharedMeetingsTitle()}</Alert.Title>
-                  <Alert.Description>
-                    {$LL.admin.users.merge.sharedMeetingsDescription({
-                      meetings: meetings.map((meeting) => meeting.title).join(", "),
-                    })}
-                  </Alert.Description>
-                </Alert.Root>
-              {/if}
-            {/await}
-
-            {#await mergeAppUsage({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id }) then apps}
-              {@const blocked = apps.primary.length > 0 && apps.secondary.length > 0}
-              {#if apps.primary.length > 0 || apps.secondary.length > 0}
-                <Alert.Root variant={blocked ? "destructive" : "default"} data-testid="merge-apps">
-                  <AlertCircle class="size-4" />
-                  <Alert.Title>{$LL.admin.users.merge.appsTitle()}</Alert.Title>
-                  <Alert.Description>
-                    <ul class="mt-2 list-inside list-disc space-y-1 text-sm">
-                      <li>{primaryUser.email}: {apps.primary.join(", ") || $LL.admin.users.merge.appsNone()}</li>
-                      <li>{secondaryUser.email}: {apps.secondary.join(", ") || $LL.admin.users.merge.appsNone()}</li>
-                    </ul>
-                    {#if blocked}
-                      <p class="mt-2">
-                        {$LL.admin.users.cannotMergeBothUsedApps({
-                          primaryApps: apps.primary.join(", "),
-                          secondaryApps: apps.secondary.join(", "),
-                        })}
-                      </p>
-                    {:else if apps.secondary.length > 0}
-                      <p class="mt-2">{$LL.admin.users.merge.appsKeepSecondary()}</p>
-                    {/if}
-                  </Alert.Description>
-                </Alert.Root>
-              {/if}
-            {/await}
-
-            <div class="flex gap-2">
-              <Button variant="outline" onclick={previousStep}>{$LL.admin.users.merge.previous()}</Button>
-              <Button onclick={nextStep} disabled={mergeBlocked}>{$LL.admin.users.merge.next()}</Button>
-            </div>
-          </div>
-        {/if}
-
-        <!-- Step 3: Confirm merge -->
-        {#if mergeStep === 3 && secondaryUser}
-          <div class="space-y-4">
-            <h3 class="text-lg font-semibold">{$LL.admin.users.merge.step3Title()}</h3>
-
-            <Alert.Root variant="destructive">
-              <AlertCircle class="size-4" />
-              <Alert.Title>{$LL.admin.users.merge.confirmByTyping()}</Alert.Title>
-              <Alert.Description>
-                {$LL.admin.users.merge.irreversibleWarning()}
-              </Alert.Description>
-            </Alert.Root>
-
-            <div class="space-y-4">
-              <div>
-                <label for="confirmPrimaryEmail" class="mb-1 block text-sm font-medium">
-                  {$LL.admin.users.merge.typePrimaryEmail()}
-                </label>
-                <p class="mb-2 font-mono text-sm text-primary">{primaryUser.email}</p>
-                <Input id="confirmPrimaryEmail" type="email" bind:value={confirmPrimaryEmail} />
-              </div>
-
-              <div>
-                <label for="confirmSecondaryEmail" class="mb-1 block text-sm font-medium">
-                  {$LL.admin.users.merge.typeSecondaryEmail()}
-                </label>
-                <p class="mb-2 font-mono text-sm text-destructive">{secondaryUser.email}</p>
-                <Input id="confirmSecondaryEmail" type="email" bind:value={confirmSecondaryEmail} />
-              </div>
-            </div>
-
-            <div class="flex gap-2">
-              <Button variant="outline" onclick={previousStep} disabled={mergeInProgress}>
-                {$LL.admin.users.merge.previous()}
-              </Button>
-              <Button
-                variant="destructive"
-                onclick={handleMerge}
-                disabled={mergeInProgress ||
-                  confirmPrimaryEmail.toLowerCase() !== primaryUser.email.toLowerCase() ||
-                  confirmSecondaryEmail.toLowerCase() !== secondaryUser.email.toLowerCase()}
-                data-testid="merge-submit-button"
-              >
-                {mergeInProgress ? $LL.admin.users.merge.merging() : $LL.admin.users.merge.mergeUsers()}
-              </Button>
-            </div>
-          </div>
-        {/if}
-      </Card.Content>
-    </Card.Root>
+    <UserMergeWizard
+      {primaryUser}
+      {secondaryUser}
+      users={data.users}
+      matches={matchesByUser.get(primaryUser.id) ?? []}
+      {getRoleLabel}
+      {getRoleBadgeVariant}
+      onselectsource={(id) => (secondaryUser = usersById.get(id) ?? null)}
+      onclearsource={() => (secondaryUser = null)}
+      onswap={swapMergeUsers}
+      onselectsuggestion={openSuggestedMerge}
+      onclose={closeMergeModal}
+      onmerged={handleMerged}
+    />
   {/if}
-
-  <div class="mb-4">
-    <Input placeholder={$LL.admin.users.table.search()} type="search" class="max-w-sm" bind:value={searchQuery} />
-  </div>
 
   <!-- Suggestions load after the user list and never hold it up -->
   {#if suggestionsState}

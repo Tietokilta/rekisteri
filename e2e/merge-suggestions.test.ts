@@ -81,17 +81,14 @@ test.describe("Suggested merges", () => {
 
     await suggestion.getByRole("button", { name: "Avaa yhdistäminen" }).click();
 
-    // The account with this period's membership is kept
+    // The account with this period's membership is kept as target
     const wizard = adminPage.getByTestId("merge-wizard");
-    await expect(wizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
     await expect(wizard.getByText(pair.paid.email).first()).toBeVisible();
     await expect(wizard.getByText(pair.unpaid.email).first()).toBeVisible();
 
-    // The step where both emails are typed in is still there
-    await wizard.getByRole("button", { name: "Seuraava" }).click();
-    await expect(wizard.getByText("Vaihe 3: Vahvista yhdistäminen")).toBeVisible();
-    await expect(wizard.locator("p.text-primary", { hasText: pair.paid.email })).toBeVisible();
-    await expect(wizard.locator("p.text-destructive", { hasText: pair.unpaid.email })).toBeVisible();
+    // Both confirmation inputs are shown directly in the same view with each account's email as placeholder
+    await expect(wizard.getByTestId("merge-target-email-input")).toHaveAttribute("placeholder", pair.paid.email);
+    await expect(wizard.getByTestId("merge-source-email-input")).toHaveAttribute("placeholder", pair.unpaid.email);
   });
 
   test("offers likely matches in the merge dialog before any search", async ({ adminPage }) => {
@@ -108,11 +105,9 @@ test.describe("Suggested merges", () => {
     await expect(match).toContainText(pair.paid.email);
     await match.click();
 
-    // Opened from the unpaid account, the suggestion still keeps the paid one
-    await expect(wizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
-    await wizard.getByRole("button", { name: "Seuraava" }).click();
-    await expect(wizard.locator("p.text-primary", { hasText: pair.paid.email })).toBeVisible();
-    await expect(wizard.locator("p.text-destructive", { hasText: pair.unpaid.email })).toBeVisible();
+    // Opened from the unpaid account, the suggestion still keeps the paid one as target
+    await expect(wizard.getByTestId("merge-target-email-input")).toHaveAttribute("placeholder", pair.paid.email);
+    await expect(wizard.getByTestId("merge-source-email-input")).toHaveAttribute("placeholder", pair.unpaid.email);
   });
 
   // The suggestions are fetched again after dismissing, so this also shows the dismissal was saved.
