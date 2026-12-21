@@ -46,7 +46,7 @@
     "@tanstack/svelte-table": "^9.3.2",
     "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^26.6.11",
-    "@types/node-cron": "^3.0.11",
+    "@types/node-cron": "^4.6.0",
     "@types/nodemailer": "^8.0.2",
     "@types/oidc-provider": "^9.16.0",
     "@types/papaparse": "^5.5.2",
