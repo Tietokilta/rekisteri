@@ -134,13 +134,15 @@
                 </Button>
               </div>
             </div>
-            <div class="mt-1 grid gap-2 sm:grid-cols-2">
+            <div class="mt-1 grid gap-2 sm:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)]">
+              <div class="hidden sm:block" aria-hidden="true"></div>
               {@render account(primary)}
               {@render account(secondary)}
             </div>
             {#if expanded.has(key)}
               <MembershipYearStrip
-                class="mt-3"
+                rowsOnly
+                class="mt-2.5"
                 primary={{ label: primary.email, members: history[primary.id] ?? [] }}
                 secondary={{ label: secondary.email, members: history[secondary.id] ?? [] }}
               />
