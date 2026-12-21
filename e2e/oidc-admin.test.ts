@@ -257,10 +257,7 @@ test("mobile navigation opens Applications in Finnish", async ({ adminPage }) =>
   const menu = adminPage.getByRole("navigation");
   await expect(menu.getByRole("list", { name: "Jäsenyys" })).toBeVisible();
   await expect(menu.getByRole("list", { name: "Organisaatio" })).toBeVisible();
-  await menu
-    .getByRole("list", { name: "Identiteetti ja käyttöoikeudet" })
-    .getByRole("link", { name: "Sovellukset" })
-    .click();
+  await menu.getByRole("list", { name: "Identiteetti ja oikeudet" }).getByRole("link", { name: "Sovellukset" }).click();
   await expect(adminPage.getByRole("heading", { name: "Sovellukset", level: 1 })).toBeVisible();
 });
 
