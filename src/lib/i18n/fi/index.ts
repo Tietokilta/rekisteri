@@ -18,7 +18,7 @@ const fi = {
     admin: {
       title: "Hallinta",
       membership: "Jäsenyys",
-      identityAccess: "Identiteetti ja käyttöoikeudet",
+      identityAccess: "Identiteetti ja oikeudet",
       groups: "Ryhmät",
       organization: "Organisaatio",
       applications: "Sovellukset",
