@@ -1,17 +1,11 @@
 import { command, getRequestEvent, query } from "$app/server";
 import { error } from "@sveltejs/kit";
+import { eq } from "drizzle-orm";
 import * as v from "valibot";
 import { db } from "#lib/server/db/index.js";
-import { user } from "#lib/server/db/schema.js";
-import { userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
-import {
-  MAX_GROUP_ADDITIONS,
-  bulkAssignGroup,
-  createGroup,
-  groupUserFields,
-  updateGroup,
-  removeGroupMember,
-} from "#lib/server/groups.js";
+import { groupAssignment, user } from "#lib/server/db/schema.js";
+import { userHasAdminAccess, userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
+import { MAX_GROUP_ADDITIONS, bulkAssignGroup, createGroup, groupUserFields, updateGroup } from "#lib/server/groups.js";
 
 const id = v.pipe(v.string(), v.uuid());
 const details = {
@@ -41,9 +35,17 @@ export const edit = command(v.object({ id, ...details }), ({ id, ...data }) =>
 export const archive = command(v.object({ id, archived: v.boolean() }), ({ id, archived }) =>
   updateGroup(db, getRequestEvent(), id, { archived }),
 );
-export const removeMember = command(v.object({ groupId: id, assignmentId: id }), ({ groupId, assignmentId }) =>
-  removeGroupMember(db, getRequestEvent(), groupId, assignmentId),
-);
+
+export const groupMembers = query(id, async (groupId) => {
+  const { locals } = getRequestEvent();
+  if (!locals.session || !userHasAdminAccess(locals.user)) error(404, "Not found");
+  return db
+    .select({ ...groupUserFields, assignmentId: groupAssignment.id })
+    .from(groupAssignment)
+    .innerJoin(user, eq(groupAssignment.userId, user.id))
+    .where(eq(groupAssignment.groupId, groupId))
+    .orderBy(user.email);
+});
 
 export const directory = query(async () => {
   const { locals } = getRequestEvent();
@@ -52,12 +54,15 @@ export const directory = query(async () => {
 });
 
 const ids = v.pipe(v.array(v.string()), v.maxLength(MAX_GROUP_ADDITIONS));
+const assignmentIds = v.pipe(v.array(id), v.maxLength(MAX_GROUP_ADDITIONS));
 export const assign = command(
   v.strictObject({
     groupId: id,
     userIds: ids,
     emails: v.pipe(v.string(), v.maxLength(50_000)),
+    removeAssignmentIds: v.optional(assignmentIds, []),
     confirm: v.optional(ids),
+    confirmRemovals: v.optional(assignmentIds),
   }),
   (input) => bulkAssignGroup(db, getRequestEvent(), input),
 );

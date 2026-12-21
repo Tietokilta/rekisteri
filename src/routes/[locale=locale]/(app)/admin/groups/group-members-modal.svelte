@@ -1,0 +1,314 @@
+<script lang="ts">
+  import { isHttpError } from "@sveltejs/kit";
+  import { SvelteSet } from "svelte/reactivity";
+  import { refreshAll } from "$app/navigation";
+  import { LL } from "#lib/i18n/i18n-svelte.js";
+  import * as Dialog from "#lib/components/ui/alert-dialog/index.js";
+  import * as Tabs from "#lib/components/ui/tabs/index.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { formatDisplayName, matchesSearchTokens } from "#lib/utils.js";
+  import { assign, directory, groupMembers } from "./data.remote";
+
+  const {
+    group,
+    canWrite,
+    initialTab = "remove",
+    onclose,
+  }: {
+    group: {
+      id: string;
+      displayName: string;
+      slug: string;
+      archivedAt: Date | null;
+      signInApps: string[];
+    };
+    canWrite: boolean;
+    initialTab?: "remove" | "add";
+    onclose: () => void;
+  } = $props();
+
+  const t = $derived($LL.admin.groups);
+  const canAdd = $derived(canWrite && !group.archivedAt);
+  let activeTab = $state<"remove" | "add" | null>(null);
+  const currentTab = $derived(activeTab ?? (initialTab === "add" && canAdd ? "add" : "remove"));
+
+  // Existing members & removal selection state
+  const membersQuery = $derived(groupMembers(group.id));
+  const members = $derived(membersQuery.current ?? []);
+  let memberSearch = $state("");
+  const filteredMembers = $derived(
+    members.filter((m) => matchesSearchTokens(memberSearch, [m.email, m.firstNames, m.preferredName, m.lastName])),
+  );
+  const checkedRemove = new SvelteSet<string>();
+
+  // Add members selection state
+  let search = $state("");
+  const checkedAdd = new SvelteSet<string>();
+  let emails = $state("");
+  const pastedEmailCount = $derived(
+    emails
+      .split(/[,;\r\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean).length,
+  );
+  const addSelectedCount = $derived(checkedAdd.size + pastedEmailCount);
+  const hasSelection = $derived(checkedRemove.size > 0 || addSelectedCount > 0);
+
+  const users = $derived(canAdd ? directory() : null);
+  const memberIds = $derived(new Set(members.map((member) => member.id)));
+  const results = $derived(
+    users?.current
+      ?.filter(
+        (u) =>
+          !memberIds.has(u.id) && matchesSearchTokens(search, [u.email, u.firstNames, u.preferredName, u.lastName]),
+      )
+      .slice(0, 20),
+  );
+
+  // Separate preview modal state
+  let preview = $state<Awaited<ReturnType<typeof assign>>>();
+  let failure = $state("");
+  let previewFailure = $state("");
+  const totalChanges = $derived((preview?.matches.length ?? 0) + (preview?.removals.length ?? 0));
+
+  async function submitPreview(event: SubmitEvent) {
+    event.preventDefault();
+    if (!canWrite || !hasSelection) return;
+    failure = "";
+    previewFailure = "";
+    try {
+      preview = await assign({
+        groupId: group.id,
+        userIds: [...checkedAdd],
+        emails,
+        removeAssignmentIds: [...checkedRemove],
+      });
+    } catch (err) {
+      failure = isHttpError(err, 413) ? err.body.message : t.stale();
+      preview = undefined;
+    }
+  }
+
+  async function confirmApply() {
+    if (!preview) return;
+    previewFailure = "";
+    try {
+      await assign({
+        groupId: group.id,
+        userIds: [...checkedAdd],
+        emails,
+        removeAssignmentIds: [...checkedRemove],
+        confirm: preview.matches.map((u) => u.id),
+        confirmRemovals: preview.removals.map((r) => r.assignmentId),
+      });
+      await Promise.all([membersQuery.refresh(), refreshAll()]);
+      onclose();
+    } catch (err) {
+      previewFailure = isHttpError(err, 413) ? err.body.message : t.stale();
+    }
+  }
+</script>
+
+<Dialog.Root
+  open
+  onOpenChange={(open) => {
+    if (!open) onclose();
+  }}
+>
+  <Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+    <Dialog.Header>
+      <Dialog.Title>{group.displayName}</Dialog.Title>
+      <Dialog.Description class="space-y-1">
+        <span class="block font-mono text-xs">{group.slug}</span>
+        {#if group.archivedAt}
+          <Badge variant="secondary">{t.archivedHint()}</Badge>
+        {/if}
+        {#if group.signInApps.length}
+          <span class="block text-xs wrap-anywhere">{t.signInApps({ apps: group.signInApps.join(", ") })}</span>
+        {/if}
+      </Dialog.Description>
+    </Dialog.Header>
+
+    <form class="grid gap-4 text-sm" onsubmit={submitPreview}>
+      <Tabs.Root
+        value={currentTab}
+        onValueChange={(value) => {
+          if (value === "remove" || value === "add") {
+            activeTab = value;
+            failure = "";
+          }
+        }}
+      >
+        <Tabs.List class="grid w-full grid-cols-2">
+          <Tabs.Trigger value="remove">
+            {canWrite ? `${t.removeMembers()} (${checkedRemove.size})` : `${t.members()} (${members.length})`}
+          </Tabs.Trigger>
+          <Tabs.Trigger value="add" disabled={!canAdd}>
+            {`${t.addMembers()} (${addSelectedCount})`}
+          </Tabs.Trigger>
+        </Tabs.List>
+
+        <Tabs.Content value="remove" class="mt-0">
+          {#if membersQuery.loading && !members.length}
+            <p class="py-6 text-center text-muted-foreground">{$LL.common.loading()}</p>
+          {:else if !members.length}
+            <p class="py-6 text-center text-muted-foreground">{t.noMembers()}</p>
+          {:else}
+            <fieldset disabled={!!assign.pending} class="grid min-w-0 gap-4">
+              <Input type="search" placeholder={t.search()} bind:value={memberSearch} />
+              <div class="max-h-60 overflow-y-auto rounded-md border">
+                {#each filteredMembers as person (person.id)}
+                  {#if canWrite}
+                    <label class="flex items-center gap-2 px-2.5 py-1.5 hover:bg-muted">
+                      <Checkbox
+                        variant="remove"
+                        checked={checkedRemove.has(person.assignmentId)}
+                        onCheckedChange={(isChecked) =>
+                          isChecked
+                            ? checkedRemove.add(person.assignmentId)
+                            : checkedRemove.delete(person.assignmentId)}
+                      />
+                      <span class="wrap-anywhere">
+                        {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+                      </span>
+                    </label>
+                  {:else}
+                    <div class="px-2.5 py-1.5 wrap-anywhere">
+                      {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+                    </div>
+                  {/if}
+                {:else}
+                  <p class="p-3 text-center text-muted-foreground">{$LL.admin.users.table.noResults()}</p>
+                {/each}
+              </div>
+            </fieldset>
+          {/if}
+        </Tabs.Content>
+
+        <Tabs.Content value="add" class="mt-0">
+          <fieldset disabled={!!assign.pending} class="grid min-w-0 gap-4">
+            <Input type="search" placeholder={t.search()} bind:value={search} />
+            <div class="max-h-36 overflow-y-auto rounded-md border">
+              {#each results ?? [] as person (person.id)}
+                <label class="flex items-center gap-2 px-2.5 py-1.5 hover:bg-muted">
+                  <Checkbox
+                    variant="add"
+                    checked={checkedAdd.has(person.id)}
+                    onCheckedChange={(isChecked) =>
+                      isChecked ? checkedAdd.add(person.id) : checkedAdd.delete(person.id)}
+                  />
+                  <span class="wrap-anywhere">
+                    {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+                  </span>
+                </label>
+              {:else}
+                <p class="p-3 text-center text-muted-foreground">
+                  {users?.loading ? $LL.common.loading() : $LL.admin.users.table.noResults()}
+                </p>
+              {/each}
+            </div>
+            <label class="grid gap-1.5">
+              <span>{t.paste()}</span>
+              <Textarea rows={2} maxlength={50000} bind:value={emails} />
+            </label>
+          </fieldset>
+        </Tabs.Content>
+      </Tabs.Root>
+
+      {#if failure}<p class="text-destructive" role="alert">{failure}</p>{/if}
+
+      <Dialog.Footer>
+        {#if canWrite}
+          <Dialog.Cancel disabled={!!assign.pending}>{$LL.common.cancel()}</Dialog.Cancel>
+          <Button type="submit" disabled={!!assign.pending || !hasSelection}>
+            {t.preview()}
+          </Button>
+        {:else}
+          <Dialog.Cancel>{$LL.common.close()}</Dialog.Cancel>
+        {/if}
+      </Dialog.Footer>
+    </form>
+  </Dialog.Content>
+
+  <!-- Separate Preview Modal -->
+  <Dialog.Root
+    open={!!preview}
+    onOpenChange={(open) => {
+      if (!open) {
+        preview = undefined;
+        previewFailure = "";
+      }
+    }}
+  >
+    {#if preview}
+      <Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <Dialog.Header>
+          <Dialog.Title>{t.previewChanges()}</Dialog.Title>
+          <Dialog.Description class="space-y-1">
+            <span class="block">{group.displayName} ({group.slug})</span>
+            {#if preview.removals.length && group.signInApps.length}
+              <span class="block text-xs wrap-anywhere">{t.signInApps({ apps: group.signInApps.join(", ") })}</span>
+            {/if}
+          </Dialog.Description>
+        </Dialog.Header>
+
+        <div class="grid gap-4 text-sm">
+          {#if preview.removals.length}
+            <div class="space-y-1">
+              <h3 class="font-semibold text-destructive">{t.toRemove()} ({preview.removals.length})</h3>
+              {#each preview.removals as person (person.assignmentId)}
+                <p class="wrap-anywhere">
+                  {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+                </p>
+              {/each}
+            </div>
+          {/if}
+
+          {#if preview.matches.length}
+            <div class="space-y-1">
+              <h3 class="font-semibold text-green-700 dark:text-green-400">{t.matches()} ({preview.matches.length})</h3>
+              {#each preview.matches as person (person.id)}
+                <p class="wrap-anywhere">
+                  {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+                </p>
+              {/each}
+            </div>
+          {/if}
+
+          {#if preview.duplicates.length}
+            <div class="space-y-1">
+              <h3 class="font-semibold">{t.duplicates()} ({preview.duplicates.length})</h3>
+              {#each preview.duplicates as person (person.id)}
+                <p class="wrap-anywhere">
+                  {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+                </p>
+              {/each}
+            </div>
+          {/if}
+
+          {#if preview.unmatched.length}
+            <div class="space-y-1">
+              <h3 class="font-semibold">{t.unmatched()} ({preview.unmatched.length})</h3>
+              <p class="wrap-anywhere">{preview.unmatched.join(", ")}</p>
+            </div>
+          {/if}
+
+          {#if previewFailure}
+            <p class="text-destructive" role="alert">{previewFailure}</p>
+          {/if}
+        </div>
+
+        <Dialog.Footer>
+          <Dialog.Cancel disabled={!!assign.pending}>{$LL.common.cancel()}</Dialog.Cancel>
+          <Button disabled={!!assign.pending || !totalChanges} onclick={confirmApply}>
+            {t.applyChanges({ count: totalChanges })}
+          </Button>
+        </Dialog.Footer>
+      </Dialog.Content>
+    {/if}
+  </Dialog.Root>
+</Dialog.Root>
