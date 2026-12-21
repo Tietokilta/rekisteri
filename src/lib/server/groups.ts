@@ -75,13 +75,18 @@ export async function updateGroup(
   });
 }
 
-async function lockActiveGroup(tx: PostgresJsTransaction<Schema>, event: RequestEvent, groupId: string) {
+async function lockGroup(
+  tx: PostgresJsTransaction<Schema>,
+  event: RequestEvent,
+  groupId: string,
+  requireActive: boolean,
+) {
   const [group] = await tx
-    .select({ id: userGroup.id })
+    .select({ id: userGroup.id, archivedAt: userGroup.archivedAt })
     .from(userGroup)
-    .where(and(eq(userGroup.id, groupId), isNull(userGroup.archivedAt)))
+    .where(eq(userGroup.id, groupId))
     .for("update");
-  if (!group) error(404, getLL(event.locals.locale).error.resourceNotFound());
+  if (!group || (requireActive && group.archivedAt)) error(404, getLL(event.locals.locale).error.resourceNotFound());
 }
 
 export async function assignGroup(
@@ -91,7 +96,7 @@ export async function assignGroup(
 ) {
   requireAdmin(event);
   return db.transaction(async (tx) => {
-    await lockActiveGroup(tx, event, groupId);
+    await lockGroup(tx, event, groupId, true);
     const [id] = await insertAssignments(tx, event, groupId, [userId]);
     if (!id) throw new Error("Missing group assignment");
     return id;
@@ -119,6 +124,31 @@ async function insertAssignments(
   return assignments.map((a) => a.id);
 }
 
+async function deleteAssignments(
+  tx: PostgresJsTransaction<Schema>,
+  event: RequestEvent,
+  groupId: string,
+  assignmentIds: string[],
+) {
+  const deleted = await tx
+    .delete(groupAssignment)
+    .where(and(eq(groupAssignment.groupId, groupId), inArray(groupAssignment.id, assignmentIds)))
+    .returning();
+  if (deleted.length !== assignmentIds.length) error(409, getLL(event.locals.locale).admin.groups.stale());
+  for (const assignment of deleted) {
+    await auditFromEvent(
+      event,
+      "group_assignment.delete",
+      {
+        targetType: "group_assignment",
+        targetId: assignment.id,
+        metadata: { assignment },
+      },
+      tx,
+    );
+  }
+}
+
 export const MAX_GROUP_ADDITIONS = 5000;
 
 export const groupUserFields = {
@@ -129,7 +159,11 @@ export const groupUserFields = {
   preferredName: user.preferredName,
 };
 
-/** Recompute the preview under the group lock. Never silently grant a different set of accounts. */
+function sameIds(a: string[], b: string[]) {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+/** Recompute the preview under the group lock. Never silently apply a different set of changes. */
 export async function bulkAssignGroup(
   db: Db,
   event: RequestEvent,
@@ -137,51 +171,78 @@ export async function bulkAssignGroup(
     groupId,
     userIds,
     emails,
+    removeAssignmentIds = [],
     confirm,
+    confirmRemovals,
   }: {
     groupId: string;
     userIds: string[];
     emails: string;
+    removeAssignmentIds?: string[];
     confirm?: string[];
+    confirmRemovals?: string[];
   },
 ) {
   requireAdmin(event);
   return db.transaction(async (tx) => {
-    await lockActiveGroup(tx, event, groupId);
-
     const addresses = emails
       .split(/[,;\r\n]/)
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
-    const byEmail = await getUsersByEmails(tx, addresses, new Date());
+    const hasAdditions = userIds.length > 0 || addresses.length > 0 || (confirm !== undefined && confirm.length > 0);
+    await lockGroup(tx, event, groupId, hasAdditions || !removeAssignmentIds.length);
+
+    const uniqueRemoveIds = [...new Set(removeAssignmentIds)];
+    const removals = uniqueRemoveIds.length
+      ? await tx
+          .select({ ...groupUserFields, assignmentId: groupAssignment.id })
+          .from(groupAssignment)
+          .innerJoin(user, eq(groupAssignment.userId, user.id))
+          .where(and(eq(groupAssignment.groupId, groupId), inArray(groupAssignment.id, uniqueRemoveIds)))
+          .orderBy(user.email)
+      : [];
+    if (removals.length !== uniqueRemoveIds.length) error(409, getLL(event.locals.locale).admin.groups.stale());
+
+    const byEmail = addresses.length ? await getUsersByEmails(tx, addresses, new Date()) : new Map();
     const unmatched = addresses.filter((email) => !byEmail.has(email));
     const ids = [...userIds, ...addresses.flatMap((email) => byEmail.get(email)?.id ?? [])];
     const requests = Map.groupBy(ids, (id) => id);
-    const accounts = await tx
-      .select(groupUserFields)
-      .from(user)
-      .where(inArray(user.id, ids))
-      .orderBy(user.email)
-      .for("share");
+    const accounts = ids.length
+      ? await tx.select(groupUserFields).from(user).where(inArray(user.id, ids)).orderBy(user.email).for("share")
+      : [];
     if (accounts.length !== requests.size) error(409, getLL(event.locals.locale).admin.groups.stale());
-    const existing = await tx
-      .select({ userId: groupAssignment.userId })
-      .from(groupAssignment)
-      .where(and(eq(groupAssignment.groupId, groupId), inArray(groupAssignment.userId, ids)));
+    const existing = ids.length
+      ? await tx
+          .select({ userId: groupAssignment.userId })
+          .from(groupAssignment)
+          .where(and(eq(groupAssignment.groupId, groupId), inArray(groupAssignment.userId, ids)))
+      : [];
     const assigned = new Set(existing.map((a) => a.userId));
     const duplicates = accounts.filter((a) => assigned.has(a.id) || (requests.get(a.id)?.length ?? 0) > 1);
     const matches = accounts.filter((a) => !assigned.has(a.id));
     if (matches.length > MAX_GROUP_ADDITIONS) {
       error(413, getLL(event.locals.locale).admin.groups.tooMany({ limit: MAX_GROUP_ADDITIONS }));
     }
-    const current = matches.map((a) => a.id);
-    if (confirm) {
-      if (!current.length || current.length !== confirm.length || current.some((id, i) => id !== confirm[i])) {
+    const currentAdditions = matches.map((a) => a.id);
+    const currentRemovals = removals.map((r) => r.assignmentId);
+    if (confirm !== undefined || confirmRemovals !== undefined) {
+      const expectedAdditions = confirm ?? [];
+      const expectedRemovals = confirmRemovals ?? [];
+      if (
+        (!currentAdditions.length && !currentRemovals.length) ||
+        !sameIds(currentAdditions, expectedAdditions) ||
+        !sameIds(currentRemovals, expectedRemovals)
+      ) {
         error(409, getLL(event.locals.locale).admin.groups.stale());
       }
-      await insertAssignments(tx, event, groupId, current);
+      if (currentRemovals.length) {
+        await deleteAssignments(tx, event, groupId, currentRemovals);
+      }
+      if (currentAdditions.length) {
+        await insertAssignments(tx, event, groupId, currentAdditions);
+      }
     }
-    return { matches, duplicates, unmatched };
+    return { matches, duplicates, unmatched, removals };
   });
 }
 
