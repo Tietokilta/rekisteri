@@ -1,8 +1,8 @@
 <script lang="ts">
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
-  import { cn, formatDate, formatDateTime } from "#lib/utils.js";
-  import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
-  import LegalName from "#lib/components/legal-name.svelte";
+  import { cn, formatDate } from "#lib/utils.js";
+  import type { BadgeVariant } from "#lib/components/ui/badge/index.js";
+  import MergeAccountBox from "#lib/components/merge-account-box.svelte";
   import type { MemberStatus } from "#lib/shared/enums.js";
   import {
     academicYearsCovered,
@@ -10,7 +10,6 @@
     formatAcademicYear,
     type MembershipHistoryEntry,
   } from "#lib/shared/membership-years.js";
-  import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import Clock from "@lucide/svelte/icons/clock";
@@ -18,7 +17,6 @@
   import CircleX from "@lucide/svelte/icons/circle-x";
   import Equal from "@lucide/svelte/icons/equal";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-  import UserX from "@lucide/svelte/icons/user-x";
 
   type AccountUser = {
     firstNames?: string | null;
@@ -34,10 +32,17 @@
     user?: AccountUser;
   };
 
+  type MatchHighlight = {
+    sameName?: boolean;
+    sharedAddresses?: string[];
+    sharedLocalParts?: string[];
+  };
+
   /** Merge membership comparison by academic year: full 3-column table (Source → Target = Result) or 2-column period rows only. */
   const {
     primary,
     secondary,
+    highlight,
     loading = false,
     rowsOnly = false,
     onclearsource,
@@ -46,6 +51,7 @@
   }: {
     primary: Account;
     secondary?: Account;
+    highlight?: MatchHighlight;
     loading?: boolean;
     rowsOnly?: boolean;
     onclearsource?: () => void;
@@ -85,9 +91,9 @@
   const sourceColumn = $derived({
     key: "secondary" as const,
     heading: $LL.admin.users.merge.secondaryUser(),
-    headingClass: "text-destructive",
-    cardClass: "border-destructive/20 bg-destructive/5",
-    placeholderClass: "border-dashed border-destructive/30 bg-destructive/5",
+    headingClass: "text-amber-600 dark:text-amber-400",
+    cardClass: "border-amber-500/35 bg-amber-500/10 dark:border-amber-500/25 dark:bg-amber-500/10",
+    placeholderClass: "border-dashed border-amber-500/40 bg-amber-500/8 dark:border-amber-500/30 dark:bg-amber-500/10",
     label: secondary?.label,
     user: secondary?.user,
     members: secondaryMembers,
@@ -98,8 +104,8 @@
     key: "primary" as const,
     heading: $LL.admin.users.merge.primaryUser(),
     headingClass: "text-foreground",
-    cardClass: "border-border bg-muted/40",
-    placeholderClass: "border-dashed border-border bg-muted/40",
+    cardClass: "border-border bg-muted/70 dark:bg-muted/40",
+    placeholderClass: "border-dashed border-border bg-muted/70 dark:bg-muted/40",
     label: primary.label,
     user: primary.user,
     members: primary.members,
@@ -109,9 +115,9 @@
   const resultColumn = $derived({
     key: "merged" as const,
     heading: $LL.admin.users.yearStrip.merged(),
-    headingClass: "text-green-700 dark:text-green-400",
-    cardClass: "border-green-600/25 bg-green-600/5 dark:border-green-500/25 dark:bg-green-500/10",
-    placeholderClass: "border-dashed border-green-600/25 bg-green-600/5 dark:border-green-500/25 dark:bg-green-500/10",
+    headingClass: "text-green-600 dark:text-green-400",
+    cardClass: "border-green-500/35 bg-green-500/10 dark:border-green-500/25 dark:bg-green-500/10",
+    placeholderClass: "border-dashed border-green-500/40 bg-green-500/8 dark:border-green-500/25 dark:bg-green-500/10",
     label: secondary ? primary.label : undefined,
     user: resultingUser,
     members: [...primary.members, ...secondaryMembers].toSorted((a, b) => +a.startTime - +b.startTime),
@@ -121,8 +127,8 @@
   /** Left-to-right order in the main merge UI: Source → Target = Result. */
   const mergeColumns = $derived([sourceColumn, targetColumn, resultColumn]);
 
-  /** Left-to-right order in merge suggestions: Primary, Secondary. */
-  const suggestionColumns = $derived([targetColumn, sourceColumn]);
+  /** Left-to-right order in merge suggestions: Source, Target (matching the merge wizard). */
+  const suggestionColumns = $derived([sourceColumn, targetColumn]);
 
   const years = $derived.by(() => {
     const covered = [...primary.members, ...secondaryMembers].flatMap((m) =>
@@ -136,9 +142,9 @@
 
   // The words carry the status; icon and colour only group them into held, pending and ended.
   const statusStyles: Record<MemberStatus, { icon: typeof CircleCheck; iconClass: string; text: string }> = {
-    active: { icon: CircleCheck, iconClass: "text-green-700 dark:text-green-400", text: "font-medium" },
-    awaiting_payment: { icon: Clock, iconClass: "text-amber-700 dark:text-amber-400", text: "" },
-    awaiting_approval: { icon: Clock, iconClass: "text-amber-700 dark:text-amber-400", text: "" },
+    active: { icon: CircleCheck, iconClass: "text-green-600 dark:text-green-400", text: "font-medium" },
+    awaiting_payment: { icon: Clock, iconClass: "text-amber-600 dark:text-amber-400", text: "" },
+    awaiting_approval: { icon: Clock, iconClass: "text-amber-600 dark:text-amber-400", text: "" },
     resigned: { icon: CircleMinus, iconClass: "text-muted-foreground", text: "text-muted-foreground" },
     rejected: { icon: CircleX, iconClass: "text-muted-foreground", text: "text-muted-foreground" },
   };
@@ -179,41 +185,43 @@
 
 <div class={className} data-testid="membership-year-strip">
   {#if rowsOnly}
-    <div role="region" aria-label={$LL.admin.users.yearStrip.caption()}>
+    <div class="contents" role="region" aria-label={$LL.admin.users.yearStrip.caption()}>
       {#if loading}
-        <p class="border-t border-border pt-2.5 text-sm text-muted-foreground">
+        <p class="border-t border-border pt-2.5 text-sm text-muted-foreground sm:col-span-4">
           {$LL.admin.users.merge.checkingMemberships()}
         </p>
       {:else if years.length === 0}
-        <p class="border-t border-border pt-2.5 text-sm text-muted-foreground">
+        <p class="border-t border-border pt-2.5 text-sm text-muted-foreground sm:col-span-4">
           {$LL.admin.users.yearStrip.empty()}
         </p>
       {:else}
-        <div class="divide-y divide-border border-t border-border text-xs">
-          {#each years as year (year)}
-            <div class="grid gap-2 py-2.5 last:pb-0 sm:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)]" data-year={year}>
-              <p class="font-medium whitespace-nowrap text-muted-foreground tabular-nums">
-                {formatAcademicYear(year)}
-              </p>
-              {#each suggestionColumns as col (col.key)}
-                {@const entries = col.members.filter((m) =>
-                  academicYearsCovered(m.startTime, m.endTime).includes(year),
-                )}
-                <div class="min-w-0" data-column={col.key}>
-                  {#if entries.length > 0}
-                    <ul class="space-y-1.5">
-                      {#each entries as entry (entry.memberId)}
-                        {@render membership(entry, false)}
-                      {/each}
-                    </ul>
-                  {:else}
-                    <span class="text-muted-foreground" aria-hidden="true">–</span>
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          {/each}
-        </div>
+        {#each years as year (year)}
+          <div
+            class="grid items-start gap-y-2 border-t border-border py-2.5 text-xs last:pb-0 sm:col-span-4 sm:grid-cols-subgrid"
+            data-year={year}
+          >
+            {#each suggestionColumns as col, i (col.key)}
+              {#if i > 0}
+                <div class="hidden sm:block" aria-hidden="true"></div>
+              {/if}
+              {@const entries = col.members.filter((m) => academicYearsCovered(m.startTime, m.endTime).includes(year))}
+              <div class="min-w-0" data-column={col.key}>
+                {#if entries.length > 0}
+                  <ul class="space-y-1.5">
+                    {#each entries as entry (entry.memberId)}
+                      {@render membership(entry, false)}
+                    {/each}
+                  </ul>
+                {:else}
+                  <span class="text-muted-foreground" aria-hidden="true">–</span>
+                {/if}
+              </div>
+            {/each}
+            <p class="font-medium whitespace-nowrap text-muted-foreground tabular-nums sm:pl-2.5">
+              {formatAcademicYear(year)}
+            </p>
+          </div>
+        {/each}
       {/if}
     </div>
   {:else}
@@ -259,65 +267,16 @@
                 </td>
               {/if}
               <th scope="col" class="h-px pb-3 align-top font-normal">
-                {#if col.label}
-                  <div
-                    class={cn("flex h-full flex-col justify-start space-y-0.5 rounded-md border p-2.5", col.cardClass)}
-                  >
-                    <div class="flex items-center gap-1.5">
-                      <p class="min-w-0 truncate font-mono text-xs text-foreground" title={col.label}>{col.label}</p>
-                      {#if col.user?.role}
-                        <Badge variant={col.user.role.variant} class="px-1.5 py-0 text-[10px] leading-4">
-                          {col.user.role.label}
-                        </Badge>
-                      {/if}
-                      {#if col.key === "secondary" && onclearsource}
-                        <button
-                          type="button"
-                          onclick={onclearsource}
-                          class="ml-auto shrink-0 cursor-pointer rounded-sm p-1 text-destructive transition-colors hover:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:bg-destructive/25"
-                          title={$LL.admin.users.merge.clearSource()}
-                          aria-label={$LL.admin.users.merge.clearSource()}
-                          data-testid="merge-clear-source"
-                        >
-                          <UserX class="size-4" />
-                        </button>
-                      {:else if col.key === "primary" && secondary && onswap}
-                        <button
-                          type="button"
-                          onclick={onswap}
-                          class="ml-auto shrink-0 cursor-pointer rounded-sm p-1 text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:bg-foreground/15"
-                          title={$LL.admin.users.merge.swapAccounts()}
-                          aria-label={$LL.admin.users.merge.swapAccounts()}
-                          data-testid="merge-swap-accounts"
-                        >
-                          <ArrowLeftRight class="size-4" />
-                        </button>
-                      {/if}
-                    </div>
-                    {#if col.user?.firstNames || col.user?.lastName}
-                      <p class="truncate text-xs text-muted-foreground">
-                        <LegalName user={col.user} />
-                      </p>
-                    {/if}
-                    {#if col.user && "lastActiveAt" in col.user}
-                      <p class="truncate text-xs text-muted-foreground">
-                        {$LL.admin.users.table.lastActive()}:
-                        {col.user.lastActiveAt
-                          ? formatDateTime(col.user.lastActiveAt, $locale)
-                          : $LL.admin.users.table.never()}
-                      </p>
-                    {/if}
-                  </div>
-                {:else}
-                  <div
-                    class={cn(
-                      "flex h-full min-h-[70px] items-center justify-center rounded-md border p-2.5 text-center text-xs text-muted-foreground",
-                      col.placeholderClass,
-                    )}
-                  >
-                    {col.key === "secondary" ? $LL.admin.users.merge.selectSourcePrompt() : "–"}
-                  </div>
-                {/if}
+                <MergeAccountBox
+                  label={col.label}
+                  user={col.user}
+                  cardClass={col.cardClass}
+                  placeholderClass={col.placeholderClass}
+                  placeholderText={col.key === "secondary" ? $LL.admin.users.merge.selectSourcePrompt() : "–"}
+                  highlight={col.merged ? undefined : highlight}
+                  onclear={col.key === "secondary" ? onclearsource : undefined}
+                  onswap={col.key === "primary" && secondary ? onswap : undefined}
+                />
               </th>
             {/each}
           </tr>

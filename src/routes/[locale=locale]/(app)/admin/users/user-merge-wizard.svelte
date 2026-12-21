@@ -47,7 +47,6 @@
     onselectsource,
     onclearsource,
     onswap,
-    onselectsuggestion,
     onclose,
     onmerged,
   }: {
@@ -60,7 +59,6 @@
     onselectsource: (userId: string) => void;
     onclearsource: () => void;
     onswap: () => void;
-    onselectsuggestion: (suggestion: MergeSuggestion) => void;
     onclose: () => void;
     onmerged: () => Promise<void>;
   } = $props();
@@ -71,6 +69,10 @@
   let mergeInProgress = $state(false);
 
   const likelyMatches = $derived(secondarySearchQuery ? [] : matches);
+  const activeSuggestion = $derived(
+    secondaryUser ? matches.find((match) => match.user.id === secondaryUser.id)?.suggestion : undefined,
+  );
+  const hasHighlights = $derived(secondaryUser ? !!activeSuggestion : likelyMatches.length > 0);
 
   const availableSecondaryUsers = $derived(
     users.filter(
@@ -143,13 +145,6 @@
     onselectsource(userId);
   }
 
-  function handleSelectSuggestion(suggestion: MergeSuggestion) {
-    secondarySearchQuery = "";
-    confirmPrimaryEmail = "";
-    confirmSecondaryEmail = "";
-    onselectsuggestion(suggestion);
-  }
-
   function handleSwap() {
     confirmPrimaryEmail = "";
     confirmSecondaryEmail = "";
@@ -193,7 +188,15 @@
     <div class="flex items-start justify-between">
       <div>
         <Card.Title>{$LL.admin.users.merge.title()}</Card.Title>
-        <Card.Description>{$LL.admin.users.merge.description()}</Card.Description>
+        <Card.Description>
+          {$LL.admin.users.merge.description()}
+          {#if hasHighlights}
+            <span class="font-medium text-amber-600 dark:text-amber-400">
+              {$LL.admin.users.suggestions.highlightLabel()}
+            </span>
+            {$LL.admin.users.suggestions.highlightExplainer()}
+          {/if}
+        </Card.Description>
       </div>
       <Button
         variant="ghost"
@@ -211,6 +214,7 @@
     <div class="space-y-4">
       <MembershipYearStrip
         loading={!!secondaryUser && (!mergeHistory || mergeHistory.loading)}
+        highlight={activeSuggestion}
         primary={{ label: primaryUser.email, members: history?.primary ?? [], user: primaryAccount }}
         secondary={secondaryUser && secondaryAccount
           ? { label: secondaryUser.email, members: history?.secondary ?? [], user: secondaryAccount }
@@ -230,7 +234,7 @@
         </div>
 
         {#if likelyMatches.length > 0}
-          <LikelyMatches matches={likelyMatches} onselect={handleSelectSuggestion} />
+          <LikelyMatches matches={likelyMatches} onselect={handleSelectSource} />
         {/if}
 
         {#if secondarySearchQuery}

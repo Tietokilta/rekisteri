@@ -508,6 +508,155 @@ try {
       ...administration.map((userId) => ({ id: crypto.randomUUID(), groupId: hallinto, userId })),
     ]);
 
+  // Seed representative merge-suggestion cases covering every badge:
+  // blocks-renewal, past-overlap, different-active-memberships, common-name, and weak.
+  const prevRegularId = membershipsToSeed[4]!.id;
+  const currentRegularId = membershipsToSeed[7]!.id;
+  const currentExternalId = membershipsToSeed[8]!.id;
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  const mergeDemoUsers = {
+    // 1. blocks-renewal (paid on one account, unrenewed past member on the other) + prefix/name match
+    renewalTarget: {
+      id: generateUserId(),
+      email: "mikko.korhonen@aalto.fi",
+      firstNames: "Mikko",
+      lastName: "Korhonen",
+      homeMunicipality: "Espoo",
+      lastActiveAt: daysAgo(2),
+    },
+    renewalSource: {
+      id: generateUserId(),
+      email: "mikko.korhonen@gmail.com",
+      firstNames: "Mikko",
+      lastName: "Korhonen",
+      homeMunicipality: "Espoo",
+      lastActiveAt: daysAgo(90),
+    },
+    // 2. past-overlap (both hold the same active membership) + shared verified secondary email
+    overlapA: {
+      id: generateUserId(),
+      email: "sara.niemi@aalto.fi",
+      firstNames: "Sara",
+      lastName: "Niemi",
+      homeMunicipality: "Helsinki",
+      lastActiveAt: daysAgo(5),
+    },
+    overlapB: {
+      id: generateUserId(),
+      email: "sara.niemi@iki.fi",
+      firstNames: "Sara",
+      lastName: "Niemi",
+      homeMunicipality: "Helsinki",
+      lastActiveAt: daysAgo(15),
+    },
+    // 3. different-active-memberships (current regular vs current external)
+    diffActiveA: {
+      id: generateUserId(),
+      email: "juho.laine@aalto.fi",
+      firstNames: "Juho",
+      lastName: "Laine",
+      homeMunicipality: "Espoo",
+      lastActiveAt: daysAgo(3),
+    },
+    diffActiveB: {
+      id: generateUserId(),
+      email: "juho.laine@work.example.fi",
+      firstNames: "Juho",
+      lastName: "Laine",
+      homeMunicipality: "Vantaa",
+      lastActiveAt: daysAgo(10),
+    },
+    // 4. common-name (3 accounts sharing the same first given name + last name)
+    commonA: {
+      id: generateUserId(),
+      email: "aino.v1@example.fi",
+      firstNames: "Aino",
+      lastName: "Virtanen",
+      homeMunicipality: "Espoo",
+      lastActiveAt: daysAgo(4),
+    },
+    commonB: {
+      id: generateUserId(),
+      email: "avirtanen@aalto.fi",
+      firstNames: "Aino Maria",
+      lastName: "Virtanen",
+      homeMunicipality: "Helsinki",
+      lastActiveAt: daysAgo(40),
+    },
+    commonC: {
+      id: generateUserId(),
+      email: "aino.k.virtanen@gmail.com",
+      firstNames: "Aino",
+      lastName: "Virtanen",
+      homeMunicipality: "Tampere",
+      lastActiveAt: daysAgo(12),
+    },
+    // 5. weak (email prefix only, different last names)
+    weakA: {
+      id: generateUserId(),
+      email: "teemu@tietokilta.fi",
+      firstNames: "Teemu",
+      lastName: "Mäkinen",
+      homeMunicipality: "Espoo",
+      lastActiveAt: daysAgo(7),
+    },
+    weakB: {
+      id: generateUserId(),
+      email: "teemu@example.org",
+      firstNames: "Teemu",
+      lastName: "Koskinen",
+      homeMunicipality: "Helsinki",
+      lastActiveAt: daysAgo(30),
+    },
+  };
+
+  await db.insert(table.user).values(
+    Object.values(mergeDemoUsers).map((u) => ({
+      ...u,
+      preferredLanguage: "unspecified" as const,
+      adminRole: "none" as const,
+    })),
+  );
+
+  await db.insert(table.secondaryEmail).values({
+    id: crypto.randomUUID(),
+    userId: mergeDemoUsers.overlapA.id,
+    email: mergeDemoUsers.overlapB.email,
+    domain: "iki.fi",
+    verifiedAt: daysAgo(20),
+  });
+
+  await db.insert(table.member).values([
+    {
+      id: crypto.randomUUID(),
+      userId: mergeDemoUsers.renewalTarget.id,
+      membershipId: currentRegularId,
+      status: "active",
+    },
+    { id: crypto.randomUUID(), userId: mergeDemoUsers.renewalSource.id, membershipId: prevRegularId, status: "active" },
+    { id: crypto.randomUUID(), userId: mergeDemoUsers.overlapA.id, membershipId: currentRegularId, status: "active" },
+    { id: crypto.randomUUID(), userId: mergeDemoUsers.overlapB.id, membershipId: currentRegularId, status: "active" },
+    {
+      id: crypto.randomUUID(),
+      userId: mergeDemoUsers.diffActiveA.id,
+      membershipId: currentRegularId,
+      status: "active",
+    },
+    {
+      id: crypto.randomUUID(),
+      userId: mergeDemoUsers.diffActiveB.id,
+      membershipId: currentExternalId,
+      status: "active",
+    },
+    { id: crypto.randomUUID(), userId: mergeDemoUsers.commonA.id, membershipId: currentRegularId, status: "active" },
+    { id: crypto.randomUUID(), userId: mergeDemoUsers.commonB.id, membershipId: prevRegularId, status: "resigned" },
+    { id: crypto.randomUUID(), userId: mergeDemoUsers.commonC.id, membershipId: alumniPeriod, status: "active" },
+    { id: crypto.randomUUID(), userId: mergeDemoUsers.weakA.id, membershipId: currentRegularId, status: "active" },
+    { id: crypto.randomUUID(), userId: mergeDemoUsers.weakB.id, membershipId: prevRegularId, status: "resigned" },
+  ]);
+  console.log("Seeded merge suggestion demo accounts!");
+
   await client.end();
 } catch (e) {
   console.error("Seeding failed:", e);

@@ -74,9 +74,11 @@ test.describe("Suggested merges", () => {
 
     const suggestion = adminPage.getByTestId("merge-suggestion");
     await expect(suggestion).toHaveCount(1);
-    await expect(suggestion.locator('[data-signal="blocks-renewal"]')).toHaveText("Maksettu vain toisella tilillä");
-    await expect(suggestion.locator('[data-signal="same-name"]')).toBeVisible();
-    await suggestion.getByRole("button", { name: "Jäsenyysvuodet" }).click();
+    await expect(suggestion.locator('[data-account="secondary"] [data-signal="blocks-renewal"]')).toHaveText(
+      "Ei uusinut",
+    );
+    await expect(suggestion.locator('[data-highlight="same-name"]').first()).toBeVisible();
+    await suggestion.getByRole("button", { name: "Jäsenyydet" }).click();
     await expect(suggestion.getByTestId("membership-year-strip")).toBeVisible();
 
     await suggestion.getByRole("button", { name: "Avaa yhdistäminen" }).click();
@@ -103,9 +105,15 @@ test.describe("Suggested merges", () => {
     const match = wizard.getByTestId("merge-likely-match");
     await expect(match).toHaveCount(1);
     await expect(match).toContainText(pair.paid.email);
+    await expect(match.locator('[data-signal="blocks-renewal"]')).toHaveText("Kohde ei uusinut");
     await match.click();
 
-    // Opened from the unpaid account, the suggestion still keeps the paid one as target
+    // Picking a likely match selects it as the source while keeping the chosen target account
+    await expect(wizard.getByTestId("merge-target-email-input")).toHaveAttribute("placeholder", pair.unpaid.email);
+    await expect(wizard.getByTestId("merge-source-email-input")).toHaveAttribute("placeholder", pair.paid.email);
+
+    // Swapping moves the paid account into target and the unpaid account into source
+    await wizard.getByTestId("merge-swap-accounts").click();
     await expect(wizard.getByTestId("merge-target-email-input")).toHaveAttribute("placeholder", pair.paid.email);
     await expect(wizard.getByTestId("merge-source-email-input")).toHaveAttribute("placeholder", pair.unpaid.email);
   });
