@@ -74,24 +74,23 @@ test.describe("Suggested merges", () => {
 
     const suggestion = adminPage.getByTestId("merge-suggestion");
     await expect(suggestion).toHaveCount(1);
-    await expect(suggestion.locator('[data-signal="blocks-renewal"]')).toHaveText("Maksettu vain toisella tilillä");
-    await expect(suggestion.locator('[data-signal="same-name"]')).toBeVisible();
-    await suggestion.getByRole("button", { name: "Jäsenyysvuodet" }).click();
+    await expect(suggestion.locator('[data-account="secondary"] [data-signal="blocks-renewal"]')).toHaveText(
+      "Ei uusinut",
+    );
+    await expect(suggestion.locator('[data-highlight="same-name"]').first()).toBeVisible();
+    await suggestion.getByRole("button", { name: "Jäsenyydet" }).click();
     await expect(suggestion.getByTestId("membership-year-strip")).toBeVisible();
 
     await suggestion.getByRole("button", { name: "Avaa yhdistäminen" }).click();
 
-    // The account with this period's membership is kept
+    // The account with this period's membership is kept as target
     const wizard = adminPage.getByTestId("merge-wizard");
-    await expect(wizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
     await expect(wizard.getByText(pair.paid.email).first()).toBeVisible();
     await expect(wizard.getByText(pair.unpaid.email).first()).toBeVisible();
 
-    // The step where both emails are typed in is still there
-    await wizard.getByRole("button", { name: "Seuraava" }).click();
-    await expect(wizard.getByText("Vaihe 3: Vahvista yhdistäminen")).toBeVisible();
-    await expect(wizard.locator("p.text-primary", { hasText: pair.paid.email })).toBeVisible();
-    await expect(wizard.locator("p.text-destructive", { hasText: pair.unpaid.email })).toBeVisible();
+    // Both confirmation inputs are shown directly in the same view with each account's email as placeholder
+    await expect(wizard.getByTestId("merge-target-email-input")).toHaveAttribute("placeholder", pair.paid.email);
+    await expect(wizard.getByTestId("merge-source-email-input")).toHaveAttribute("placeholder", pair.unpaid.email);
   });
 
   test("offers likely matches in the merge dialog before any search", async ({ adminPage }) => {
@@ -106,13 +105,17 @@ test.describe("Suggested merges", () => {
     const match = wizard.getByTestId("merge-likely-match");
     await expect(match).toHaveCount(1);
     await expect(match).toContainText(pair.paid.email);
+    await expect(match.locator('[data-signal="blocks-renewal"]')).toHaveText("Kohde ei uusinut");
     await match.click();
 
-    // Opened from the unpaid account, the suggestion still keeps the paid one
-    await expect(wizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
-    await wizard.getByRole("button", { name: "Seuraava" }).click();
-    await expect(wizard.locator("p.text-primary", { hasText: pair.paid.email })).toBeVisible();
-    await expect(wizard.locator("p.text-destructive", { hasText: pair.unpaid.email })).toBeVisible();
+    // Picking a likely match selects it as the source while keeping the chosen target account
+    await expect(wizard.getByTestId("merge-target-email-input")).toHaveAttribute("placeholder", pair.unpaid.email);
+    await expect(wizard.getByTestId("merge-source-email-input")).toHaveAttribute("placeholder", pair.paid.email);
+
+    // Swapping moves the paid account into target and the unpaid account into source
+    await wizard.getByTestId("merge-swap-accounts").click();
+    await expect(wizard.getByTestId("merge-target-email-input")).toHaveAttribute("placeholder", pair.paid.email);
+    await expect(wizard.getByTestId("merge-source-email-input")).toHaveAttribute("placeholder", pair.unpaid.email);
   });
 
   // The suggestions are fetched again after dismissing, so this also shows the dismissal was saved.

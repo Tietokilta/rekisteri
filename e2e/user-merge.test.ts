@@ -107,30 +107,21 @@ test.describe("User Merge Feature", () => {
 
       // Wait for merge wizard to open
       const mergeWizard = adminPage.getByTestId("merge-wizard");
-      await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
+      const secondarySearchInput = mergeWizard.getByPlaceholder("Hae lähdetiliä sähköpostilla tai nimellä...");
+      await expect(secondarySearchInput).toBeVisible();
 
-      // Search for secondary user within wizard
-      const secondarySearchInput = mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla");
+      // Search for source user within wizard
       await secondarySearchInput.fill(secondaryUser.email);
 
-      // Wait for and click on secondary user to select
+      // Wait for and click on source user to select
       const secondaryUserButton = mergeWizard.getByRole("button", { name: secondaryUser.email });
       await expect(secondaryUserButton).toBeVisible();
       await secondaryUserButton.click();
 
-      // Should move to step 2
-      await expect(mergeWizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
-
-      // Click next to go to step 3
-      await mergeWizard.getByRole("button", { name: "Seuraava" }).click();
-
-      // Should be on step 3
-      await expect(mergeWizard.getByText("Vaihe 3: Vahvista yhdistäminen")).toBeVisible();
-
-      // Fill in email confirmations - emails are now shown above inputs, not as placeholders
+      // Fill in email confirmations (source first, target second)
       const emailInputs = mergeWizard.locator('input[type="email"]');
-      await emailInputs.first().fill(primaryUser.email);
-      await emailInputs.last().fill(secondaryUser.email);
+      await emailInputs.first().fill(secondaryUser.email);
+      await emailInputs.last().fill(primaryUser.email);
 
       await db.insert(table.member).values({
         id: generateUserId(),
@@ -217,22 +208,19 @@ test.describe("User Merge Feature", () => {
         .click();
 
       const mergeWizard = adminPage.getByTestId("merge-wizard");
-      await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
-      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
+      await mergeWizard.getByPlaceholder("Hae lähdetiliä sähköpostilla tai nimellä...").fill(secondaryUser.email);
       await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
 
-      await expect(mergeWizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
       await expect(mergeWizard.getByTestId("merge-shared-meetings")).toContainText("Shared meeting");
       await expect(mergeWizard.getByTestId("merge-shared-meetings")).not.toContainText("Own meeting");
-      await mergeWizard.getByRole("button", { name: "Seuraava" }).click();
 
-      // The merge stays disabled until both emails match, ignoring case
+      // The merge stays disabled until both emails match, ignoring case (source first, target second)
       const emailInputs = mergeWizard.locator('input[type="email"]');
       const mergeButton = adminPage.getByTestId("merge-submit-button");
-      await emailInputs.first().fill(primaryUser.email.toUpperCase());
+      await emailInputs.first().fill(secondaryUser.email.toUpperCase());
       await emailInputs.last().fill("wrong@example.com");
       await expect(mergeButton).toBeDisabled();
-      await emailInputs.last().fill(secondaryUser.email);
+      await emailInputs.last().fill(primaryUser.email);
       await expect(mergeButton).toBeEnabled();
       await mergeButton.click();
 
@@ -256,18 +244,19 @@ test.describe("User Merge Feature", () => {
       await mergeButton.click();
 
       const mergeWizard = adminPage.getByTestId("merge-wizard");
-      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
+      const searchInput = mergeWizard.getByPlaceholder("Hae lähdetiliä sähköpostilla tai nimellä...");
+      await searchInput.fill(secondaryUser.email);
       await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
-      await expect(mergeWizard.getByText("Vaihe 2: Tarkista yhdistettävät tiedot")).toBeVisible();
+      await expect(adminPage.getByTestId("merge-submit-button")).toBeVisible();
 
-      await mergeWizard.getByRole("button", { name: "Edellinen" }).click();
-      await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
+      await mergeWizard.getByTestId("merge-clear-source").click();
+      await expect(searchInput).toBeVisible();
 
       await adminPage.getByTestId("merge-wizard-close").click();
       await expect(mergeWizard).toBeHidden();
 
       await mergeButton.click();
-      await expect(mergeWizard.getByText("Vaihe 1: Valitse yhdistettävä käyttäjä")).toBeVisible();
+      await expect(searchInput).toBeVisible();
     });
   });
 
@@ -331,16 +320,20 @@ test.describe("User Merge Feature", () => {
         .getByRole("button", { name: "Yhdistä käyttäjät" })
         .click();
       const mergeWizard = adminPage.getByTestId("merge-wizard");
-      await mergeWizard.getByPlaceholder("Hae käyttäjiä sähköpostilla").fill(secondaryUser.email);
+      await mergeWizard.getByPlaceholder("Hae lähdetiliä sähköpostilla tai nimellä...").fill(secondaryUser.email);
       await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
 
       const strip = mergeWizard.getByTestId("membership-year-strip");
       const [firstYear, secondYear, thirdYear] = years as [number, number, number];
-      const cell = (row: string, year: number) => strip.locator(`tr[data-row="${row}"] td[data-year="${year}"]`);
+      const cell = (column: string, year: number) =>
+        strip.locator(`tr[data-year="${year}"] td[data-column="${column}"]`);
 
-      await expect(strip.getByRole("columnheader", { name: formatAcademicYear(firstYear) })).toBeVisible();
-      await expect(strip.getByRole("rowheader", { name: primaryUser.email })).toBeVisible();
-      await expect(strip.getByRole("rowheader", { name: secondaryUser.email })).toBeVisible();
+      await expect(strip.getByRole("rowheader", { name: formatAcademicYear(firstYear) })).toBeVisible();
+      await expect(strip.getByRole("columnheader", { name: "Lähde", exact: true })).toBeVisible();
+      await expect(strip.getByRole("columnheader", { name: "Kohde", exact: true })).toBeVisible();
+      await expect(strip.getByRole("columnheader", { name: "Tulos", exact: true })).toBeVisible();
+      await expect(strip.getByRole("columnheader", { name: new RegExp(secondaryUser.email) })).toBeVisible();
+      await expect(strip.getByRole("columnheader", { name: new RegExp(primaryUser.email) }).first()).toBeVisible();
 
       await expect(cell("primary", firstYear).locator("li")).toHaveAttribute("data-status", "active");
       await expect(cell("secondary", firstYear).locator("li")).toHaveCount(0);
@@ -355,8 +348,11 @@ test.describe("User Merge Feature", () => {
       await expect(cell("primary", secondYear)).not.toHaveAttribute("data-conflict");
 
       await expect(mergeWizard.getByTestId("merge-membership-conflicts")).toContainText(formatAcademicYear(secondYear));
-      // Stepping on would only fail at the final step
-      await expect(mergeWizard.getByRole("button", { name: "Seuraava" })).toBeDisabled();
+      // Even with both emails typed, a blocking conflict keeps merge disabled
+      const emailInputs = mergeWizard.locator('input[type="email"]');
+      await emailInputs.first().fill(secondaryUser.email);
+      await emailInputs.last().fill(primaryUser.email);
+      await expect(adminPage.getByTestId("merge-submit-button")).toBeDisabled();
     });
   });
 });
