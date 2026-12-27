@@ -47,7 +47,7 @@
               inherit (finalAttrs) src;
               inherit pnpm;
               fetcherVersion = 4;
-              hash = "sha256-6q99xZIFWTkBDHxnUqZvUo4LPgEpboFFkn2OM2Bu7hA=";
+              hash = "sha256-F7XvQkholoocIhOJidGvWqL/IIkNbLSYbohq3Tn7WPI=";
             };
             dontFixup = true;
             installPhase = ''
