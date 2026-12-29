@@ -1,4 +1,4 @@
-<script lang="ts">
+<script lang="ts" generics="Row extends ExportableMember">
   import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -22,11 +22,14 @@
   import { logMemberExport } from "./data.remote";
   import type { LocalizedString, MembershipType } from "#lib/server/db/schema.js";
   import { MEMBER_STATUS_VALUES } from "#lib/shared/enums.js";
+  import { NOT_RENEWED } from "#lib/shared/renewal.js";
 
   type Props = {
     open: boolean;
-    allMembers: ExportableMember[];
-    selectedMembers: ExportableMember[];
+    allMembers: Row[];
+    selectedMembers: Row[];
+    /** The memberships that put a row under "not renewed"; empty if it isn't there */
+    notRenewedMemberships: (row: Row) => Pick<Row, "membershipStartTime" | "membershipTypeId">[];
     membershipTypes: MembershipType[];
     years: number[];
     currentYearFilter: string;
@@ -38,6 +41,7 @@
     open = $bindable(false),
     allMembers,
     selectedMembers,
+    notRenewedMemberships,
     membershipTypes,
     years,
     currentYearFilter,
@@ -79,14 +83,20 @@
   const candidateMembers = $derived.by(() => {
     const base = targetScope === "selected" ? selectedMembers : allMembers;
     return base.filter((member) => {
-      if (selectedYear !== "all") {
-        const memberYear = member.membershipStartTime?.getFullYear().toString();
-        if (memberYear !== selectedYear) return false;
-      }
-      if (selectedType !== "all" && member.membershipTypeId !== selectedType) {
+      // Match the table: with "not renewed", year and type apply to the memberships that weren't renewed
+      const notRenewed = selectedStatus === NOT_RENEWED;
+      const memberships = notRenewed ? notRenewedMemberships(member) : [member];
+      if (memberships.length === 0) return false;
+      if (
+        selectedYear !== "all" &&
+        !memberships.some((m) => m.membershipStartTime?.getFullYear().toString() === selectedYear)
+      ) {
         return false;
       }
-      if (selectedStatus !== "all" && member.status !== selectedStatus) {
+      if (selectedType !== "all" && !memberships.some((m) => m.membershipTypeId === selectedType)) {
+        return false;
+      }
+      if (selectedStatus !== "all" && !notRenewed && member.status !== selectedStatus) {
         return false;
       }
       if (emailAllowedOnly && member.isAllowedEmails !== true) {
@@ -209,6 +219,7 @@
               {#each MEMBER_STATUS_VALUES as status (status)}
                 <NativeSelect.Option value={status}>{exportContext.statusLabels[status]}</NativeSelect.Option>
               {/each}
+              <NativeSelect.Option value={NOT_RENEWED}>{$LL.admin.members.table.notRenewed()}</NativeSelect.Option>
             </NativeSelect.Root>
           </div>
         </div>

@@ -1,5 +1,8 @@
 import type { MemberStatus } from "./enums.js";
 
+/** Status filter value for the board's §8 round: active rows whose holder hasn't renewed */
+export const NOT_RENEWED = "not_renewed";
+
 /** One of a holder's member rows, as the renewal rule needs it. */
 export type RenewalEntry = {
   id: string;

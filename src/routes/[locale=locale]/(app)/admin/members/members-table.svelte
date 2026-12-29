@@ -70,7 +70,7 @@
     logMemberExport,
   } from "./data.remote";
 
-  import { isNotRenewed, type RenewalEntry } from "#lib/shared/renewal.js";
+  import { isNotRenewed, NOT_RENEWED, type RenewalEntry } from "#lib/shared/renewal.js";
 
   import type { LocalizedString, MembershipType } from "#lib/server/db/schema.js";
 
@@ -190,8 +190,6 @@
 
   const data = $derived(rawData.map(narrowMemberRow));
 
-  // Status filter value for the board's §8 round: active rows whose holder hasn't renewed
-  const NOT_RENEWED = "not_renewed";
   const purchasableByType = $derived(new Map(membershipTypes.map((type) => [type.id, type.purchasable])));
   function toRenewalEntry(membership: MembershipData): RenewalEntry {
     return {
@@ -609,9 +607,11 @@
 
   // With "not renewed", year and type match the lapsed memberships rather than the holder's newest one
   function filteredMemberships(row: TanStackRow<typeof features, MemberRow>): MembershipData[] {
-    if (selectedStatus !== NOT_RENEWED) return [row.original];
+    return selectedStatus === NOT_RENEWED ? notRenewedMemberships(row.original) : [row.original];
+  }
+  function notRenewedMemberships(row: MemberRow): MembershipData[] {
     const ids = notRenewedByRow.get(row.id) ?? [];
-    return row.original.allMemberships.filter((m) => ids.includes(m.id));
+    return row.allMemberships.filter((m) => ids.includes(m.id));
   }
 
   const yearFilterFn = (row: TanStackRow<typeof features, MemberRow>, _columnId: string, filterValue: string) =>
@@ -1691,6 +1691,7 @@
   bind:open={showExportDialog}
   allMembers={data}
   selectedMembers={table.getSelectedRowModel().rows.map((r) => r.original)}
+  {notRenewedMemberships}
   {membershipTypes}
   {years}
   currentYearFilter={selectedYear}
