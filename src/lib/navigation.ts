@@ -13,7 +13,6 @@ import BookUser from "@lucide/svelte/icons/book-user";
 import Calendar from "@lucide/svelte/icons/calendar";
 import ClipboardList from "@lucide/svelte/icons/clipboard-list";
 import Tag from "@lucide/svelte/icons/tag";
-import UserCog from "@lucide/svelte/icons/user-cog";
 import Users from "@lucide/svelte/icons/users";
 import QrCode from "@lucide/svelte/icons/qr-code";
 import AppWindow from "@lucide/svelte/icons/app-window";
@@ -75,7 +74,7 @@ export function getAdminNavSections(locale: Locale, LL: TranslationFunctions, oi
     {
       title: LL.nav.admin.users(),
       href: route("/[locale=locale]/admin/users", { locale }),
-      icon: UserCog,
+      icon: User,
     },
     { title: LL.nav.admin.groups(), href: route("/[locale=locale]/admin/groups", { locale }), icon: Users },
   ];

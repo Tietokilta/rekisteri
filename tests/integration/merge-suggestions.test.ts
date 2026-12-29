@@ -220,8 +220,13 @@ describe("merge suggestions", () => {
     });
 
     const suggestions = await suggestionsAmong(...neither, unpaid, paid);
-    expect(suggestions[0]).toMatchObject({ primaryUserId: paid, secondaryUserId: unpaid, blocksRenewal: true });
-    expect(suggestions[1]).toMatchObject({ blocksRenewal: false });
+    expect(suggestions[0]).toMatchObject({
+      primaryUserId: paid,
+      secondaryUserId: unpaid,
+      blocksRenewal: true,
+      unrenewedAccount: "secondary",
+    });
+    expect(suggestions[1]).toMatchObject({ blocksRenewal: false, unrenewedAccount: null });
   });
 
   it("keeps the paid account even when it lists the other's email, which the merge drops", async () => {
@@ -292,13 +297,20 @@ describe("merge suggestions", () => {
 
   it("keeps the admin account, since the merge keeps only the kept account's role", async () => {
     const last = unique();
-    const admin = await createUser({ firstNames: "Riikka", lastName: last, adminRole: "admin" });
+    const admin = await createUser({
+      firstNames: "Riikka",
+      lastName: last,
+      adminRole: "admin",
+      memberships: [{ period: "last", status: "active" }],
+    });
     const paid = await createUser({
       firstNames: "Riikka",
       lastName: last,
       memberships: [{ period: "this", status: "active" }],
     });
-    expect(await suggestionsAmong(admin, paid)).toMatchObject([{ primaryUserId: admin, secondaryUserId: paid }]);
+    expect(await suggestionsAmong(admin, paid)).toMatchObject([
+      { primaryUserId: admin, secondaryUserId: paid, blocksRenewal: true, unrenewedAccount: "primary" },
+    ]);
   });
 
   it("doesn't treat an expired secondary email as a shared address", async () => {
@@ -426,5 +438,28 @@ describe("merge suggestions", () => {
     expect(pairOf(suggestions, a, b)).toBeUndefined();
     // The name still counts all three accounts
     expect(suggestions.map((s) => s.nameCount)).toEqual([3, 3]);
+  });
+
+  it("flags pairs that currently hold different active memberships", async () => {
+    const altTypeId = `alt-${unique()}`;
+    const altMembershipId = crypto.randomUUID();
+    await db.insert(table.membershipType).values({ id: altTypeId, name: { fi: "Alumni", en: "Alumni" } });
+    await db.insert(table.membership).values({ id: altMembershipId, membershipTypeId: altTypeId, ...thisPeriod });
+
+    const last = unique();
+    const a = await createUser({
+      firstNames: "Kaisa",
+      lastName: last,
+      memberships: [{ period: "this", status: "active" }],
+    });
+    const b = await createUser({ firstNames: "Kaisa", lastName: last });
+    await db.insert(table.member).values({
+      id: crypto.randomUUID(),
+      userId: b,
+      membershipId: altMembershipId,
+      status: "active",
+    });
+
+    expect(await suggestionsAmong(a, b)).toMatchObject([{ differentActiveMemberships: true, pastOverlap: false }]);
   });
 });

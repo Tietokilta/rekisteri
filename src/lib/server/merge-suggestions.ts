@@ -22,8 +22,12 @@ export type MergeSuggestion = {
   nameCount: number | null;
   /** Both held the same membership as active or pending: likely two different people */
   pastOverlap: boolean;
+  /** Both accounts currently hold different active memberships */
+  differentActiveMemberships: boolean;
   /** Only one account holds this period's membership, and the other was a member before */
   blocksRenewal: boolean;
+  /** Which account in the pair has not renewed, when blocksRenewal is true */
+  unrenewedAccount: "primary" | "secondary" | null;
   /** Matched only by the email local part, which addresses like info@ share by chance */
   weak: boolean;
 };
@@ -136,6 +140,10 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
       .filter((m) => m.userId && CURRENT_STATUSES.has(m.status) && m.startTime <= now && m.endTime > now)
       .map((m) => m.userId),
   );
+  const activeCurrentByUser = Map.groupBy(
+    members.filter((m) => m.userId && m.status === "active" && m.startTime <= now && m.endTime > now),
+    (m) => m.userId ?? "",
+  );
   // Was a member before now: held a membership that had started, whether still active or resigned
   const wasMember = (userId: string) =>
     membersByUser.get(userId)?.some((m) => PAST_MEMBER_STATUSES.has(m.status) && m.startTime <= now) ?? false;
@@ -203,6 +211,11 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     const nameCount = sameName ? (byName.get(key)?.size ?? null) : null;
     const pastOverlap =
       findBlockingMergeConflicts(membersByUser.get(aId) ?? [], membersByUser.get(bId) ?? []).length > 0;
+    const aActiveCurrent = activeCurrentByUser.get(aId) ?? [];
+    const bActiveCurrent = activeCurrentByUser.get(bId) ?? [];
+    const differentActiveMemberships = aActiveCurrent.some((ma) =>
+      bActiveCurrent.some((mb) => mb.membershipId !== ma.membershipId),
+    );
     // The account without this period's membership must have been a member before, or it has nothing to renew
     const blocksRenewal =
       holdsCurrent.has(aId) !== holdsCurrent.has(bId) && wasMember(holdsCurrent.has(aId) ? bId : aId);
@@ -215,6 +228,11 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
     const strength = sharedAddresses.length > 0 ? 0 : sameName && localMatch ? 1 : sameName ? 2 : 3;
 
     const [primary, secondary] = keepFirst(a, b, holdsCurrent);
+    const unrenewedAccount: "primary" | "secondary" | null = blocksRenewal
+      ? holdsCurrent.has(primary.id)
+        ? "secondary"
+        : "primary"
+      : null;
     suggestions.push({
       primaryUserId: primary.id,
       secondaryUserId: secondary.id,
@@ -223,7 +241,9 @@ export async function findMergeSuggestions(executor: Executor, now = new Date())
       sharedLocalParts,
       nameCount,
       pastOverlap,
+      differentActiveMemberships,
       blocksRenewal,
+      unrenewedAccount,
       weak,
       // Only a name shared by more than two accounts counts against a pair; a matching name counts for it
       rank: [
