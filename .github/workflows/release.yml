@@ -46,13 +46,13 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - name: Login via Azure CLI
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+      # Fails unless production serves this commit and is healthy
+      - uses: Tietokilta/infra/.github/actions/deploy-azure@2b18e7fa3e1ba829ec969b1ebc7b995d9fb03079 # main
         with:
-          client-id: ${{secrets.AZURE_CLIENT_ID}}
-          subscription-id: ${{secrets.AZURE_SUBSCRIPTION_ID}}
-          tenant-id: ${{secrets.AZURE_TENANT_ID}}
-      - uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3
-        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           app-name: tik-registry-prod
-          images: "ghcr.io/tietokilta/rekisteri:sha-${{ github.sha }}"
+          image: ghcr.io/tietokilta/rekisteri:sha-${{ github.sha }}
+          url: https://rekisteri.tietokilta.fi/api/health
+          header: x-git-commit-sha

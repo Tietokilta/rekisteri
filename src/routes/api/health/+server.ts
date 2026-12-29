@@ -1,6 +1,7 @@
 import { db } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
 import { eq, sql } from "drizzle-orm";
+import { publicEnv } from "#lib/env.js";
 import { checkEmailHealth } from "#lib/server/mailer/index.js";
 import type { RequestHandler } from "./$types";
 
@@ -55,6 +56,10 @@ export const GET: RequestHandler = async () => {
       customization: customizationConfigured ? "configured" : "missing",
       email: emailStatus === "ok" ? "connected" : emailStatus === "not_configured" ? "not_configured" : "disconnected",
     },
-    { status: allHealthy ? 200 : 503 },
+    {
+      status: allHealthy ? 200 : 503,
+      // The release waits for this to match the commit it deployed
+      headers: { "x-git-commit-sha": publicEnv.PUBLIC_GIT_COMMIT_SHA ?? "development" },
+    },
   );
 };
