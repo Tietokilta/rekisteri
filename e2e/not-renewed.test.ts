@@ -2,6 +2,7 @@ import assert from "node:assert";
 import { test as dbTest, expect } from "./fixtures/db";
 import { waitForHydration } from "./helpers/hydration";
 import * as table from "#lib/server/db/schema.js";
+import { academicYearOf } from "#lib/shared/membership-years.js";
 import { and, desc, eq, gt, inArray, lt } from "drizzle-orm";
 import { generateUserId } from "../src/lib/server/auth/utils";
 
@@ -124,7 +125,8 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   adminPage,
   round,
 }) => {
-  const { tag, endedYear, emails } = round;
+  const { tag, emails } = round;
+  const currentYear = String(academicYearOf(new Date()));
   const rowOf = (email: string) => adminPage.getByRole("row").filter({ hasText: email });
   await adminPage.goto("/fi/admin/members");
   await expect(adminPage.getByRole("heading", { name: "Jäsenrekisteri" })).toBeVisible();
@@ -142,16 +144,15 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await expect(rowOf(emails.honorary)).toBeHidden();
   await expect(rowOf(emails.lapsedOtherAccount)).toBeHidden();
 
-  // The year filter matches the lapsed period, though the unpaid checkout is the newer row
-  await yearButton(endedYear).click();
-  await expect(rowOf(emails.pending)).toBeVisible();
-  await expect(rowOf(emails.lapsed)).toBeVisible();
-
-  // A year picked for another tab doesn't carry over
+  // A year picked in another tab doesn't narrow this one, and opening this one clears it
   await tab("active").click();
-  await expect(yearButton(endedYear)).toHaveAttribute("aria-pressed", "true");
+  await yearButton(currentYear).click();
+  await expect(rowOf(emails.lapsed)).toBeHidden();
   await expect(tab("not_renewed")).toContainText("2");
   await tab("not_renewed").click();
+  await expect(rowOf(emails.lapsed)).toBeVisible();
+  await expect(adminPage.getByTestId("year-filter")).toBeHidden();
+  await tab("active").click();
   await expect(yearButton("Kaikki vuodet")).toHaveAttribute("aria-pressed", "true");
 
   // Selecting everyone also picks up the honorary and switched members, whose ended rows the dialog skips

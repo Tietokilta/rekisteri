@@ -370,9 +370,19 @@
   }
 
   // Filter state - synced with URL
-  let selectedYear = $state<string>(urlParams.get("year") ?? "all");
   let selectedType = $state<string>(urlParams.get("type") ?? "all");
   let selectedStatus = $state<string>(urlParams.get("status") ?? "all");
+  // These tabs are about what needs doing now, so they have no year filter
+  const TABS_WITHOUT_YEAR = new Set(["awaiting_approval", NOT_RENEWED]);
+  const hasYearFilter = $derived(!TABS_WITHOUT_YEAR.has(selectedStatus));
+  let selectedYear = $state<string>(
+    TABS_WITHOUT_YEAR.has(urlParams.get("status") ?? "all") ? "all" : (urlParams.get("year") ?? "all"),
+  );
+  function openTab(status: string) {
+    selectedStatus = status;
+    // A hidden year would still narrow the other tabs' counts
+    if (!hasYearFilter) selectedYear = "all";
+  }
 
   const selectedTypeLabel = $derived.by(() => {
     if (selectedType === "all") return $LL.admin.members.table.allTypes();
@@ -402,29 +412,20 @@
   ]);
   const otherTabSelected = $derived(otherTabs.some((tab) => tab.value === selectedStatus));
 
-  // "Not renewed" is about members whose last period has ended, so a year picked for another tab
-  // would usually leave it empty. A year can still be picked once the tab is open.
-  function openTab(status: string) {
-    if (status === NOT_RENEWED && selectedStatus !== NOT_RENEWED) selectedYear = "all";
-    selectedStatus = status;
-  }
-
   // Rows each tab would show when opened, with the current search and type
   const tabCounts = $derived.by(() => {
     const counts: Record<string, number> = {};
     const add = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
-    const inYearAndType = (memberships: MembershipData[], year = selectedYear) =>
-      (year === "all" || memberships.some((m) => m.membershipStartTime?.getFullYear().toString() === year)) &&
-      (selectedType === "all" || memberships.some((m) => m.membershipTypeId === selectedType));
-    const notRenewedYear = selectedStatus === NOT_RENEWED ? selectedYear : "all";
+    const inType = (memberships: MembershipData[]) =>
+      selectedType === "all" || memberships.some((m) => m.membershipTypeId === selectedType);
     for (const row of data) {
       if (globalFilter && !matchesMemberSearch(row, globalFilter)) continue;
-      if (inYearAndType([row])) {
-        add("all");
-        add(row.status);
+      if (inType([row])) {
+        const inYear = selectedYear === "all" || row.membershipStartTime?.getFullYear().toString() === selectedYear;
+        if (inYear) add("all");
+        if (inYear || TABS_WITHOUT_YEAR.has(row.status)) add(row.status);
       }
-      if (!notRenewedByRow.has(row.id)) continue;
-      if (inYearAndType(notRenewedMemberships(row), notRenewedYear)) add(NOT_RENEWED);
+      if (notRenewedByRow.has(row.id) && inType(notRenewedMemberships(row))) add(NOT_RENEWED);
     }
     return counts;
   });
@@ -1067,50 +1068,52 @@
         bind:value={globalFilter}
       />
       <!-- Year Filter -->
-      <div class="flex items-center gap-2">
-        <div
-          class="flex items-center rounded-md border p-0.5"
-          role="group"
-          aria-label={$LL.admin.members.table.filterYear()}
-          data-testid="year-filter"
-        >
-          {#each ["all", ...recentYears] as year (year)}
-            <Button
-              variant={selectedYear === year ? "default" : "ghost"}
-              size="sm"
-              class="h-7 px-2.5 tabular-nums"
-              aria-pressed={selectedYear === year}
-              onclick={() => (selectedYear = year)}
-            >
-              {year === "all" ? $LL.admin.members.table.allYears() : year}
-            </Button>
-          {/each}
-          {#if otherYears.length > 0}
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger>
-                {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    variant={otherYearSelected ? "default" : "ghost"}
-                    size="sm"
-                    class="h-7 px-2.5 tabular-nums"
-                  >
-                    {otherYearSelected ? selectedYear : $LL.admin.members.table.otherYears()}
-                    <ChevronDown class="size-3.5 opacity-70" />
-                  </Button>
-                {/snippet}
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content align="end">
-                {#each otherYears as year (year)}
-                  <DropdownMenu.Item class="tabular-nums" onclick={() => (selectedYear = year)}>
-                    {year}
-                  </DropdownMenu.Item>
-                {/each}
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
-          {/if}
+      {#if hasYearFilter}
+        <div class="flex items-center gap-2">
+          <div
+            class="flex items-center rounded-md border p-0.5"
+            role="group"
+            aria-label={$LL.admin.members.table.filterYear()}
+            data-testid="year-filter"
+          >
+            {#each ["all", ...recentYears] as year (year)}
+              <Button
+                variant={selectedYear === year ? "default" : "ghost"}
+                size="sm"
+                class="h-7 px-2.5 tabular-nums"
+                aria-pressed={selectedYear === year}
+                onclick={() => (selectedYear = year)}
+              >
+                {year === "all" ? $LL.admin.members.table.allYears() : year}
+              </Button>
+            {/each}
+            {#if otherYears.length > 0}
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      variant={otherYearSelected ? "default" : "ghost"}
+                      size="sm"
+                      class="h-7 px-2.5 tabular-nums"
+                    >
+                      {otherYearSelected ? selectedYear : $LL.admin.members.table.otherYears()}
+                      <ChevronDown class="size-3.5 opacity-70" />
+                    </Button>
+                  {/snippet}
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content align="end">
+                  {#each otherYears as year (year)}
+                    <DropdownMenu.Item class="tabular-nums" onclick={() => (selectedYear = year)}>
+                      {year}
+                    </DropdownMenu.Item>
+                  {/each}
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
+            {/if}
+          </div>
         </div>
-      </div>
+      {/if}
 
       <!-- Type Filter -->
       <div class="flex items-center gap-2">
