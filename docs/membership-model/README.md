@@ -75,3 +75,4 @@ flowchart LR
 
 1. **Legacy inference rule:** Does inferring that a missing historical fee ended membership on December 1 of that period's starting year still hold, given that production data was hand-corrected and further CSV imports were blocked after PR #231 was written?
 2. **Overdue member rights:** Confirm that overdue members keep full membership rights until a board decision ends their membership.
+3. **What a year means:** When an admin picks a past year in the member list, should it show who was a member that year or who paid that year's fee? Today it shows neither: it only matches each person's newest active or pending membership, so anyone who has renewed since is missing.
