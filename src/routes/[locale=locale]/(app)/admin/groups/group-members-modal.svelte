@@ -72,14 +72,21 @@
   // Separate preview modal state
   let preview = $state<Awaited<ReturnType<typeof assign>>>();
   let failure = $state("");
-  let previewFailure = $state("");
   const totalChanges = $derived((preview?.matches.length ?? 0) + (preview?.removals.length ?? 0));
+
+  // Back to the member list, without the ticks that made the selection outdated
+  async function handleFailure(err: unknown) {
+    failure = isHttpError(err, 413) ? err.body.message : t.stale();
+    preview = undefined;
+    await membersQuery.refresh();
+    const current = new Set(members.map((member) => member.assignmentId));
+    for (const id of checkedRemove) if (!current.has(id)) checkedRemove.delete(id);
+  }
 
   async function submitPreview(event: SubmitEvent) {
     event.preventDefault();
     if (!canWrite || !hasSelection) return;
     failure = "";
-    previewFailure = "";
     try {
       preview = await assign({
         groupId: group.id,
@@ -88,14 +95,12 @@
         removeAssignmentIds: [...checkedRemove],
       });
     } catch (err) {
-      failure = isHttpError(err, 413) ? err.body.message : t.stale();
-      preview = undefined;
+      await handleFailure(err);
     }
   }
 
   async function confirmApply() {
     if (!preview) return;
-    previewFailure = "";
     try {
       await assign({
         groupId: group.id,
@@ -108,7 +113,7 @@
       await Promise.all([membersQuery.refresh(), refreshAll()]);
       onclose();
     } catch (err) {
-      previewFailure = isHttpError(err, 413) ? err.body.message : t.stale();
+      await handleFailure(err);
     }
   }
 </script>
@@ -238,10 +243,7 @@
   <Dialog.Root
     open={!!preview}
     onOpenChange={(open) => {
-      if (!open) {
-        preview = undefined;
-        previewFailure = "";
-      }
+      if (!open) preview = undefined;
     }}
   >
     {#if preview}
@@ -295,10 +297,6 @@
               <h3 class="font-semibold">{t.unmatched()} ({preview.unmatched.length})</h3>
               <p class="wrap-anywhere">{preview.unmatched.join(", ")}</p>
             </div>
-          {/if}
-
-          {#if previewFailure}
-            <p class="text-destructive" role="alert">{previewFailure}</p>
           {/if}
         </div>
 

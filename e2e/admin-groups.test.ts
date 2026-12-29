@@ -128,6 +128,33 @@ test("preview group members, archive, restore and remove a member", async ({
   await expect(myGroups).toHaveCount(0);
 });
 
+test("an outdated removal returns to the refreshed member list", async ({
+  db,
+  slug,
+  isolatedUser,
+  adminPage: page,
+}) => {
+  const groupId = crypto.randomUUID();
+  await db.insert(userGroup).values({ id: groupId, slug, displayName: "Outdated" });
+  await db.insert(groupAssignment).values({ id: crypto.randomUUID(), groupId, userId: isolatedUser.id });
+  await page.goto("/en/admin/groups");
+  await waitForHydration(page);
+  await page.getByRole("row").filter({ hasText: slug }).getByRole("button", { name: "Group members" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("checkbox", { name: /Test User/ }).check();
+  await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+  const previewDialog = page.getByRole("alertdialog", { name: "Preview changes" });
+  await expect(previewDialog).toBeVisible();
+
+  // Another admin removes the same member first
+  await db.delete(groupAssignment).where(eq(groupAssignment.groupId, groupId));
+  await previewDialog.getByRole("button", { name: "Apply changes (1)" }).click();
+
+  await expect(previewDialog).toBeHidden();
+  await expect(dialog.getByRole("alert")).toContainText("Could not save this selection");
+  await expect(dialog.getByRole("tab", { name: "Remove members (0)" })).toBeVisible();
+});
+
 test("an archived group keeps its slug", async ({ db, slug, adminPage: page }) => {
   await db.insert(userGroup).values({ id: crypto.randomUUID(), slug, displayName: "Reserved", archivedAt: new Date() });
   await page.goto("/en/admin/groups");
