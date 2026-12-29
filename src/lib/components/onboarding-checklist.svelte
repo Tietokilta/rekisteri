@@ -36,8 +36,8 @@
   <Card.Content>
     <ol class="divide-y">
       {#each steps as step, i (i)}
-        {@const isDone = i < currentStep}
-        {@const isCurrent = i === currentStep}
+        {const isDone = $derived(i < currentStep)}
+        {const isCurrent = $derived(i === currentStep)}
         <li class="flex gap-3 py-3 first:pt-0 last:pb-0" aria-current={isCurrent ? "step" : undefined}>
           <span
             class={[

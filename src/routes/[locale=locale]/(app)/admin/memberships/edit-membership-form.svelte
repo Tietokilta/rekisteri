@@ -230,7 +230,7 @@
     </Button>
   </div>
   {#if membership.memberCount === 0}
-    {@const deleteForm = deleteMembership.for(membership.id)}
+    {const deleteForm = $derived(deleteMembership.for(membership.id))}
     <form
       {...deleteForm.preflight(deleteMembershipSchema).enhance(async ({ submit }) => {
         await submit();

@@ -151,7 +151,7 @@
                         {$LL.oidc.consent.groupSharing()}
                       </p>
                       {#each Object.entries(sharingLabels) as [sharing, label] (sharing)}
-                        {@const groups = data.groups.filter((group) => group.sharing === sharing)}
+                        {const groups = $derived(data.groups.filter((group) => group.sharing === sharing))}
                         {#if groups.length}
                           <p class="mt-3 text-xs font-medium">{label}</p>
                           <ul aria-label={label} class="mt-1 flex flex-wrap gap-1">

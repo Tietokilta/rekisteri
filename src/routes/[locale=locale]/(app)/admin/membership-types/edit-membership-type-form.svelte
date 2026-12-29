@@ -137,7 +137,7 @@
     </Button>
   </div>
   {#if membershipType.membershipCount === 0}
-    {@const deleteForm = deleteMembershipType.for(membershipType.id)}
+    {const deleteForm = $derived(deleteMembershipType.for(membershipType.id))}
     <form
       {...deleteForm.preflight(deleteMembershipTypeSchema).enhance(async ({ submit }) => {
         await submit();

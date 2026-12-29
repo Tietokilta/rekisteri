@@ -606,7 +606,7 @@
                   </span>
                 </Table.Cell>
                 {#if closedAt}
-                  {@const stay = summary[row.id]}
+                  {const stay = $derived(summary[row.id])}
                   <Table.Cell>
                     <div class="flex flex-wrap items-center gap-1">
                       <span data-testid="time-present">{stay ? formatDuration(stay.presentMs) : ""}</span>

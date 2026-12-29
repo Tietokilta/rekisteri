@@ -68,7 +68,7 @@
 </script>
 
 {#snippet account(user: User, suggestion: MergeSuggestion, side: "primary" | "secondary", roleLabel: string)}
-  {@const extraShared = suggestion.sharedAddresses.filter((addr) => addr !== user.email.trim().toLowerCase())}
+  {const extraShared = $derived(suggestion.sharedAddresses.filter((addr) => addr !== user.email.trim().toLowerCase()))}
   <div class="min-w-0" data-account={side}>
     <div class="flex min-h-5 flex-wrap items-center gap-1.5">
       <p class="text-[11px] font-medium text-muted-foreground">{roleLabel}</p>
@@ -135,9 +135,9 @@
 
     <ul class="divide-y divide-border rounded-lg border bg-card shadow-xs">
       {#each suggestions.slice(0, shown) as suggestion (keyOf(suggestion))}
-        {@const key = keyOf(suggestion)}
-        {@const primary = users.get(suggestion.primaryUserId)}
-        {@const secondary = users.get(suggestion.secondaryUserId)}
+        {const key = $derived(keyOf(suggestion))}
+        {const primary = $derived(users.get(suggestion.primaryUserId))}
+        {const secondary = $derived(users.get(suggestion.secondaryUserId))}
         {#if primary && secondary}
           <li
             class="px-4 py-3.5"

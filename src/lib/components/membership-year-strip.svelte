@@ -167,8 +167,8 @@
 </script>
 
 {#snippet membership(entry: MembershipHistoryEntry, conflict: boolean)}
-  {@const style = statusStyles[entry.status]}
-  {@const Icon = style.icon}
+  {const style = $derived(statusStyles[entry.status])}
+  {const Icon = $derived(style.icon)}
   <li
     class="grid grid-cols-[auto_1fr] gap-x-1.5"
     title={`${formatDate(entry.startTime, $locale)}–${formatDate(entry.endTime, $locale)}`}
@@ -204,7 +204,9 @@
               {#if i > 0}
                 <div class="hidden sm:block" aria-hidden="true"></div>
               {/if}
-              {@const entries = col.members.filter((m) => academicYearsCovered(m.startTime, m.endTime).includes(year))}
+              {const entries = $derived(
+                col.members.filter((m) => academicYearsCovered(m.startTime, m.endTime).includes(year)),
+              )}
               <div class="min-w-0" data-column={col.key}>
                 {#if entries.length > 0}
                   <ul class="space-y-1.5">
@@ -308,11 +310,11 @@
                     {#if i > 0}
                       <td aria-hidden="true" class="border-t border-border"></td>
                     {/if}
-                    {@const entries = col.members.filter((m) =>
-                      academicYearsCovered(m.startTime, m.endTime).includes(year),
+                    {const entries = $derived(
+                      col.members.filter((m) => academicYearsCovered(m.startTime, m.endTime).includes(year)),
                     )}
-                    {@const blocking = col.merged ? entries.filter((m) => conflictIds.has(m.memberId)) : []}
-                    {@const rest = entries.filter((m) => !blocking.includes(m))}
+                    {const blocking = $derived(col.merged ? entries.filter((m) => conflictIds.has(m.memberId)) : [])}
+                    {const rest = $derived(entries.filter((m) => !blocking.includes(m)))}
                     <td
                       class="border-t border-border py-2.5 align-top"
                       data-column={col.key}

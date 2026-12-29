@@ -121,10 +121,12 @@
           <p class="font-medium">{$LL.admin.meetings.recessCorrectionHistory()}</p>
           <ul class="space-y-1 text-muted-foreground">
             {#each history as row (row.id)}
-              {@const meta = row.metadata as {
-                after?: { mode: string; startedAt: string; endedAt: string | null; cancelled: boolean };
-                reason?: string;
-              }}
+              {const meta = $derived(
+                row.metadata as {
+                  after?: { mode: string; startedAt: string; endedAt: string | null; cancelled: boolean };
+                  reason?: string;
+                },
+              )}
               <li>
                 {formatDateTime(new Date(row.createdAt), $locale)}
                 {#if meta.after}

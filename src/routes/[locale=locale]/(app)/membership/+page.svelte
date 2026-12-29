@@ -173,7 +173,7 @@
           <div class="space-y-3">
             <h3 class="text-sm font-medium text-muted-foreground">{$LL.membership.currentMemberships()}</h3>
             {#each activeMemberships as membership (membership.unique_id)}
-              {@const config = getStatusConfig(membership.status)}
+              {const config = $derived(getStatusConfig(membership.status))}
               <Item.Root
                 variant="outline"
                 class={membership.status === "active"
@@ -208,8 +208,8 @@
               {$LL.membership.pastMemberships()}
             </h3>
             {#each pastMemberships as membership (membership.unique_id)}
-              {@const displayStatus = pastStatus(membership)}
-              {@const config = getStatusConfig(displayStatus)}
+              {const displayStatus = $derived(pastStatus(membership))}
+              {const config = $derived(getStatusConfig(displayStatus))}
               <Item.Root variant="outline" class="opacity-75">
                 <Item.Media variant="icon">
                   <config.icon class="text-muted-foreground" />
