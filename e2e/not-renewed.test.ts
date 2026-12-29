@@ -131,10 +131,10 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await waitForHydration(adminPage);
   await adminPage.getByPlaceholder("Hae jäseniä").fill(tag);
 
-  const openMenu = adminPage.locator('[data-slot="select-content"][data-state="open"]');
+  const tab = (status: string) => adminPage.getByTestId(`member-tab-${status}`);
+  const yearButton = (name: string) => adminPage.getByTestId("year-filter").getByRole("button", { name, exact: true });
 
-  await adminPage.getByTestId("status-filter").click();
-  await openMenu.getByTestId("not-renewed-filter").click();
+  await tab("not_renewed").click();
   await expect(rowOf(emails.lapsed).getByTestId("renewal-check-badge")).toBeVisible();
   await expect(rowOf(emails.pending)).toBeVisible();
   // Switched to Alumni for this period (awaiting approval), honorary, and paid on this period
@@ -143,16 +143,19 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await expect(rowOf(emails.lapsedOtherAccount)).toBeHidden();
 
   // The year filter matches the lapsed period, though the unpaid checkout is the newer row
-  await adminPage.getByTestId("year-filter").click();
-  await openMenu.getByRole("option", { name: endedYear, exact: true }).click();
+  await yearButton(endedYear).click();
   await expect(rowOf(emails.pending)).toBeVisible();
   await expect(rowOf(emails.lapsed)).toBeVisible();
-  await adminPage.getByTestId("year-filter").click();
-  await openMenu.getByRole("option", { name: "Kaikki", exact: true }).click();
+
+  // A year picked for another tab doesn't carry over
+  await tab("active").click();
+  await expect(yearButton(endedYear)).toHaveAttribute("aria-pressed", "true");
+  await expect(tab("not_renewed")).toContainText("2");
+  await tab("not_renewed").click();
+  await expect(yearButton("Kaikki vuodet")).toHaveAttribute("aria-pressed", "true");
 
   // Selecting everyone also picks up the honorary and switched members, whose ended rows the dialog skips
-  await adminPage.getByTestId("status-filter").click();
-  await openMenu.getByRole("option", { name: "Kaikki", exact: true }).click();
+  await tab("all").click();
   await expect(rowOf(emails.honorary)).toBeVisible();
   await adminPage.getByTestId("select-all-checkbox").click();
 

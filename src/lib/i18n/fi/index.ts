@@ -747,6 +747,11 @@ Terveisin,
         resignMembership: "Erota",
 
         // Pagination
+        otherStatuses: "Muut tilat",
+        otherYears: "Muut",
+        allYears: "Kaikki vuodet",
+        allTypes: "Kaikki tyypit",
+        clearFilters: "{count} {{jäsen|jäsentä}} · Tyhjennä",
         showing: "Näytetään {start}–{end} / {total} jäsentä",
         previous: "Edellinen",
         next: "Seuraava",
