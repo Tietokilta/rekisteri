@@ -4,6 +4,7 @@
   import { LL } from "#lib/i18n/i18n-svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import QrImage from "#lib/components/qr-image.svelte";
+  import { lightDismissDialog } from "#lib/utils.js";
 
   type Props = {
     token: string;
@@ -60,10 +61,9 @@
 <!-- Native HTML dialog element -->
 <dialog
   bind:this={dialog}
+  closedby="any"
+  {@attach lightDismissDialog}
   onclose={releaseWakeLock}
-  onclick={(e) => {
-    if (e.target === dialog) dialog?.close();
-  }}
   class="fixed m-auto max-w-md rounded-lg backdrop:bg-black/80"
 >
   <div class="flex flex-col items-center gap-6 p-8">

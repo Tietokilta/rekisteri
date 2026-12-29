@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { page } from "$app/state";
   import LanguageToggle from "#lib/components/language-toggle.svelte";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
@@ -30,6 +31,9 @@
   const mainNavItems = $derived(getMainNavItems($locale, $LL));
   const settingsNavItems = $derived(getSettingsNavItems($locale, $LL, Boolean(page.data.hasGroups)));
   const adminNavSections = $derived(getAdminNavSections($locale, $LL, Boolean(page.data.oidcEnabled)));
+  const adminRoleLabel = $derived(
+    user.adminRole === "admin" ? $LL.admin.users.table.roleAdmin() : $LL.admin.users.table.roleReadonly(),
+  );
 
   function isActive(href: string): boolean {
     return page.url.pathname === href;
@@ -97,19 +101,24 @@
       </Sidebar.SidebarGroupContent>
     </Sidebar.SidebarGroup>
 
-    <!-- Admin section (only visible for admin or readonly admin) -->
+    <!-- Admin sections (only visible for admin or readonly admin) -->
     {#if hasAdminAccess(user.adminRole)}
-      <Sidebar.SidebarGroup>
-        <Sidebar.SidebarGroupLabel>{$LL.nav.admin.title()}</Sidebar.SidebarGroupLabel>
-        <Sidebar.SidebarGroupContent class="space-y-4">
-          {#each adminNavSections as section (section.title)}
-            <div>
-              <p class="px-2 py-1 text-xs font-semibold text-muted-foreground">{section.title}</p>
-              {@render navigationMenu(section.items, section.title)}
-            </div>
-          {/each}
-        </Sidebar.SidebarGroupContent>
-      </Sidebar.SidebarGroup>
+      {#each adminNavSections as section (section.title)}
+        <Sidebar.SidebarGroup>
+          <Sidebar.SidebarGroupLabel class="gap-1.5">
+            <span class="truncate">{section.title}</span>
+            <Badge
+              variant={user.adminRole === "admin" ? "default" : "secondary"}
+              class="px-1.5 py-0 text-[10px] leading-4"
+            >
+              {adminRoleLabel}
+            </Badge>
+          </Sidebar.SidebarGroupLabel>
+          <Sidebar.SidebarGroupContent>
+            {@render navigationMenu(section.items, section.title)}
+          </Sidebar.SidebarGroupContent>
+        </Sidebar.SidebarGroup>
+      {/each}
     {/if}
   </Sidebar.SidebarContent>
 

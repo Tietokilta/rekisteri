@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as Drawer from "#lib/components/ui/drawer/index.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { page } from "$app/state";
   import LanguageToggle from "#lib/components/language-toggle.svelte";
@@ -10,7 +11,6 @@
   // Icons from @lucide/svelte
   import Menu from "@lucide/svelte/icons/menu";
   import Settings from "@lucide/svelte/icons/settings";
-  import Shield from "@lucide/svelte/icons/shield";
   import LogOut from "@lucide/svelte/icons/log-out";
   import X from "@lucide/svelte/icons/x";
   import Languages from "@lucide/svelte/icons/languages";
@@ -34,6 +34,9 @@
   const mainNavItems = $derived(getMainNavItems($locale, $LL));
   const settingsNavItems = $derived(getSettingsNavItems($locale, $LL, Boolean(page.data.hasGroups)));
   const adminNavSections = $derived(getAdminNavSections($locale, $LL, Boolean(page.data.oidcEnabled)));
+  const adminRoleLabel = $derived(
+    user.adminRole === "admin" ? $LL.admin.users.table.roleAdmin() : $LL.admin.users.table.roleReadonly(),
+  );
 
   function isActive(href: string): boolean {
     return page.url.pathname === href;
@@ -113,24 +116,24 @@
             {@render navigationMenu(settingsNavItems)}
           </div>
 
-          <!-- Admin section (only visible if has admin access) -->
+          <!-- Admin sections (only visible if has admin access) -->
           {#if hasAdminAccess(user.adminRole)}
-            <div class="mt-2">
-              <div
-                class="flex items-center gap-2 px-3 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
-              >
-                <Shield class="size-4" />
-                <span>{$LL.nav.admin.title()}</span>
+            {#each adminNavSections as section (section.title)}
+              <div class="mt-2">
+                <div
+                  class="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+                >
+                  <span>{section.title}</span>
+                  <Badge
+                    variant={user.adminRole === "admin" ? "default" : "secondary"}
+                    class="px-1.5 py-0 text-[10px] leading-4 tracking-normal normal-case"
+                  >
+                    {adminRoleLabel}
+                  </Badge>
+                </div>
+                {@render navigationMenu(section.items, section.title)}
               </div>
-              <div class="space-y-4">
-                {#each adminNavSections as section (section.title)}
-                  <div>
-                    <p class="px-3 py-1 text-xs font-semibold text-muted-foreground">{section.title}</p>
-                    {@render navigationMenu(section.items, section.title)}
-                  </div>
-                {/each}
-              </div>
-            </div>
+            {/each}
           {/if}
         </div>
       </nav>

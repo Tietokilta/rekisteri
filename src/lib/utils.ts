@@ -6,6 +6,35 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Light-dismiss fallback for native `<dialog closedby="any">` in browsers without `closedBy` support.
+ * Requires both press and release outside the dialog box so drag-out selections do not dismiss it.
+ */
+export function lightDismissDialog(dialog: HTMLDialogElement) {
+  if ("closedBy" in HTMLDialogElement.prototype) return;
+
+  const isOutside = (e: PointerEvent) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  let pressedOutside = false;
+  const onPointerDown = (e: PointerEvent) => {
+    pressedOutside = isOutside(e);
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    if (pressedOutside && isOutside(e)) dialog.close();
+    pressedOutside = false;
+  };
+
+  dialog.addEventListener("pointerdown", onPointerDown);
+  dialog.addEventListener("pointerup", onPointerUp);
+  return () => {
+    dialog.removeEventListener("pointerdown", onPointerDown);
+    dialog.removeEventListener("pointerup", onPointerUp);
+  };
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type WithoutChild<T> = T extends { child?: any } ? Omit<T, "child"> : T;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
