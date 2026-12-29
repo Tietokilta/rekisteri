@@ -231,6 +231,22 @@ test("clicking outside dismisses the create and edit application modals", async 
   await expect(dialog).toBeHidden();
 });
 
+test("a one-time secret stays open until the admin is done with it", async ({ adminPage, createOidcClient }) => {
+  const { clientId } = await createOidcClient();
+  await adminPage.goto("/en/admin/applications");
+  await waitForHydration(adminPage);
+  const dialog = adminPage.getByRole("alertdialog");
+
+  await adminPage.getByTestId(`oidc-client-row-${clientId}`).getByRole("button", { name: "Regenerate secret" }).click();
+  await dialog.getByRole("button", { name: "Regenerate" }).click();
+  await expect(dialog.locator("code")).toHaveText(/^sec_/);
+
+  await adminPage.mouse.click(5, 5);
+  await adminPage.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test("readonly admins can inspect endpoints but cannot manage applications", async ({
   readonlyAdminPage: page,
   createOidcClient,

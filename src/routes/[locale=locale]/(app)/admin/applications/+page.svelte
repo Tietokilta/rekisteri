@@ -604,7 +604,8 @@
   }}
 >
   {#if regeneratingClient}
-    <AlertDialog.Content class="sm:max-w-md">
+    <!-- The secret is shown only once, so only the buttons close this -->
+    <AlertDialog.Content class="sm:max-w-md" interactOutsideBehavior="ignore" escapeKeydownBehavior="ignore">
       {#if !regeneratedSecret}
         <!-- Confirmation Step -->
         <AlertDialog.Header>
@@ -643,6 +644,7 @@
             <Button
               variant="outline"
               size="sm"
+              disabled={!!regenerateOidcClientSecret.for(regeneratingClient.id).pending}
               onclick={() => {
                 regeneratingClient = null;
                 regeneratedSecret = null;
@@ -680,7 +682,8 @@
   }}
 >
   {#if newCreatedSecret}
-    <AlertDialog.Content class="sm:max-w-md">
+    <!-- The secret is shown only once, so only the button closes this -->
+    <AlertDialog.Content class="sm:max-w-md" interactOutsideBehavior="ignore" escapeKeydownBehavior="ignore">
       {@render secretDisplay(newCreatedSecret, () => (newCreatedSecret = null))}
     </AlertDialog.Content>
   {/if}
