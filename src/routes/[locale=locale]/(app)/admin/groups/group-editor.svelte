@@ -1,14 +1,24 @@
 <script lang="ts">
-  import { goto, refreshAll } from "$app/navigation";
-  import { route } from "#lib/ROUTES.js";
-  import { LL, locale } from "#lib/i18n/i18n-svelte.js";
+  import { refreshAll } from "$app/navigation";
+  import { LL } from "#lib/i18n/i18n-svelte.js";
   import * as Dialog from "#lib/components/ui/alert-dialog/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, type ButtonSize } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import Edit3 from "@lucide/svelte/icons/edit-3";
   import { create, edit } from "./data.remote";
 
-  const { group }: { group?: { id: string; slug: string; displayName: string; description: string | null } } = $props();
+  const {
+    group,
+    size,
+    iconOnly = false,
+    oncreated,
+  }: {
+    group?: { id: string; slug: string; displayName: string; description: string | null };
+    size?: ButtonSize;
+    iconOnly?: boolean;
+    oncreated?: (id: string) => void;
+  } = $props();
   let open = $state(false);
   let message = $state("");
   let name = $state("");
@@ -40,7 +50,10 @@
           message = $LL.admin.groups.taken();
           return;
         }
-        await goto(route("/[locale=locale]/admin/groups/[id]", { locale: $locale, id }));
+        await refreshAll();
+        open = false;
+        oncreated?.(id);
+        return;
       }
       open = false;
     } catch {
@@ -50,7 +63,10 @@
 </script>
 
 <Button
-  variant={group ? "outline" : "default"}
+  variant={iconOnly && group ? "ghost" : group ? "outline" : "default"}
+  size={size ?? (iconOnly ? "sm" : "default")}
+  title={iconOnly && group ? $LL.admin.groups.editGroup() : undefined}
+  aria-label={iconOnly && group ? $LL.admin.groups.editGroup() : undefined}
   onclick={() => {
     message = "";
     name = group?.displayName ?? "";
@@ -58,7 +74,11 @@
     open = true;
   }}
 >
-  {group ? $LL.common.edit() : $LL.admin.groups.newGroup()}
+  {#if iconOnly && group}
+    <Edit3 class="size-4" />
+  {:else}
+    {group ? $LL.common.edit() : $LL.admin.groups.newGroup()}
+  {/if}
 </Button>
 <Dialog.Root bind:open>
   <Dialog.Content>

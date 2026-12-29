@@ -228,3 +228,43 @@ it("removes one assignment with an audit entry and rejects stale removals after 
   await expect(remove()).rejects.toMatchObject({ status: 409 });
   expect(await db.query.groupAssignment.findFirst({ where: { groupId, userId } })).toMatchObject({ id: replacement });
 });
+
+it("applies removals and additions atomically in one transaction with audit", async () => {
+  const event = request();
+  const leaving = await createUser();
+  const joining = await createUser();
+  const groupId = await createGroup(db, event, { slug: crypto.randomUUID(), displayName: "Board" });
+  const leavingAssignmentId = await assignGroup(db, event, { groupId, userId: leaving.id });
+
+  const input = {
+    groupId,
+    userIds: [joining.id],
+    emails: "",
+    removeAssignmentIds: [leavingAssignmentId],
+  };
+  const preview = await bulkAssignGroup(db, event, input);
+  expect(preview.removals.map((r) => r.assignmentId)).toEqual([leavingAssignmentId]);
+  expect(preview.matches.map((m) => m.id)).toEqual([joining.id]);
+
+  // Stale confirmation rejects without applying partial changes
+  await expect(
+    bulkAssignGroup(db, event, { ...input, confirm: [joining.id], confirmRemovals: [] }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(await db.query.groupAssignment.findMany({ where: { groupId } })).toHaveLength(1);
+
+  await bulkAssignGroup(db, event, {
+    ...input,
+    confirm: [joining.id],
+    confirmRemovals: [leavingAssignmentId],
+  });
+
+  const assignments = await db.query.groupAssignment.findMany({ where: { groupId } });
+  expect(assignments.map((a) => a.userId)).toEqual([joining.id]);
+  const addedId = assignments[0]?.id;
+  expect(
+    await db.query.auditLog.findFirst({ where: { targetId: leavingAssignmentId, action: "group_assignment.delete" } }),
+  ).toBeDefined();
+  expect(
+    await db.query.auditLog.findFirst({ where: { targetId: addedId, action: "group_assignment.create" } }),
+  ).toBeDefined();
+});
