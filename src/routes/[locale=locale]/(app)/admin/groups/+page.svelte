@@ -138,7 +138,7 @@
                   </Button>
                   {#if data.canWrite}
                     <GroupEditor {group} iconOnly />
-                    {@const archiveLabel = group.archivedAt ? t.restore() : t.archive()}
+                    {const archiveLabel = $derived(group.archivedAt ? t.restore() : t.archive())}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -180,7 +180,7 @@
   }}
 >
   {#if archiving}
-    {@const archiveLabel = archiving.archivedAt ? t.restore() : t.archive()}
+    {const archiveLabel = $derived(archiving.archivedAt ? t.restore() : t.archive())}
     <Dialog.Content class="max-h-[90dvh] overflow-y-auto">
       <Dialog.Header>
         <Dialog.Title>{archiveLabel}</Dialog.Title>

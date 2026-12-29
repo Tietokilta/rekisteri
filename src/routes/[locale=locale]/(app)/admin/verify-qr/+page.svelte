@@ -183,7 +183,7 @@
   )}
 >
   {#if scannedUser}
-    {@const Icon = statusConfig.icon}
+    {const Icon = $derived(statusConfig.icon)}
 
     <!-- Status banner -->
     <div class={cn("flex flex-col items-center gap-3 p-6 pb-4", statusConfig.bgClass)}>

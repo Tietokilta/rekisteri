@@ -109,7 +109,7 @@
             </Table.Cell>
             <Table.Cell class="align-top">
               {#if entry.kind === "attendance"}
-                {@const event = entry.event}
+                {const event = $derived(entry.event)}
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>
                     <strong>{attendeeName.get(event.attendeeId)}</strong>

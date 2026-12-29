@@ -172,7 +172,7 @@
     <Card.Title><h1>{$LL.dashboard.membershipStatus()}</h1></Card.Title>
     <Card.Action>
       <Badge variant={statusConfig.variant}>
-        {@const Icon = statusConfig.icon}
+        {const Icon = $derived(statusConfig.icon)}
         <Icon class="mr-1 size-3" />
         {statusConfig.label}
       </Badge>

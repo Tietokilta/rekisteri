@@ -76,8 +76,8 @@
     <!-- Secondary Emails -->
     {#if data.emails.length > 0}
       {#each data.emails as email (email.id)}
-        {@const reverifyForm = reverifySecondaryEmailForm.for(email.id)}
-        {@const status = getEmailStatus(email)}
+        {const reverifyForm = $derived(reverifySecondaryEmailForm.for(email.id))}
+        {const status = $derived(getEmailStatus(email))}
 
         <Item.Root variant="outline" size="sm" data-testid={`email-row-${email.email}`}>
           <Item.Media variant="icon">
@@ -195,7 +195,7 @@
 >
   {#snippet action()}
     {#if deleteTarget}
-      {@const deleteForm = deleteSecondaryEmailForm.for(deleteTarget.id)}
+      {const deleteForm = $derived(deleteSecondaryEmailForm.for(deleteTarget.id))}
       <form
         {...deleteForm.enhance(async ({ submit }) => {
           // The form refreshes the page data itself
@@ -219,7 +219,7 @@
 >
   {#snippet action()}
     {#if primaryTarget}
-      {@const changePrimaryForm = changePrimaryEmailForm.for(primaryTarget.id)}
+      {const changePrimaryForm = $derived(changePrimaryEmailForm.for(primaryTarget.id))}
       <form
         {...changePrimaryForm.enhance(async ({ submit }) => {
           await submit();

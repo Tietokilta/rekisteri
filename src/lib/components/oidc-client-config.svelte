@@ -65,8 +65,8 @@
 
     <!-- Scopes -->
     {#each OIDC_SCOPES.filter((c) => c.key !== "openid") as scope (scope.key)}
-      {@const scopeClaims = OPTIONAL_CLAIMS.filter((c) => c.scope === scope.key)}
-      {@const enabled = scopes.includes(scope.key)}
+      {const scopeClaims = $derived(OPTIONAL_CLAIMS.filter((c) => c.scope === scope.key))}
+      {const enabled = $derived(scopes.includes(scope.key))}
 
       <label
         class="flex cursor-pointer flex-col gap-2 rounded-lg border p-2.5 transition-colors hover:bg-accent/40 {enabled

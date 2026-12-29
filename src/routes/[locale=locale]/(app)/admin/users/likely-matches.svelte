@@ -24,7 +24,9 @@
   <p class="mb-2 text-sm font-medium">{$LL.admin.users.suggestions.likelyMatches()}</p>
   <div class="grid gap-2 sm:grid-cols-2">
     {#each matches as { user, suggestion } (user.id)}
-      {@const extraShared = suggestion.sharedAddresses.filter((addr) => addr !== user.email.trim().toLowerCase())}
+      {const extraShared = $derived(
+        suggestion.sharedAddresses.filter((addr) => addr !== user.email.trim().toLowerCase()),
+      )}
       <button
         type="button"
         onclick={() => onselect(user.id)}

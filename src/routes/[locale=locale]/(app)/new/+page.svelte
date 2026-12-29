@@ -131,13 +131,16 @@
           <fieldset class="min-w-0 space-y-3">
             <legend class="sr-only">{$LL.membership.select()}</legend>
             {#each filteredMemberships as membership (membership.id)}
-              {@const typeName =
-                $locale === "fi" ? membership.membershipType.name.fi : membership.membershipType.name.en}
-              {@const typeDescription = membership.membershipType.description
-                ? $locale === "fi"
-                  ? membership.membershipType.description.fi
-                  : membership.membershipType.description.en
-                : null}
+              {const typeName = $derived(
+                $locale === "fi" ? membership.membershipType.name.fi : membership.membershipType.name.en,
+              )}
+              {const typeDescription = $derived(
+                membership.membershipType.description
+                  ? $locale === "fi"
+                    ? membership.membershipType.description.fi
+                    : membership.membershipType.description.en
+                  : null,
+              )}
               <label
                 class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors focus-within:border-primary hover:border-primary has-checked:border-primary has-checked:bg-accent/50"
               >
@@ -146,7 +149,7 @@
                   <span class="font-medium">
                     {typeName}
                     <svelte:boundary>
-                      {@const priceMetadata = await getStripePriceMetadata(membership.stripePriceId)}
+                      {const priceMetadata = $derived(await getStripePriceMetadata(membership.stripePriceId))}
                       ({formatPrice(priceMetadata.priceCents, priceMetadata.currency, $locale)})
                       {#snippet failed()}
                         <span class="font-normal text-muted-foreground">({$LL.membership.priceUnavailable()})</span>
@@ -224,12 +227,12 @@
         >
           {$LL.membership.buy()}
           {#if payMembership.fields.membershipId.value()}
-            {@const selectedMembership = availableMemberships.find(
-              (x) => x.id === payMembership.fields.membershipId.value(),
+            {const selectedMembership = $derived(
+              availableMemberships.find((x) => x.id === payMembership.fields.membershipId.value()),
             )}
             {#if selectedMembership?.stripePriceId}
               <svelte:boundary>
-                {@const priceMetadata = await getStripePriceMetadata(selectedMembership.stripePriceId)}
+                {const priceMetadata = $derived(await getStripePriceMetadata(selectedMembership.stripePriceId))}
                 ({formatPrice(priceMetadata.priceCents, priceMetadata.currency, $locale)})
                 {#snippet failed()}
                   <span>(-)</span>

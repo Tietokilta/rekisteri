@@ -331,7 +331,7 @@
         {/await}
 
         {#await mergeAppUsage({ primaryUserId: primaryUser.id, secondaryUserId: secondaryUser.id }) then apps}
-          {@const blocked = apps.primary.length > 0 && apps.secondary.length > 0}
+          {const blocked = $derived(apps.primary.length > 0 && apps.secondary.length > 0)}
           {#if apps.primary.length > 0 || apps.secondary.length > 0}
             <Alert.Root variant={blocked ? "destructive" : "default"} data-testid="merge-apps">
               <AlertCircle class="size-4" />

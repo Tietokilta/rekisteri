@@ -44,7 +44,7 @@
       <p class="text-sm text-muted-foreground">{$LL.settings.applications.noGrants()}</p>
     {:else}
       {#each data.grants as grant (grant.id)}
-        {@const revokeForm = revokeGrant.for(grant.clientId)}
+        {const revokeForm = $derived(revokeGrant.for(grant.clientId))}
         <Item.Root variant="outline" size="sm" data-testid={`grant-row-${grant.clientId}`}>
           <Item.Media variant="icon">
             <AppWindow class="text-muted-foreground" />

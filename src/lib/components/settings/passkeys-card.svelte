@@ -173,8 +173,8 @@
     {:else}
       <div class="space-y-4">
         {#each data.passkeys as passkey (passkey.id)}
-          {@const renameForm = renamePasskeyForm.for(passkey.id)}
-          {@const isEditing = editingPasskeyId === passkey.id}
+          {const renameForm = $derived(renamePasskeyForm.for(passkey.id))}
+          {const isEditing = $derived(editingPasskeyId === passkey.id)}
           <Item.Root variant="outline">
             <Item.Media variant="icon">
               <Key />
@@ -276,7 +276,7 @@
 >
   {#snippet action()}
     {#if deleteTarget}
-      {@const deleteForm = deletePasskeyForm.for(deleteTarget.id)}
+      {const deleteForm = $derived(deletePasskeyForm.for(deleteTarget.id))}
       <form
         {...deleteForm.enhance(async ({ submit }) => {
           await submit();

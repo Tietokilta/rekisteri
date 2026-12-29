@@ -128,7 +128,7 @@
                       <span class="font-medium">{getMembershipTypeName(membership.membershipTypeId, $locale)}</span>
                       {#if membership.stripePriceId}
                         <svelte:boundary>
-                          {@const priceMetadata = await getStripePriceMetadata(membership.stripePriceId)}
+                          {const priceMetadata = $derived(await getStripePriceMetadata(membership.stripePriceId))}
                           <span class="font-semibold">
                             {formatPrice(priceMetadata.priceCents, priceMetadata.currency, $locale)}
                           </span>
@@ -142,7 +142,7 @@
                       <Item.Title class="font-normal text-muted-foreground">
                         {#if membership.stripePriceId}
                           <svelte:boundary>
-                            {@const priceMetadata = await getStripePriceMetadata(membership.stripePriceId)}
+                            {const priceMetadata = $derived(await getStripePriceMetadata(membership.stripePriceId))}
                             {priceMetadata.productName ?? $LL.admin.memberships.legacyMembership()}
                             {#snippet failed()}
                               {$LL.admin.memberships.failedToLoadPrice()}
@@ -170,7 +170,7 @@
                     </Item.Content>
                     {#if membership.stripePriceId}
                       <svelte:boundary>
-                        {@const priceMetadata = await getStripePriceMetadata(membership.stripePriceId)}
+                        {const priceMetadata = $derived(await getStripePriceMetadata(membership.stripePriceId))}
                         {#if !priceMetadata.active}
                           <Item.Footer>
                             <Badge variant="destructive" class="text-xs">{$LL.admin.memberships.priceInactive()}</Badge>

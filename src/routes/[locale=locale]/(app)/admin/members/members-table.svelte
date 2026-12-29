@@ -1140,7 +1140,7 @@
                       data-testid="row-select-checkbox"
                     />
                   {:else if cell.column.id === "expand"}
-                    {@const expandKey = row.original.userId ?? row.original.id}
+                    {const expandKey = $derived(row.original.userId ?? row.original.id)}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -1177,7 +1177,7 @@
                       {/if}
                     </div>
                   {:else if cell.column.id === "membershipTypeId"}
-                    {@const filteredMemberships = getFilteredMemberships(row.original.allMemberships)}
+                    {const filteredMemberships = $derived(getFilteredMemberships(row.original.allMemberships))}
                     <div class="flex items-center gap-2">
                       <span>{getLocalizedTypeName(row.original.membershipTypeName)}</span>
                       {#if filteredMemberships.length > 1}
@@ -1193,7 +1193,7 @@
               {/each}
             </Table.Row>
             {#if expandedRows.has(row.original.userId ?? row.original.id)}
-              {@const filteredMemberships = getFilteredMemberships(row.original.allMemberships)}
+              {const filteredMemberships = $derived(getFilteredMemberships(row.original.allMemberships))}
               <Table.Row class="bg-muted/50">
                 <Table.Cell colspan={columns.length}>
                   <div class="p-4">
@@ -1268,7 +1268,7 @@
                       </h4>
                       <div class="space-y-3">
                         {#each filteredMemberships as membership (membership.id)}
-                          {@const memberName = formatMemberName(row.original)}
+                          {const memberName = $derived(formatMemberName(row.original))}
                           <div class="rounded-md border p-4">
                             <div class="mb-3 grid gap-2 text-sm md:grid-cols-3">
                               <div>

@@ -254,7 +254,7 @@
 
         <div class="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:grid-cols-3">
           {#each ALL_EXPORT_COLUMNS as col (col)}
-            {@const isChecked = selectedColumns.has(col)}
+            {const isChecked = $derived(selectedColumns.has(col))}
             <label class="flex cursor-pointer items-center gap-2 rounded-md p-2 hover:bg-muted/50">
               <Checkbox
                 checked={isChecked}

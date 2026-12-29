@@ -594,15 +594,15 @@
 
         <!-- Import Preview & Action -->
         {#if importMembers.result?.success}
-          {@const successCount = importMembers.result.successCount ?? 0}
-          {@const totalRows = importMembers.result.totalRows ?? 0}
+          {const successCount = $derived(importMembers.result.successCount ?? 0)}
+          {const totalRows = $derived(importMembers.result.totalRows ?? 0)}
           <div class="mb-4 rounded-md border border-green-600 bg-green-600/10 p-4">
             <p class="font-medium text-green-600">{$LL.admin.import.success()}</p>
             <p class="text-sm text-green-600">
               {$LL.admin.import.successCount({ successCount, totalRows })}
             </p>
             {#if importMembers.result.errors && importMembers.result.errors.length > 0}
-              {@const errorCount = importMembers.result.errors.length}
+              {const errorCount = $derived(importMembers.result.errors.length)}
               <details class="mt-2">
                 <summary class="cursor-pointer text-sm text-green-600">
                   {$LL.admin.import.viewErrors({ errorCount })}
@@ -696,10 +696,12 @@
                 </thead>
                 <tbody>
                   {#each validRows.slice(0, 10) as row, i (i)}
-                    {@const isMatched = matchedRows.some((r) => r.rowIndex === i)}
-                    {@const key = `${row.membershipTypeId}|${row.membershipStartDate}`}
-                    {@const unmatchedEntry = unmatchedMemberships.find((m) => m.key === key)}
-                    {@const isResolved = unmatchedEntry?.status === "created" || unmatchedEntry?.linkedMembershipId}
+                    {const isMatched = $derived(matchedRows.some((r) => r.rowIndex === i))}
+                    {const key = $derived(`${row.membershipTypeId}|${row.membershipStartDate}`)}
+                    {const unmatchedEntry = $derived(unmatchedMemberships.find((m) => m.key === key))}
+                    {const isResolved = $derived(
+                      unmatchedEntry?.status === "created" || unmatchedEntry?.linkedMembershipId,
+                    )}
                     <tr class="border-b hover:bg-muted/50">
                       <td class="p-2">{row.firstNames}</td>
                       <td class="p-2">{row.lastName}</td>
@@ -725,7 +727,7 @@
                 </tbody>
               </table>
               {#if validRows.length > 10}
-                {@const rowCount = validRows.length}
+                {const rowCount = $derived(validRows.length)}
                 <p class="mt-2 text-sm text-muted-foreground">
                   {$LL.admin.import.showingRows({ rowCount })}
                 </p>
