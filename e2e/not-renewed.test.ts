@@ -169,3 +169,21 @@ test("the not renewed filter lists members who didn't renew, and the dialog skip
   await expect(rowOf(emails.lapsed)).toContainText("Eronnut");
   await expect(rowOf(emails.honorary)).toContainText("Aktiivinen");
 });
+
+test("the custom export opened from the not renewed filter includes the selected members", async ({
+  adminPage,
+  round,
+}) => {
+  await adminPage.goto(`/fi/admin/members?status=not_renewed&search=${round.tag}`);
+  await waitForHydration(adminPage);
+  await expect(adminPage.getByRole("row").filter({ hasText: round.emails.lapsed })).toBeVisible();
+  await adminPage.getByTestId("select-all-checkbox").click();
+  await adminPage.getByTestId("export-dropdown-trigger").click();
+  await adminPage.getByTestId("export-custom").click();
+
+  const dialog = adminPage.getByRole("alertdialog");
+  await expect(dialog.getByText("Viedään 2 jäsentä")).toBeVisible();
+  // The pending member's newest row is this period's checkout; the lapsed period still matches
+  await dialog.getByLabel("Vuosi:").selectOption(round.endedYear);
+  await expect(dialog.getByText("Viedään 2 jäsentä")).toBeVisible();
+});
