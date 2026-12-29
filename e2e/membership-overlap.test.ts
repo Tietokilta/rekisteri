@@ -42,6 +42,10 @@ test("purchase page offers only memberships that start after the user's active o
       .insert(table.member)
       .values({ id: crypto.randomUUID(), userId: isolatedUser.id, membershipId: heldId, status: "active" });
 
+    await isolatedPage.goto(route("/[locale=locale]/join", { locale: "fi" }));
+    await expect(isolatedPage.locator(`a[href$="?membership=${heldId}"]`)).toHaveCount(0);
+    await expect(isolatedPage.locator(`a[href$="?membership=${nextId}"]`)).toBeVisible();
+
     await isolatedPage.goto(route("/[locale=locale]/new", { locale: "fi" }));
 
     // Date format: d.M.yyyy in Finnish

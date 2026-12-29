@@ -28,8 +28,9 @@ export function startsAfterBlockingMemberships(startTime: Date, latestBlockingEn
  * Memberships the user can buy now: not yet ended, starting after their blocking memberships, with a
  * Stripe price, and of a purchasable type.
  */
-export async function getPurchasableMemberships(executor: Executor, userId: string, now = new Date()) {
-  const latestEnd = await latestBlockingEndTime(executor, userId);
+export async function getPurchasableMemberships(executor: Executor, userId: string | null, now = new Date()) {
+  // The public catalogue has no account to check for overlapping periods yet.
+  const latestEnd = userId === null ? null : await latestBlockingEndTime(executor, userId);
   const rows = await executor
     .select()
     .from(table.membership)

@@ -36,15 +36,23 @@ async function deleteUserByEmail(db: PostgresJsDatabase<Schema>, email: string) 
 }
 
 test.describe("First-time user flow", () => {
-  test("a membership link survives sign-in and profile completion", async ({ page, db }) => {
-    const membership = await db.query.membership.findFirst({
-      where: { membershipTypeId: "varsinainen-jasen", stripePriceId: { isNotNull: true }, endTime: { gt: new Date() } },
-    });
-    assert(membership, "No regular membership on sale");
-    const href = `${route("/[locale=locale]/new", { locale: "fi" })}?membership=${membership.id}`;
+  test("visitors can compare memberships before giving an email", async ({ page }) => {
+    await page.goto(route("/[locale=locale]/join", { locale: "en" }));
+    await expect(page.getByRole("link", { name: /Regular member.*aalto\.fi/i }).first()).toContainText("20.00");
+    await expect(page.getByRole("link", { name: /External member/i }).first()).toBeVisible();
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+  });
+
+  test("a public choice survives sign-in and profile completion", async ({ page, db }) => {
     const email = `test-selection-${crypto.randomUUID()}@example.com`;
     try {
-      await page.goto(href);
+      await page.goto(route("/[locale=locale]/join", { locale: "fi" }));
+      const regular = page.getByRole("link", { name: /Varsinainen jäsen.*aalto\.fi/i }).first();
+      await expect(regular).toContainText("20,00");
+      const href = await regular.getAttribute("href");
+      assert(href);
+      await regular.click();
+      await expect(page.getByText("Varsinainen jäsen", { exact: true })).toBeVisible();
       await signInWithEmailCode(page, db, email);
       await page.getByLabel(/etunimet/i).fill("Uusi");
       await page.getByLabel(/sukunimi/i).fill("Jäsen");
@@ -52,7 +60,9 @@ test.describe("First-time user flow", () => {
       await page.getByRole("button", { name: /tallenna/i }).click();
       await expect(page).toHaveURL(href);
       await expect(page.getByTestId("student-email-verification")).toBeVisible();
-      await expect(page.getByRole("main").getByRole("radio", { checked: true })).toHaveValue(membership.id);
+      const selectedId = new URL(href, page.url()).searchParams.get("membership");
+      assert(selectedId);
+      await expect(page.getByRole("main").getByRole("radio", { checked: true })).toHaveValue(selectedId);
     } finally {
       await deleteUserByEmail(db, email);
     }
