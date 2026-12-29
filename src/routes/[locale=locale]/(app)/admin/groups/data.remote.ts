@@ -71,7 +71,9 @@ export const assign = command(
     removeAssignmentIds: v.optional(assignmentIds, []),
     includeInherited: v.optional(v.boolean()),
     confirm: v.optional(ids),
-    confirmRemovals: v.optional(assignmentIds),
+    confirmRemovals: v.optional(
+      v.pipe(v.array(v.object({ assignmentId: id, via: v.array(id) })), v.maxLength(MAX_GROUP_ADDITIONS)),
+    ),
   }),
   (input) => bulkAssignGroup(db, getRequestEvent(), input),
 );

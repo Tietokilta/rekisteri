@@ -114,7 +114,10 @@
         removeAssignmentIds: [...checkedRemove],
         includeInherited,
         confirm: additions.map((u) => u.id),
-        confirmRemovals: preview.removals.map((r) => r.assignmentId),
+        confirmRemovals: preview.removals.map((r) => ({
+          assignmentId: r.assignmentId,
+          via: r.via.map((g) => g.id),
+        })),
       });
       await Promise.all([membersQuery.refresh(), refreshAll()]);
       onclose();

@@ -320,7 +320,7 @@ export async function bulkAssignGroup(
     removeAssignmentIds?: string[];
     includeInherited?: boolean;
     confirm?: string[];
-    confirmRemovals?: string[];
+    confirmRemovals?: { assignmentId: string; via: string[] }[];
   },
 ) {
   requireAdmin(event);
@@ -373,7 +373,14 @@ export async function bulkAssignGroup(
       if (
         (!currentAdditions.length && !currentRemovals.length) ||
         !sameIds(currentAdditions, expectedAdditions) ||
-        !sameIds(currentRemovals, expectedRemovals)
+        removals.length !== expectedRemovals.length ||
+        removals.some((r, i) => {
+          const expected = expectedRemovals[i];
+          return (
+            r.assignmentId !== expected?.assignmentId ||
+            !sameIds(r.via.map((g) => g.id).toSorted(), expected.via.toSorted())
+          );
+        })
       ) {
         error(409, getLL(event.locals.locale).admin.groups.stale());
       }

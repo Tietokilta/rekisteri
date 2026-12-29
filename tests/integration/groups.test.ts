@@ -269,7 +269,7 @@ it("applies removals and additions atomically in one transaction with audit", as
   await bulkAssignGroup(db, event, {
     ...input,
     confirm: [joining.id],
-    confirmRemovals: [leavingAssignmentId],
+    confirmRemovals: [{ assignmentId: leavingAssignmentId, via: [] }],
   });
 
   const assignments = await db.query.groupAssignment.findMany({ where: { groupId } });
@@ -445,6 +445,28 @@ it("counts members once and requires explicit opt-in to add inherited users dire
   const removal = { groupId: parent, userIds: [], emails: "", removeAssignmentIds };
   const preview = await bulkAssignGroup(db, event, removal);
   expect(preview.removals).toMatchObject([{ id: userId, via: [{ id: child }] }]);
-  await bulkAssignGroup(db, event, { ...removal, confirmRemovals: removeAssignmentIds });
+  await bulkAssignGroup(db, event, {
+    ...removal,
+    confirmRemovals: [{ assignmentId: member.assignmentId, via: [child] }],
+  });
   expect(await read()).toMatchObject([{ userId, assignmentId: null, via: [{ id: child }] }]);
+});
+
+it("keeps the direct assignment if the previewed inheritance disappears before confirmation", async () => {
+  const parent = await newGroup();
+  const child = await newGroup();
+  const { id: userId } = await createUser();
+  const event = request();
+  const assignmentId = await assignGroup(db, event, { groupId: parent, userId });
+  await assignGroup(db, event, { groupId: child, userId });
+  const linkId = await includeGroup(db, event, parent, child);
+  const input = { groupId: parent, userIds: [], emails: "", removeAssignmentIds: [assignmentId] };
+  const preview = await bulkAssignGroup(db, event, input);
+  expect(preview.removals).toMatchObject([{ assignmentId, via: [{ id: child }] }]);
+  await unlinkGroup(db, event, parent, linkId);
+  await expect(
+    bulkAssignGroup(db, event, { ...input, confirmRemovals: [{ assignmentId, via: [child] }] }),
+  ).rejects.toMatchObject({ status: 409 });
+  const fresh = await bulkAssignGroup(db, event, input);
+  expect(fresh.removals).toMatchObject([{ assignmentId, via: [] }]);
 });
