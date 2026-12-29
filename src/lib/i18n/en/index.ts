@@ -744,6 +744,11 @@ Best regards,
         resignMembership: "Resign",
 
         // Pagination
+        otherStatuses: "Other statuses",
+        otherYears: "Other",
+        allYears: "All years",
+        allTypes: "All types",
+        clearFilters: "{count} {{member|members}} · Clear",
         showing: "Showing {start}–{end} of {total} members",
         previous: "Previous",
         next: "Next",

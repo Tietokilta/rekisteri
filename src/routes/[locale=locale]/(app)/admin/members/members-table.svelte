@@ -70,6 +70,7 @@
     logMemberExport,
   } from "./data.remote";
 
+  import { academicYearOf } from "#lib/shared/membership-years.js";
   import { isNotRenewed, NOT_RENEWED, type RenewalEntry } from "#lib/shared/renewal.js";
 
   import type { LocalizedString, MembershipType } from "#lib/server/db/schema.js";
@@ -374,31 +375,82 @@
   let selectedStatus = $state<string>(urlParams.get("status") ?? "all");
 
   const selectedTypeLabel = $derived.by(() => {
-    if (selectedType === "all") return $LL.admin.members.table.all();
+    if (selectedType === "all") return $LL.admin.members.table.allTypes();
     const match = membershipTypes.find((type) => type.id === selectedType);
     return match ? getLocalizedTypeName(match.name) : selectedType;
   });
 
-  const selectedStatusLabel = $derived.by(() => {
-    switch (selectedStatus) {
-      case "all":
-        return $LL.admin.members.table.all();
-      case "active":
-        return $LL.admin.members.table.active();
-      case "resigned":
-        return $LL.admin.members.table.resigned();
-      case "rejected":
-        return $LL.admin.members.table.rejected();
-      case "awaiting_approval":
-        return $LL.admin.members.table.awaitingApproval();
-      case "awaiting_payment":
-        return $LL.admin.members.table.awaitingPayment();
-      case NOT_RENEWED:
-        return $LL.admin.members.table.notRenewed();
-      default:
-        return selectedStatus;
+  // The three latest years that have started stay one click away; upcoming and older years go in a menu
+  const RECENT_YEARS = 3;
+  const yearOptions = $derived(years.map(String));
+  const currentYear = academicYearOf(new Date());
+  const recentYears = $derived(yearOptions.filter((year) => Number(year) <= currentYear).slice(0, RECENT_YEARS));
+  const otherYears = $derived(yearOptions.filter((year) => !recentYears.includes(year)));
+  const otherYearSelected = $derived(otherYears.includes(selectedYear));
+
+  // One tab per job an admin comes here to do; the remaining statuses share a menu
+  const taskTabs = $derived([
+    { value: "all", label: $LL.admin.members.table.all() },
+    { value: "active", label: $LL.admin.members.table.active() },
+    { value: "awaiting_approval", label: $LL.admin.members.table.awaitingApproval(), todo: true },
+    { value: NOT_RENEWED, label: $LL.admin.members.table.notRenewed(), todo: true },
+  ]);
+  const otherTabs = $derived([
+    { value: "awaiting_payment", label: $LL.admin.members.table.awaitingPayment() },
+    { value: "resigned", label: $LL.admin.members.table.resigned() },
+    { value: "rejected", label: $LL.admin.members.table.rejected() },
+  ]);
+  const otherTabSelected = $derived(otherTabs.some((tab) => tab.value === selectedStatus));
+
+  // "Not renewed" is about members whose last period has ended, so a year picked for another tab
+  // would usually leave it empty. A year can still be picked once the tab is open.
+  function openTab(status: string) {
+    if (status === NOT_RENEWED && selectedStatus !== NOT_RENEWED) selectedYear = "all";
+    selectedStatus = status;
+  }
+
+  // Rows each tab would show when opened, with the current search and type
+  const tabCounts = $derived.by(() => {
+    const counts: Record<string, number> = {};
+    const add = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
+    const inYearAndType = (memberships: MembershipData[], year = selectedYear) =>
+      (year === "all" || memberships.some((m) => m.membershipStartTime?.getFullYear().toString() === year)) &&
+      (selectedType === "all" || memberships.some((m) => m.membershipTypeId === selectedType));
+    const notRenewedYear = selectedStatus === NOT_RENEWED ? selectedYear : "all";
+    for (const row of data) {
+      if (globalFilter && !matchesMemberSearch(row, globalFilter)) continue;
+      if (inYearAndType([row])) {
+        add("all");
+        add(row.status);
+      }
+      if (!notRenewedByRow.has(row.id)) continue;
+      if (inYearAndType(notRenewedMemberships(row), notRenewedYear)) add(NOT_RENEWED);
     }
+    return counts;
   });
+
+  const hasFilters = $derived(
+    globalFilter !== "" || selectedYear !== "all" || selectedType !== "all" || selectedStatus !== "all",
+  );
+  function clearFilters() {
+    globalFilter = "";
+    selectedYear = "all";
+    selectedType = "all";
+    selectedStatus = "all";
+  }
+
+  function matchesMemberSearch(row: MemberRow, search: string) {
+    const { organizationName, firstNames, preferredName, lastName, email, homeMunicipality, secondaryEmails } = row;
+    return matchesSearchTokens(search, [
+      organizationName,
+      firstNames,
+      preferredName,
+      lastName,
+      email,
+      homeMunicipality,
+      ...secondaryEmails,
+    ]);
+  }
 
   // Sync state to URL with debouncing
   $effect(() => {
@@ -782,20 +834,7 @@
     },
     enableRowSelection: true,
     getRowId: (row) => row.id,
-    globalFilterFn: (row, columnId, filterValue) => {
-      const { organizationName, firstNames, preferredName, lastName, email, homeMunicipality, secondaryEmails } =
-        row.original;
-
-      return matchesSearchTokens(filterValue, [
-        organizationName,
-        firstNames,
-        preferredName,
-        lastName,
-        email,
-        homeMunicipality,
-        ...secondaryEmails,
-      ]);
-    },
+    globalFilterFn: (row, _columnId, filterValue) => matchesMemberSearch(row.original, filterValue),
   });
 
   // Helper to get selected member IDs
@@ -947,6 +986,77 @@
 </script>
 
 <div class="space-y-4">
+  <!-- Task tabs -->
+  <div
+    class="flex items-center gap-1 overflow-x-auto border-b"
+    role="group"
+    aria-label={$LL.admin.members.table.filterStatus()}
+  >
+    {#each taskTabs as tab (tab.value)}
+      {const count = $derived(tabCounts[tab.value] ?? 0)}
+      <button
+        type="button"
+        aria-pressed={selectedStatus === tab.value}
+        title={tab.value === NOT_RENEWED ? $LL.admin.members.table.notRenewedHint() : undefined}
+        data-testid={`member-tab-${tab.value}`}
+        onclick={() => openTab(tab.value)}
+        class={[
+          "-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+          selectedStatus === tab.value
+            ? "border-primary text-foreground"
+            : "border-transparent text-muted-foreground hover:text-foreground",
+        ]}
+      >
+        {tab.label}
+        <span
+          class={[
+            "rounded-full px-1.5 py-0.5 text-xs tabular-nums",
+            tab.todo && count > 0
+              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+              : "bg-muted text-muted-foreground",
+          ]}
+        >
+          {count}
+        </span>
+      </button>
+    {/each}
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        data-testid="member-tab-other"
+        class={[
+          "-mb-px flex shrink-0 items-center gap-1 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap",
+          otherTabSelected
+            ? "border-primary text-foreground"
+            : "border-transparent text-muted-foreground hover:text-foreground",
+        ]}
+      >
+        {otherTabs.find((tab) => tab.value === selectedStatus)?.label ?? $LL.admin.members.table.otherStatuses()}
+        <ChevronDown class="size-4 opacity-70" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="start">
+        {#each otherTabs as tab (tab.value)}
+          <DropdownMenu.Item onclick={() => openTab(tab.value)}>
+            {tab.label}
+            <DropdownMenu.Shortcut class="tracking-normal tabular-nums">
+              {tabCounts[tab.value] ?? 0}
+            </DropdownMenu.Shortcut>
+          </DropdownMenu.Item>
+        {/each}
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
+    {#if hasFilters}
+      <Button
+        variant="ghost"
+        size="sm"
+        class="ml-auto shrink-0 text-muted-foreground"
+        onclick={clearFilters}
+        data-testid="clear-filters"
+      >
+        {$LL.admin.members.table.clearFilters({ count: table.getFilteredRowModel().rows.length })}
+      </Button>
+    {/if}
+  </div>
+
   <!-- Filters and Search -->
   <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
     <div class="flex flex-wrap items-center gap-3">
@@ -958,23 +1068,52 @@
       />
       <!-- Year Filter -->
       <div class="flex items-center gap-2">
-        <span class="text-sm font-medium">{$LL.admin.members.table.filterYear()}</span>
-        <Select.Root type="single" bind:value={selectedYear}>
-          <Select.Trigger data-testid="year-filter" aria-label={$LL.admin.members.table.filterYear()}>
-            {selectedYear === "all" ? $LL.admin.members.table.all() : selectedYear}
-          </Select.Trigger>
-          <Select.Content>
-            <Select.Item value="all">{$LL.admin.members.table.all()}</Select.Item>
-            {#each years as year (year)}
-              <Select.Item value={year.toString()}>{year}</Select.Item>
-            {/each}
-          </Select.Content>
-        </Select.Root>
+        <div
+          class="flex items-center rounded-md border p-0.5"
+          role="group"
+          aria-label={$LL.admin.members.table.filterYear()}
+          data-testid="year-filter"
+        >
+          {#each ["all", ...recentYears] as year (year)}
+            <Button
+              variant={selectedYear === year ? "default" : "ghost"}
+              size="sm"
+              class="h-7 px-2.5 tabular-nums"
+              aria-pressed={selectedYear === year}
+              onclick={() => (selectedYear = year)}
+            >
+              {year === "all" ? $LL.admin.members.table.allYears() : year}
+            </Button>
+          {/each}
+          {#if otherYears.length > 0}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                {#snippet child({ props })}
+                  <Button
+                    {...props}
+                    variant={otherYearSelected ? "default" : "ghost"}
+                    size="sm"
+                    class="h-7 px-2.5 tabular-nums"
+                  >
+                    {otherYearSelected ? selectedYear : $LL.admin.members.table.otherYears()}
+                    <ChevronDown class="size-3.5 opacity-70" />
+                  </Button>
+                {/snippet}
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end">
+                {#each otherYears as year (year)}
+                  <DropdownMenu.Item class="tabular-nums" onclick={() => (selectedYear = year)}>
+                    {year}
+                  </DropdownMenu.Item>
+                {/each}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          {/if}
+        </div>
       </div>
 
       <!-- Type Filter -->
       <div class="flex items-center gap-2">
-        <span class="text-sm font-medium">{$LL.admin.members.table.filterType()}</span>
         <Select.Root type="single" bind:value={selectedType}>
           <Select.Trigger data-testid="type-filter" aria-label={$LL.admin.members.table.filterType()}>
             {selectedTypeLabel}
@@ -984,31 +1123,6 @@
             {#each membershipTypes as type (type.id)}
               <Select.Item value={type.id}>{$locale === "fi" ? type.name.fi : type.name.en}</Select.Item>
             {/each}
-          </Select.Content>
-        </Select.Root>
-      </div>
-
-      <!-- Status Filter -->
-      <div class="flex items-center gap-2">
-        <span class="text-sm font-medium">{$LL.admin.members.table.filterStatus()}</span>
-        <Select.Root type="single" bind:value={selectedStatus}>
-          <Select.Trigger data-testid="status-filter" aria-label={$LL.admin.members.table.filterStatus()}>
-            {selectedStatusLabel}
-          </Select.Trigger>
-          <Select.Content>
-            <Select.Item value="all">{$LL.admin.members.table.all()}</Select.Item>
-            <Select.Item value="active">{$LL.admin.members.table.active()}</Select.Item>
-            <Select.Item value="resigned">{$LL.admin.members.table.resigned()}</Select.Item>
-            <Select.Item value="rejected">{$LL.admin.members.table.rejected()}</Select.Item>
-            <Select.Item value="awaiting_approval">{$LL.admin.members.table.awaitingApproval()}</Select.Item>
-            <Select.Item value="awaiting_payment">{$LL.admin.members.table.awaitingPayment()}</Select.Item>
-            <Select.Item
-              value={NOT_RENEWED}
-              title={$LL.admin.members.table.notRenewedHint()}
-              data-testid="not-renewed-filter"
-            >
-              {$LL.admin.members.table.notRenewed()}
-            </Select.Item>
           </Select.Content>
         </Select.Root>
       </div>
