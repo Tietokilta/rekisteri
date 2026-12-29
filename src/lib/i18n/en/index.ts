@@ -997,6 +997,9 @@ Best regards,
         sharedMeetingsTitle: "Both accounts attended the same meeting",
         sharedMeetingsDescription:
           "Their attendance will be combined into one attendee for: {meetings}. This usually means one person was checked in twice, so check the attendance after merging.",
+        losesRoleTitle: "The admin role will be lost",
+        losesRoleDescription:
+          "The merged account keeps the target account's role ({target}), not the source account's ({source}). Swap the accounts to keep the source account's role.",
         appsTitle: "Apps signed in to",
         appsNone: "none",
         appsKeepSecondary:

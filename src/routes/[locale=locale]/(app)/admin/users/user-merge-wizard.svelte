@@ -13,7 +13,7 @@
     findBlockingMergeConflicts,
     formatAcademicYear,
   } from "#lib/shared/membership-years.js";
-  import type { AdminRole } from "#lib/shared/enums.js";
+  import { ADMIN_ROLE_VALUES, type AdminRole } from "#lib/shared/enums.js";
   import type { MergeSuggestion } from "#lib/server/merge-suggestions.js";
   import X from "@lucide/svelte/icons/x";
   import AlertCircle from "@lucide/svelte/icons/alert-circle";
@@ -128,6 +128,12 @@
       : undefined,
   );
 
+  // The merged account gets the target's role, even if the source has more access
+  const losesRole = $derived(
+    !!secondaryUser &&
+      ADMIN_ROLE_VALUES.indexOf(secondaryUser.adminRole) > ADMIN_ROLE_VALUES.indexOf(primaryUser.adminRole),
+  );
+
   const history = $derived(mergeHistory?.current);
   const conflicts = $derived(history ? findBlockingMergeConflicts(history.primary, history.secondary) : []);
 
@@ -219,8 +225,8 @@
         secondary={secondaryUser && secondaryAccount
           ? { label: secondaryUser.email, members: history?.secondary ?? [], user: secondaryAccount }
           : undefined}
-        onclearsource={handleClearSource}
-        onswap={handleSwap}
+        onclearsource={mergeInProgress ? undefined : handleClearSource}
+        onswap={mergeInProgress ? undefined : handleSwap}
       />
 
       {#if !secondaryUser}
@@ -278,6 +284,19 @@
                     return `${name} ${academicYearsCovered(m.startTime, m.endTime).map(formatAcademicYear).join(", ")}`;
                   })
                   .join(", "),
+              })}
+            </Alert.Description>
+          </Alert.Root>
+        {/if}
+
+        {#if losesRole}
+          <Alert.Root variant="destructive" data-testid="merge-loses-role">
+            <AlertCircle class="size-4" />
+            <Alert.Title>{$LL.admin.users.merge.losesRoleTitle()}</Alert.Title>
+            <Alert.Description>
+              {$LL.admin.users.merge.losesRoleDescription({
+                source: getRoleLabel(secondaryUser.adminRole),
+                target: getRoleLabel(primaryUser.adminRole),
               })}
             </Alert.Description>
           </Alert.Root>

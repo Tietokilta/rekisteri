@@ -234,6 +234,26 @@ test.describe("User Merge Feature", () => {
       await expect(adminPage.getByTestId("user-row")).toHaveCount(0);
     });
 
+    test("warns when the source's admin role would be lost, until the accounts are swapped", async ({ adminPage }) => {
+      await db.update(table.user).set({ adminRole: "admin" }).where(eq(table.user.id, secondaryUser.id));
+      await adminPage.goto("/fi/admin/users");
+      await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);
+      await adminPage
+        .getByRole("row")
+        .filter({ hasText: primaryUser.email })
+        .getByRole("button", { name: "Yhdistä käyttäjät" })
+        .click();
+
+      const mergeWizard = adminPage.getByTestId("merge-wizard");
+      await mergeWizard.getByPlaceholder("Hae lähdetiliä sähköpostilla tai nimellä...").fill(secondaryUser.email);
+      await mergeWizard.getByRole("button", { name: secondaryUser.email }).click();
+      await expect(mergeWizard.getByTestId("merge-loses-role")).toBeVisible();
+
+      await mergeWizard.getByRole("button", { name: "Vaihda lähde- ja kohdetili keskenään" }).click();
+      await expect(mergeWizard.getByTestId("merge-submit-button")).toBeVisible();
+      await expect(mergeWizard.getByTestId("merge-loses-role")).toBeHidden();
+    });
+
     test("wizard steps back, closes and reopens at the first step", async ({ adminPage }) => {
       await adminPage.goto("/fi/admin/users");
       await adminPage.getByPlaceholder("Hae käyttäjiä").fill(primaryUser.email);

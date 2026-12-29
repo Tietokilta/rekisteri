@@ -1001,6 +1001,9 @@ Terveisin,
         sharedMeetingsTitle: "Molemmat tilit osallistuivat samaan kokoukseen",
         sharedMeetingsDescription:
           "Läsnäolot yhdistetään yhdeksi osallistujaksi kokouksissa: {meetings}. Yleensä tämä tarkoittaa, että sama henkilö on merkitty kahdesti, joten tarkista läsnäolot yhdistämisen jälkeen.",
+        losesRoleTitle: "Ylläpitorooli katoaa",
+        losesRoleDescription:
+          "Yhdistetylle tilille jää kohdetilin rooli ({target:string}), ei lähdetilin roolia ({source:string}). Vaihda tilit keskenään, jos haluat säilyttää lähdetilin roolin.",
         appsTitle: "Sovellukset, joihin on kirjauduttu",
         appsNone: "ei yhtään",
         appsKeepSecondary:
