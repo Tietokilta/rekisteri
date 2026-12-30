@@ -140,6 +140,16 @@ export function formatShortDateRange(start: Date, end: Date, locale: string): st
   return `${startStr} – ${endStr}`;
 }
 
+export function formatMembershipPeriod(period: { startTime: Date; endTime: Date }, locale: string) {
+  const format = new Intl.DateTimeFormat(locale === "fi" ? "fi-FI" : "en-GB", {
+    timeZone: "Europe/Helsinki",
+    day: "numeric",
+    month: locale === "fi" ? "numeric" : "short",
+    year: "numeric",
+  });
+  return format.format(period.startTime) + " – " + format.format(period.endTime);
+}
+
 /* eslint-enable no-restricted-properties */
 
 /**

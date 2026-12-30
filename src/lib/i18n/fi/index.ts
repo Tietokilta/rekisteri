@@ -405,6 +405,25 @@ Terveisin,
     infoGeneral: "Toissijaisia sähköposteja voidaan käyttää kirjautumiseen ja jäsenyyden vahvistamiseen",
   },
 
+  join: {
+    period: "Jäsenkausi {dates:string}",
+    noCharge: "Kirjauduit sisään. Uutta maksua ei veloitettu.",
+    pendingApproval: "Hakemuksesi odottaa hallituksen hyväksyntää",
+    pendingPayment: "Hakemuksesi odottaa maksua",
+    held: "Olet jo jäsen",
+    title: "Liity jäseneksi",
+    browse: "Tutustu jäsenyyksiin ja hintoihin",
+    change: "Vaihda",
+    signInEmail: "Voit kirjautua omalla sähköpostiosoitteellasi ja vahvistaa aalto.fi-osoitteesi myöhemmin.",
+    existing: "Oletko jo jäsen?",
+    renew: "Kirjaudu ja uusi jäsenyys",
+    manage: "Oma jäsenyys",
+    studentEmail: "Vahvista aalto.fi-osoitteesi hakemuksen yhteydessä.",
+    approval: "Hallitus käsittelee uudet hakemukset maksun jälkeen. Saat tiedon hyväksymisestä sähköpostitse.",
+    closed: "Jäsenyyksiä ei ole tällä hetkellä myynnissä.",
+    retry: "Yritä hakea hinnat uudelleen",
+  },
+
   // Membership
   membership: {
     title: "Jäsenhistoria",

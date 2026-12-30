@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import { submitForm, type RemoteUser } from "../utils/call-remote";
 import * as table from "#lib/server/db/schema.js";
@@ -10,6 +10,8 @@ import {
   latestBlockingEndTime,
   startsAfterBlockingMemberships,
 } from "../../src/lib/server/membership/eligibility";
+
+vi.mock("#lib/server/payment/index.js", () => ({ stripe: {} }));
 
 const LL = getLL("fi");
 const now = new Date("2026-10-21T12:00:00Z");
@@ -160,6 +162,21 @@ describe("getPurchasableMemberships", () => {
     expect(ids).not.toContain(unpriced);
     expect(ids).not.toContain(association);
   });
+});
+
+it("refuses a stale selection when the membership period ends at checkout", async () => {
+  const { createSession } = await import("../../src/lib/server/payment/session");
+  const dates = period(0);
+  const id = await createMembership(dates);
+  const user = await createUser();
+  expect(await purchasableIds(user.id)).toContain(id);
+
+  vi.setSystemTime(dates.endTime);
+  try {
+    await expect(createSession(user.id, id, "fi")).rejects.toThrow("expired membership period");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe("payMembership", () => {

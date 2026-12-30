@@ -404,6 +404,25 @@ Best regards,
     infoGeneral: "Secondary emails can be used for signing in and verifying membership",
   },
 
+  join: {
+    period: "Membership period · {dates}",
+    noCharge: "You signed in. No new payment was taken.",
+    pendingApproval: "Your application is awaiting board approval",
+    pendingPayment: "Your application is awaiting payment",
+    held: "You're already a member",
+    title: "Become a member",
+    browse: "Explore memberships and fees",
+    change: "Change",
+    signInEmail: "You can sign in with your personal email and verify your aalto.fi address later.",
+    existing: "Already a member?",
+    renew: "Sign in to renew",
+    manage: "My membership",
+    studentEmail: "You’ll verify your aalto.fi email when you apply.",
+    approval: "The board reviews new applications after payment. We’ll email you when your membership is approved.",
+    closed: "No memberships are currently on sale.",
+    retry: "Try loading prices again",
+  },
+
   // Membership
   membership: {
     title: "Membership history",

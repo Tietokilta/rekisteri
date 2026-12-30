@@ -1,3 +1,5 @@
+import { dev } from "$app/env";
+import { env } from "#lib/server/env.js";
 import { redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import { setAccountSwitchNotice } from "#lib/server/auth/account-switch-notice.js";
@@ -43,7 +45,17 @@ export const load: PageServerLoad = async (event) => {
 
   // An existing application or membership can be managed from the dashboard.
   const requested = event.url.searchParams.get("membership");
-  if (requested && memberships.some((m) => m.id === requested && BLOCKING_MEMBER_STATUSES.has(m.status))) {
+  const existing = result.find(
+    ({ member }) => member.membershipId === requested && BLOCKING_MEMBER_STATUSES.has(member.status),
+  );
+  if (existing) {
+    event.cookies.set("join_existing", existing.member.id, {
+      path: "/",
+      maxAge: 60,
+      httpOnly: true,
+      sameSite: "lax",
+      secure: !dev && !env.TEST,
+    });
     return redirectWithNotice(route("/[locale=locale]", { locale: event.locals.locale }));
   }
 

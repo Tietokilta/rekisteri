@@ -126,9 +126,7 @@ export async function createSession(
   if (!membership || !user) {
     throw new Error("Membership or user not found");
   }
-  if (!membership.membershipType.purchasable) {
-    throw new Error("This membership type is not available for purchase");
-  }
+  assertMembershipCanBePurchased(membership);
   if (!membership.stripePriceId) {
     throw new Error("Membership has no Stripe price ID (legacy membership)");
   }
@@ -183,13 +181,13 @@ async function loadAwaitingPaymentMember(memberId: string) {
 
 type AwaitingPaymentMember = Awaited<ReturnType<typeof loadAwaitingPaymentMember>>;
 
-function assertMembershipCanResumePayment(member: AwaitingPaymentMember): void {
-  if (!member.membership.membershipType.purchasable) {
+function assertMembershipCanBePurchased(membership: AwaitingPaymentMember["membership"]): void {
+  if (!membership.membershipType.purchasable) {
     throw new Error("This membership type is not available for purchase");
   }
 
-  if (member.membership.endTime < new Date()) {
-    throw new Error("Cannot resume payment for an expired membership period");
+  if (membership.endTime <= new Date()) {
+    throw new Error("Cannot pay for an expired membership period");
   }
 }
 
@@ -260,7 +258,7 @@ async function createReplacementCheckoutSession(member: AwaitingPaymentMember, l
  */
 export async function resumeOrCreateSession(memberId: string, locale: Locale) {
   const member = await loadAwaitingPaymentMember(memberId);
-  assertMembershipCanResumePayment(member);
+  assertMembershipCanBePurchased(member.membership);
 
   const existingCheckoutUrl = await getExistingCheckoutUrl(member);
   if (existingCheckoutUrl) {
