@@ -265,3 +265,50 @@ test("the seeded board is included in Hallinto without duplicate assignments", a
   await page.goto("/en/settings/groups");
   await expect(page.getByRole("listitem").filter({ hasText: "Hallinto" })).toContainText("Via Hallitus");
 });
+
+test("include and unlink a group without changing the source roster", async ({
+  db,
+  isolatedUser,
+  adminPage: page,
+  readonlyAdminPage,
+  pair,
+  slug,
+}) => {
+  await db.insert(groupAssignment).values({ id: slug, groupId: pair.child, userId: isolatedUser.id });
+  await page.goto("/en/admin/groups");
+  await waitForHydration(page);
+  await page.getByRole("row").filter({ hasText: pair.parent }).getByRole("button", { name: "Group members" }).click();
+  const members = page.getByRole("alertdialog", { name: /^Staff/ });
+  await members.getByRole("button", { name: "Include group" }).click();
+  const dialog = page.getByRole("alertdialog", { name: /Include a group/ });
+  await dialog.getByRole("searchbox").fill(slug);
+  await expect(dialog.getByRole("radio")).toHaveCount(1);
+  await dialog.getByRole("radio").check();
+  await dialog.getByRole("button", { name: "Include group" }).click();
+  await expect(members).toContainText("Via Board");
+  await readonlyAdminPage.goto(page.url());
+  await waitForHydration(readonlyAdminPage);
+  await readonlyAdminPage
+    .getByRole("row")
+    .filter({ hasText: pair.parent })
+    .getByRole("button", { name: "Group members" })
+    .click();
+  await expect(readonlyAdminPage.getByRole("heading", { name: "Included groups (1)" })).toBeVisible();
+  await expect(readonlyAdminPage.getByRole("button", { name: /Include group|Unlink/ })).toHaveCount(0);
+  await members.getByRole("button", { name: /Board/ }).click();
+  const board = page.getByRole("alertdialog", { name: /^Board/ });
+  await expect(board).toContainText(isolatedUser.email);
+  await board.getByRole("button", { name: "Include group" }).click();
+  await dialog.getByRole("searchbox").fill(slug);
+  await expect(dialog.getByText("No available groups found.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await board.getByRole("button", { name: /Staff/ }).click();
+  await members.getByRole("button", { name: "Unlink" }).click();
+  const unlink = page.getByRole("alertdialog", { name: /^Unlink/ });
+  await expect(unlink.getByRole("heading")).toContainText(`(${pair.child})`);
+  await unlink.getByRole("button", { name: "Unlink" }).click();
+  await expect(members.getByText("No one is in this group yet.")).toBeVisible();
+  expect(
+    await db.query.groupAssignment.findFirst({ where: { groupId: pair.child, userId: isolatedUser.id } }),
+  ).toBeDefined();
+});
