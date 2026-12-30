@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
   import { page } from "$app/state";
+  import { goto } from "$app/navigation";
+  import { tick, untrack } from "svelte";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { route } from "#lib/ROUTES.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
@@ -18,7 +20,6 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { BLOCKING_MEMBER_STATUSES } from "#lib/shared/enums.js";
   import { PersistedState } from "runed";
-  import { onMount, tick } from "svelte";
 
   interface PurchaseFormState {
     membershipId: string;
@@ -55,53 +56,24 @@
 
   const rulesUrl = $derived(page.data.customizations?.organizationRulesUrl?.[$locale]);
 
-  // Auto-save form state to sessionStorage whenever values change.
-  // Guard: skip until onMount restore completes to avoid overwriting saved state.
+  // Reapply a link on Back as well as on mount. Editing the draft must not trigger a restore.
   $effect(() => {
-    if (!restored) return;
-    const textarea = document.querySelector<HTMLTextAreaElement>("textarea#description");
-    formPersist.current = {
-      membershipId: payMembership.fields.membershipId.value() ?? "",
-      description: textarea?.value ?? "",
-    };
+    const saved = untrack(() => formPersist.current);
+    const id = page.url.searchParams.has("membership") ? data.selectedMembershipId : saved?.membershipId;
+    const selected = filteredMemberships.find((membership) => membership.id === id);
+    void tick().then(() => {
+      payMembership.fields.membershipId.set(selected?.id ?? "");
+      payMembership.fields.description.set(selected && saved?.membershipId === selected.id ? saved.description : "");
+      restored = true;
+    });
   });
 
-  /**
-   * On mount, restore form state from sessionStorage if available (e.g. after
-   * returning from the email verification flow).
-   */
-  onMount(async () => {
-    const saved = formPersist.current;
-    if (!saved) {
-      restored = true;
-      return;
-    }
-    formPersist.current = null;
-
-    await tick();
-
-    if (saved.membershipId) {
-      const radio = document.querySelector<HTMLInputElement>(
-        `input[type="radio"][value="${CSS.escape(saved.membershipId)}"]`,
-      );
-      if (radio) {
-        radio.checked = true;
-        radio.dispatchEvent(new Event("input", { bubbles: true }));
-        radio.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    }
-
-    await tick();
-
-    if (saved.description) {
-      const textarea = document.querySelector<HTMLTextAreaElement>("textarea#description");
-      if (textarea) {
-        textarea.value = saved.description;
-        textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-    }
-
-    restored = true;
+  $effect(() => {
+    if (!restored) return;
+    formPersist.current = {
+      membershipId: payMembership.fields.membershipId.value() ?? "",
+      description: payMembership.fields.description.value() ?? "",
+    };
   });
 </script>
 
@@ -144,7 +116,17 @@
               <label
                 class="flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors focus-within:border-primary hover:border-primary has-checked:border-primary has-checked:bg-accent/50"
               >
-                <input {...payMembership.fields.membershipId.as("radio", membership.id)} required class="mt-1" />
+                <input
+                  {...payMembership.fields.membershipId.as("radio", membership.id)}
+                  required
+                  class="mt-1"
+                  onchange={() => {
+                    if (!page.url.searchParams.has("membership")) return;
+                    const url = new URL(page.url.href);
+                    url.searchParams.set("membership", membership.id);
+                    void goto(url, { reset: false, replace: true, state: page.state });
+                  }}
+                />
                 <div class="flex flex-col gap-1">
                   <span class="font-medium">
                     {typeName}
@@ -212,7 +194,7 @@
               verifiedUntil={data.aaltoEmailExpiry ?? null}
               expiredEmail={data.expiredAaltoEmail}
               expiredAt={data.expiredAaltoEmail ? (data.aaltoEmailExpiry ?? null) : null}
-              next={route("/[locale=locale]/new", { locale: $locale })}
+              next={page.url.pathname + page.url.search}
             />
           </div>
         {/if}

@@ -47,6 +47,9 @@ test("purchase page offers only memberships that start after the user's active o
     // Date format: d.M.yyyy in Finnish
     await expect(isolatedPage.getByText(/1\.8\.2081/)).toBeVisible();
     await expect(isolatedPage.getByText(/1\.8\.2080/)).toBeHidden();
+
+    await isolatedPage.goto(`${route("/[locale=locale]/new", { locale: "fi" })}?membership=${heldId}`);
+    await expect(isolatedPage).toHaveURL(route("/[locale=locale]", { locale: "fi" }));
   } finally {
     await db.delete(table.member).where(inArray(table.member.membershipId, [heldId, nextId]));
     await db.delete(table.membership).where(inArray(table.membership.id, [heldId, nextId]));
