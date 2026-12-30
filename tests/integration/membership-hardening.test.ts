@@ -1,10 +1,12 @@
 import assert from "node:assert";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
 import { runCommand, type RemoteUser } from "../utils/call-remote";
 import * as table from "#lib/server/db/schema.js";
 import type { MemberStatus } from "#lib/shared/enums.js";
+import { MEMBER_DECISIONS, type MemberDecision } from "#lib/server/membership/decisions.js";
 
 type FakeCheckout = { id: string; payment_status: "paid" | "unpaid"; status: string; memberId: string };
 
@@ -299,4 +301,151 @@ describe("status changes", () => {
       status: 400,
     });
   });
+});
+
+/** The decision behind each history entry */
+const DECISION_OF: Record<string, MemberDecision> = {
+  "member.approve": "approve",
+  "member.reject": "reject",
+  "member.resign": "resign",
+  "member.reactivate": "reactivate",
+  "member.payment_received": "confirmPayment",
+  "member.checkout_failed": "failCheckout",
+  "member.auto_approve": "renewByPayment",
+};
+
+const step = fc.oneof(
+  fc.record({ kind: fc.constantFrom("pay", "expire", "deliver"), pick: fc.nat(5), stripeDown: fc.boolean() }),
+  fc.record({ kind: fc.constant("resume"), stripeDown: fc.boolean() }),
+  fc.record({ kind: fc.constantFrom("approve", "reject", "resign", "reactivate") }),
+);
+type Step = typeof step extends fc.Arbitrary<infer T> ? T : never;
+
+const EXPECTED_RESUME_ERRORS = new Set([
+  "Member not found or not in awaiting_payment status",
+  "Your payment is being processed. Your membership will be activated shortly.",
+  "Member is no longer awaiting payment",
+  "Stripe is unavailable",
+]);
+
+const ADMIN_AUDIT_ACTION = {
+  approve: "member.approve",
+  reject: "member.reject",
+  resign: "member.resign",
+  reactivate: "member.reactivate",
+} as const;
+
+describe("random histories", () => {
+  it("never lose a payment, skip history or break the rules", async () => {
+    // Each inner list runs at the same time
+    const histories = fc.array(fc.array(step, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 8 });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      await fc.assert(
+        fc.property(histories, async (history) => {
+          const { id } = await createMember("awaiting_payment");
+          const reported = vi.spyOn(console, "error").mockClear();
+          const mine = () => [...checkouts.values()].filter((checkout) => checkout.memberId === id);
+          const events: { checkout: FakeCheckout; type: string; id: string; handled: boolean }[] = [];
+          const adminSuccesses = new Map<string, number>();
+          const send = async (event: (typeof events)[number]) => {
+            const { status } = await deliver(event.checkout, event.type, event.id);
+            if (status === 200) event.handled = true;
+            return status;
+          };
+
+          const run = async (action: Step) => {
+            if (action.kind === "pay" || action.kind === "expire") {
+              const open = mine().filter((checkout) => checkout.status === "open");
+              const checkout = open[action.pick % open.length];
+              if (!checkout) return;
+              if (action.kind === "pay") pay(checkout);
+              else checkout.status = "expired";
+              const type = action.kind === "pay" ? "checkout.session.completed" : "checkout.session.expired";
+              events.push({ checkout, type, id: crypto.randomUUID(), handled: false });
+            } else if (action.kind === "deliver") {
+              // Any earlier event, so also out of order and repeated
+              const event = events[action.pick % events.length];
+              if (event) await send(event);
+            } else if (action.kind === "resume") {
+              // Refused unless still awaiting payment (or while Stripe is simulated down)
+              await payments.resumeOrCreateSession(id, "fi").catch((err: unknown) => {
+                if (!(err instanceof Error) || !EXPECTED_RESUME_ERRORS.has(err.message)) throw err;
+              });
+            } else {
+              const decide = {
+                approve: () => runCommand(members.approveMember, { memberId: id }, admin),
+                reject: () => runCommand(members.rejectMember, { memberId: id }, admin),
+                resign: () => runCommand(members.resignMember, { memberId: id }, admin),
+                reactivate: () => runCommand(members.reactivateMember, { memberId: id }, admin),
+              }[action.kind];
+              const auditAction = ADMIN_AUDIT_ACTION[action.kind];
+              try {
+                await decide();
+                adminSuccesses.set(auditAction, (adminSuccesses.get(auditAction) ?? 0) + 1);
+              } catch (err: unknown) {
+                // Refusing a decision is fine, crashing isn't
+                if ((err as { status?: number }).status !== 400) throw err;
+              }
+            }
+          };
+
+          for (const group of history) {
+            stripeDown.value = group.some((action) => "stripeDown" in action && action.stripeDown);
+            await Promise.all(group.map(run));
+          }
+          stripeDown.value = false;
+          const drainStatuses: number[] = [];
+          for (const event of events.filter((e) => !e.handled)) {
+            drainStatuses.push(await send(event));
+          }
+          expect(drainStatuses.every((status) => status === 200)).toBe(true);
+
+          const paid = mine().filter((checkout) => checkout.payment_status === "paid");
+          const [member] = await db.select().from(table.member).where(eq(table.member.id, id));
+          assert(member);
+          expect(paid.length > 0 && member.status === "awaiting_payment").toBe(false);
+          // Walking the history from the start must end at the current status, using allowed changes only
+          const entries = await historyOf(id);
+          for (const checkout of paid) {
+            const isRecorded = entries.some(
+              ({ action, metadata }) =>
+                action === "member.payment_received" &&
+                (metadata as { stripeSessionId?: string }).stripeSessionId === checkout.id,
+            );
+            const isReported = reported.mock.calls.some(([message]) => String(message).includes(checkout.id));
+            expect(isRecorded || isReported).toBe(true);
+          }
+          for (const auditAction of Object.values(ADMIN_AUDIT_ACTION)) {
+            const recordedCount = entries.filter((entry) => entry.action === auditAction).length;
+            expect(recordedCount).toBe(adminSuccesses.get(auditAction) ?? 0);
+          }
+          const visits = new Map<string, number>([["awaiting_payment", 1]]);
+          const add = (status: string, by: number) => visits.set(status, (visits.get(status) ?? 0) + by);
+          for (const entry of entries) {
+            const decision = DECISION_OF[entry.action];
+            assert(decision, `Unexpected history entry ${entry.action}`);
+            const { from, to } = MEMBER_DECISIONS[decision];
+            const previous = (entry.metadata as { previousStatus?: MemberStatus }).previousStatus ?? "awaiting_payment";
+            expect(from).toContain(previous);
+            add(previous, -1);
+            add(to, 1);
+          }
+          expect([...visits].filter(([, count]) => count !== 0)).toEqual([[member.status, 1]]);
+
+          const replayStatuses: number[] = [];
+          for (const event of events) replayStatuses.push(await send(event));
+          expect(replayStatuses.every((status) => status === 200)).toBe(true);
+          expect(await statusOf(id)).toBe(member.status);
+          expect(await historyOf(id)).toHaveLength(entries.length);
+        }),
+        { numRuns: 150 },
+      );
+    } finally {
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  }, 60_000);
 });
