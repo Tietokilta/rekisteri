@@ -55,7 +55,7 @@
   import { page } from "$app/state";
   import { SvelteURLSearchParams } from "svelte/reactivity";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
-  import { isNonEmpty, formatDate, formatDateTime, matchesSearchTokens } from "#lib/utils.js";
+  import { isNonEmpty, formatDate, formatDateTime, matchesSearchTokens, remoteErrorMessage } from "#lib/utils.js";
   import LegalName from "#lib/components/legal-name.svelte";
   import { getStripePriceMetadata } from "#lib/api/stripe.remote.js";
   import {
@@ -347,23 +347,26 @@
   }
 
   async function confirmTypeChange() {
-    if (!typeChangeAction || !targetMembershipId) return;
+    const submitted = typeChangeAction;
+    if (!submitted || !targetMembershipId) return;
 
     typeChangeLoading = true;
     try {
-      await changeMemberType({ memberId: typeChangeAction.memberId, targetMembershipId });
-      typeChangeAction = null;
-      targetMembershipId = "";
-      toast.success($LL.admin.members.table.membershipTypeChanged());
-      await refreshAll();
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : error && typeof error === "object" && "message" in error
-            ? String(error.message)
-            : $LL.error.updateFailed();
-      toast.error(message);
+      try {
+        await changeMemberType({ memberId: submitted.memberId, targetMembershipId });
+        if (typeChangeAction === submitted) {
+          typeChangeAction = null;
+          targetMembershipId = "";
+        }
+        toast.success($LL.admin.members.table.membershipTypeChanged());
+      } catch (cause) {
+        toast.error(remoteErrorMessage(cause, $LL.error.updateFailed()));
+        if (typeChangeAction === submitted) {
+          typeChangeAction = null;
+          targetMembershipId = "";
+        }
+      }
+      await refreshAll().catch(() => {});
     } finally {
       typeChangeLoading = false;
     }
@@ -890,16 +893,27 @@
   // Only active members whose membership period has ended and who haven't renewed
   // or owe no fee — this is stricter than individual deem resigned (which works on
   // any active member) because the bulk action is specifically for the year-end cleanup per §8 p2.
-  function getSelectedDeemResignedMembers(): { ids: string[]; names: string[]; checkFirst: boolean[] } {
+  function getSelectedDeemResignedMembers(): {
+    ids: string[];
+    rowIds: string[];
+    names: string[];
+    checkFirst: boolean[];
+  } {
     const selectedIds = getSelectedMemberIds();
     const eligible = table
       .getFilteredRowModel()
       .rows.filter((row) => selectedIds.includes(row.id) && notRenewedByRow.has(row.id));
     return {
       ids: eligible.flatMap((row) => notRenewedByRow.get(row.id) ?? []),
+      rowIds: eligible.map((row) => row.id),
       names: eligible.map((row) => formatMemberName(row.original)),
       checkFirst: eligible.map((row) => row.original.userId !== null && renewalCheckUsers.has(row.original.userId)),
     };
+  }
+
+  function dropFromSelection(ids: string[]) {
+    const drop = new Set(ids);
+    rowSelection = Object.fromEntries(Object.entries(rowSelection).filter(([id]) => !drop.has(id)));
   }
 
   // Bulk action handlers
@@ -909,28 +923,40 @@
 
     bulkActionLoading = true;
     try {
-      await bulkApproveMembers({ memberIds });
-      rowSelection = {};
-      showApproveDialog = false;
-      await refreshAll();
+      try {
+        await bulkApproveMembers({ memberIds });
+        rowSelection = {};
+        showApproveDialog = false;
+      } catch (cause) {
+        toast.error(remoteErrorMessage(cause, $LL.error.updateFailed()));
+        dropFromSelection(memberIds);
+        showApproveDialog = false;
+      }
+      await refreshAll().catch(() => {});
     } finally {
       bulkActionLoading = false;
     }
   }
 
   async function confirmBulkDeemResigned() {
-    const { ids } = getSelectedDeemResignedMembers();
+    const { ids, rowIds } = getSelectedDeemResignedMembers();
     if (ids.length === 0) return;
 
     bulkActionLoading = true;
     try {
-      await bulkMarkMembersResigned({
-        memberIds: ids,
-        reason: deemResignedReason || undefined,
-      });
-      rowSelection = {};
-      showDeemResignedDialog = false;
-      await refreshAll();
+      try {
+        await bulkMarkMembersResigned({
+          memberIds: ids,
+          reason: deemResignedReason || undefined,
+        });
+        rowSelection = {};
+        showDeemResignedDialog = false;
+      } catch (cause) {
+        toast.error(remoteErrorMessage(cause, $LL.error.updateFailed()));
+        dropFromSelection(rowIds);
+        showDeemResignedDialog = false;
+      }
+      await refreshAll().catch(() => {});
     } finally {
       bulkActionLoading = false;
     }
@@ -943,32 +969,42 @@
   }
 
   async function confirmIndividualAction() {
-    if (!individualAction) return;
+    const submitted = individualAction;
+    if (!submitted) return;
 
-    const { type, memberId } = individualAction;
+    const { type, memberId } = submitted;
     const reason = individualReason || undefined;
 
     individualActionLoading = true;
     try {
-      switch (type) {
-        case "approve":
-          await approveMember({ memberId });
-          break;
-        case "deemResigned":
-          await markMemberResigned({ memberId, reason });
-          break;
-        case "resign":
-          await resignMember({ memberId, reason });
-          break;
-        case "reject":
-          await rejectMember({ memberId, reason });
-          break;
-        case "reactivate":
-          await reactivateMember({ memberId, reason });
-          break;
+      try {
+        switch (type) {
+          case "approve":
+            await approveMember({ memberId });
+            break;
+          case "deemResigned":
+            await markMemberResigned({ memberId, reason });
+            break;
+          case "resign":
+            await resignMember({ memberId, reason });
+            break;
+          case "reject":
+            await rejectMember({ memberId, reason });
+            break;
+          case "reactivate":
+            await reactivateMember({ memberId, reason });
+            break;
+        }
+        if (individualAction === submitted) {
+          individualAction = null;
+        }
+      } catch (cause) {
+        toast.error(remoteErrorMessage(cause, $LL.error.updateFailed()));
+        if (individualAction === submitted) {
+          individualAction = null;
+        }
       }
-      individualAction = null;
-      await refreshAll();
+      await refreshAll().catch(() => {});
     } finally {
       individualActionLoading = false;
     }

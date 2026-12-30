@@ -14,12 +14,4 @@ export type RecordTarget = { attendeeId: string } | { userId: string } | { guest
 
 export type CorrectionTarget = { kind: "edit"; eventId: string } | { kind: "add"; attendeeId?: string };
 
-export function remoteErrorMessage(cause: unknown, fallback: string) {
-  if (cause instanceof Error) return cause.message;
-  if (cause && typeof cause === "object" && "body" in cause) {
-    const body = (cause as { body?: { message?: string } }).body;
-    if (body?.message) return body.message;
-  }
-  if (cause && typeof cause === "object" && "message" in cause) return String(cause.message);
-  return fallback;
-}
+export { remoteErrorMessage } from "#lib/utils.js";

@@ -157,4 +157,101 @@ test.describe("Admin Bulk Actions", () => {
       await expect(adminPage.getByText(thirdTestUser.email)).toBeVisible();
     });
   });
+
+  test("stale bulk approve shows an error toast, refreshes the table, and keeps other selections", async ({
+    adminPage,
+  }) => {
+    const [membership] = await db
+      .select()
+      .from(table.membership)
+      .where(eq(table.membership.membershipTypeId, "varsinainen-jasen"))
+      .limit(1);
+    assert(membership, "Membership not found");
+
+    const uniqueId = crypto.randomUUID();
+    const staleUserId = generateUserId();
+    const staleMemberId = generateUserId();
+    const staleEmail = `stale-approve-${uniqueId}@example.com`;
+    const keptUserId = generateUserId();
+    const keptMemberId = generateUserId();
+    const keptEmail = `kept-selection-${uniqueId}@example.com`;
+    const pageErrors: Error[] = [];
+    adminPage.on("pageerror", (err) => pageErrors.push(err));
+
+    await db.insert(table.user).values([
+      {
+        id: staleUserId,
+        email: staleEmail,
+        firstNames: "Stale",
+        lastName: "Applicant",
+        homeMunicipality: "Espoo",
+        adminRole: "none",
+      },
+      {
+        id: keptUserId,
+        email: keptEmail,
+        firstNames: "Kept",
+        lastName: "Active",
+        homeMunicipality: "Espoo",
+        adminRole: "none",
+      },
+    ]);
+    await db.insert(table.member).values([
+      {
+        id: staleMemberId,
+        userId: staleUserId,
+        membershipId: membership.id,
+        status: "awaiting_approval",
+      },
+      {
+        id: keptMemberId,
+        userId: keptUserId,
+        membershipId: membership.id,
+        status: "active",
+      },
+    ]);
+
+    try {
+      await adminPage.goto("/fi/admin/members");
+      await expect(adminPage.getByRole("heading", { name: "Jäsenrekisteri" })).toBeVisible();
+
+      // Select an unrelated active member on another tab first
+      await adminPage.getByTestId("member-tab-active").click();
+      await adminPage.getByPlaceholder("Hae jäseniä").fill(keptEmail);
+      await expect(adminPage.getByText(keptEmail)).toBeVisible();
+      await adminPage.getByTestId("row-select-checkbox").first().click();
+      await expect(adminPage.getByTestId("bulk-action-toolbar")).toContainText("1 valittu");
+
+      // Switch to awaiting approval and select the applicant
+      await adminPage.getByTestId("member-tab-awaiting_approval").click();
+      await adminPage.getByPlaceholder("Hae jäseniä").fill(staleEmail);
+      await expect(adminPage.getByText(staleEmail)).toBeVisible();
+      await adminPage.getByTestId("row-select-checkbox").first().click();
+      await expect(adminPage.getByTestId("bulk-action-toolbar")).toContainText("2 valittu");
+
+      await adminPage.getByTestId("bulk-approve-button").click();
+      await expect(adminPage.getByRole("alertdialog")).toBeVisible();
+
+      // Simulate another admin approving the applicant before this tab confirms
+      await db.update(table.member).set({ status: "active" }).where(eq(table.member.id, staleMemberId));
+
+      await adminPage.getByRole("button", { name: "Vahvista" }).click();
+
+      await expect(adminPage.getByText("Yksikään jäsen ei odota hyväksyntää")).toBeVisible();
+      await expect(adminPage.getByRole("alertdialog")).toBeHidden();
+      await expect(adminPage.getByText(staleEmail)).toBeHidden();
+      // Only the failed applicant is dropped; the active member selection survives
+      await expect(adminPage.getByTestId("bulk-action-toolbar")).toContainText("1 valittu");
+      expect(pageErrors).toEqual([]);
+
+      await adminPage.getByTestId("member-tab-active").click();
+      await adminPage.getByPlaceholder("Hae jäseniä").fill(staleEmail);
+      await expect(adminPage.getByText(staleEmail)).toBeVisible();
+    } finally {
+      await db.delete(table.member).where(eq(table.member.id, staleMemberId));
+      await db.delete(table.member).where(eq(table.member.id, keptMemberId));
+      await db.delete(table.user).where(eq(table.user.id, staleUserId));
+      await db.delete(table.user).where(eq(table.user.id, keptUserId));
+    }
+  });
 });
