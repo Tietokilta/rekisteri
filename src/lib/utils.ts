@@ -180,3 +180,18 @@ export function getClaimsForScopes(scopes: readonly string[] | string[] | undefi
   }
   return Array.from(claims);
 }
+
+/**
+ * Extract a user-facing error message from a SvelteKit remote command/form rejection.
+ */
+export function remoteErrorMessage(cause: unknown, fallback: string): string {
+  if (cause && typeof cause === "object" && "body" in cause) {
+    const body = (cause as { body?: { message?: unknown } }).body;
+    if (typeof body?.message === "string" && body.message.length > 0) return body.message;
+  }
+  if (cause && typeof cause === "object" && "message" in cause) {
+    const message = (cause as { message?: unknown }).message;
+    if (typeof message === "string" && message.length > 0) return message;
+  }
+  return fallback;
+}

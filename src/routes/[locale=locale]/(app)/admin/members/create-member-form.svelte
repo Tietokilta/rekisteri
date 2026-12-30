@@ -2,7 +2,7 @@
   import { refreshAll } from "$app/navigation";
   import { toast } from "svelte-sonner";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
-  import { formatDateRange as formatDateRangeUtil } from "#lib/utils.js";
+  import { formatDateRange as formatDateRangeUtil, remoteErrorMessage } from "#lib/utils.js";
   import { createMember } from "./data.remote";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -100,8 +100,7 @@
       onClose();
       await refreshAll();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      toast.error(message);
+      toast.error(remoteErrorMessage(err, $LL.error.updateFailed()));
     } finally {
       submitting = false;
     }
