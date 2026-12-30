@@ -406,6 +406,11 @@ Terveisin,
   },
 
   join: {
+    period: "Jäsenkausi {dates:string}",
+    noCharge: "Kirjauduit sisään. Uutta maksua ei veloitettu.",
+    pendingApproval: "Hakemuksesi odottaa hallituksen hyväksyntää",
+    pendingPayment: "Hakemuksesi odottaa maksua",
+    held: "Olet jo jäsen",
     title: "Liity jäseneksi",
     browse: "Tutustu jäsenyyksiin ja hintoihin",
     change: "Vaihda",

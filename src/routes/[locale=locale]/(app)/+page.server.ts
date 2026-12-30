@@ -1,3 +1,4 @@
+import { BLOCKING_MEMBER_STATUSES } from "#lib/shared/enums.js";
 import { redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import { signInHref } from "#lib/server/auth/sign-in-next.js";
@@ -40,7 +41,11 @@ export const load: PageServerLoad = async (event) => {
   // Compute whether there are available memberships to purchase
   const hasAvailableMemberships = (await getPurchasableMemberships(db, event.locals.user.id)).length > 0;
 
+  const existingId = event.cookies.get("join_existing");
+  if (existingId) event.cookies.delete("join_existing", { path: "/" });
+
   return {
+    existing: memberships.find((m) => m.unique_id === existingId && BLOCKING_MEMBER_STATUSES.has(m.status)),
     user: event.locals.user,
     memberships,
     qrToken,

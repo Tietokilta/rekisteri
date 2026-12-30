@@ -2,7 +2,7 @@
   import type { PageProps } from "./$types";
   import { LL, locale } from "#lib/i18n/i18n-svelte.js";
   import { route } from "#lib/ROUTES.js";
-  import { formatDateRange, formatPrice } from "#lib/utils.js";
+  import { formatMembershipPeriod, formatPrice } from "#lib/utils.js";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -55,7 +55,7 @@
           <h2 class="text-xl font-bold tracking-tight">{$LL.membership.select()}</h2>
           <p class="flex items-center gap-2 text-sm text-muted-foreground">
             <CalendarDays class="size-4" />
-            {formatDateRange(period.startTime, period.endTime, $locale)}
+            {formatMembershipPeriod(period, $locale)}
           </p>
         </div>
         <div class="space-y-3">

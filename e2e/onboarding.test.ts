@@ -37,7 +37,8 @@ async function deleteUserByEmail(db: PostgresJsDatabase<Schema>, email: string) 
 
 test.describe("First-time user flow", () => {
   test("visitors can compare memberships before giving an email", async ({ page }) => {
-    await page.goto(route("/[locale=locale]/join", { locale: "en" }));
+    await page.goto(route("/[locale=locale]/sign-in", { locale: "en" }));
+    await page.getByRole("link", { name: /Become a member.*Explore memberships and fees/i }).click();
     await expect(page.getByRole("link", { name: /Regular member.*aalto\.fi/i }).first()).toContainText("20.00");
     await expect(page.getByRole("link", { name: /External member/i }).first()).toBeVisible();
     await expect(page.getByRole("textbox")).toHaveCount(0);

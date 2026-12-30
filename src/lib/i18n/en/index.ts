@@ -405,6 +405,11 @@ Best regards,
   },
 
   join: {
+    period: "Membership period · {dates}",
+    noCharge: "You signed in. No new payment was taken.",
+    pendingApproval: "Your application is awaiting board approval",
+    pendingPayment: "Your application is awaiting payment",
+    held: "You're already a member",
     title: "Become a member",
     browse: "Explore memberships and fees",
     change: "Change",

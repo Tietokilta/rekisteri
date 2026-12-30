@@ -1,11 +1,20 @@
 <script lang="ts">
-  const { logoUrl, logoDarkUrl }: { logoUrl: string; logoDarkUrl: string } = $props();
+  const {
+    logoUrl,
+    logoDarkUrl,
+    compact = false,
+  }: { logoUrl: string; logoDarkUrl: string; compact?: boolean } = $props();
 </script>
 
 <svg
   aria-hidden="true"
   viewBox="0 0 270 170"
-  class="absolute -top-1 -right-2 -z-10 w-[39%] max-w-64 text-primary sm:top-1/2 sm:right-4 sm:-translate-y-1/2"
+  class={[
+    "absolute -z-10 text-primary",
+    compact
+      ? "top-1/2 -right-1 w-22 -translate-y-1/2"
+      : "-top-1 -right-2 w-[39%] max-w-64 sm:top-1/2 sm:right-4 sm:-translate-y-1/2",
+  ]}
 >
   <defs>
     <linearGradient id="membership-card" x2="1" y2="1" color="var(--guild-accent, currentColor)">

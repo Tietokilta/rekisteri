@@ -16,7 +16,7 @@
   import { payMembership } from "./data.remote";
   import { payMembershipSchema } from "./schema";
   import { getStripePriceMetadata } from "#lib/api/stripe.remote.js";
-  import { formatDate, formatPrice } from "#lib/utils.js";
+  import { formatMembershipPeriod, formatPrice } from "#lib/utils.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { BLOCKING_MEMBER_STATUSES } from "#lib/shared/enums.js";
   import { PersistedState } from "runed";
@@ -41,6 +41,16 @@
       (a): a is typeof a & { stripePriceId: string } =>
         !!a.stripePriceId && memberships.every((b) => !(a.id === b.id && BLOCKING_MEMBER_STATUSES.has(b.status))),
     ),
+  );
+
+  const first = $derived(filteredMemberships[0]);
+  const sharedPeriod = $derived(
+    first &&
+      filteredMemberships.every(
+        (m) => m.startTime.getTime() === first.startTime.getTime() && m.endTime.getTime() === first.endTime.getTime(),
+      )
+      ? first
+      : null,
   );
 
   // Check if profile is complete
@@ -89,7 +99,11 @@
     <Card.Root>
       <Card.Header>
         <Card.Title><h1>{$LL.membership.buy()}</h1></Card.Title>
-        <Card.Description>{$LL.membership.select()}</Card.Description>
+        <Card.Description>
+          {sharedPeriod
+            ? $LL.join.period({ dates: formatMembershipPeriod(sharedPeriod, $locale) })
+            : $LL.membership.select()}
+        </Card.Description>
       </Card.Header>
       <!-- Show membership options when profile is complete -->
       <Card.Content>
@@ -138,10 +152,9 @@
                       {/snippet}
                     </svelte:boundary>
                   </span>
-                  <span class="text-sm text-muted-foreground">
-                    {formatDate(new Date(membership.startTime), $locale)}
-                    – {formatDate(new Date(membership.endTime), $locale)}
-                  </span>
+                  {#if !sharedPeriod}
+                    <span class="text-sm text-muted-foreground">{formatMembershipPeriod(membership, $locale)}</span>
+                  {/if}
                   {#if membership.willAutoApprove}
                     <span class="text-xs text-green-700 dark:text-green-400">{$LL.membership.willAutoApprove()}</span>
                   {:else}
