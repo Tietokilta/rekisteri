@@ -326,6 +326,18 @@ it("rejects cycles including archived groups, multi-row writes and changes to ex
   ).rejects.toMatchObject(cycle);
 });
 
+it("checks restored links with the empty search path used by pg_dump", async () => {
+  const [a, b] = await Promise.all([newGroup(), newGroup()]);
+  await db.insert(groupInclusion).values(link(a, b));
+  await expect(
+    db.transaction(async (tx) => {
+      await tx.execute(sql`set local search_path = ''`);
+      await tx.execute(sql`insert into public.group_inclusion (id, parent_group_id, child_group_id)
+        values (${crypto.randomUUID()}, ${b}, ${a})`);
+    }),
+  ).rejects.toMatchObject({ cause: { constraint_name: "group_inclusion_cycle" } });
+});
+
 it.for(["repeatable read", "serializable"] as const)(
   "rejects links with a stale %s snapshot",
   async (isolationLevel) => {
@@ -345,14 +357,20 @@ it.for(["repeatable read", "serializable"] as const)(
 it("serializes concurrent links even when their endpoints are disjoint", async () => {
   const [a, b, c, d] = await Promise.all([newGroup(), newGroup(), newGroup(), newGroup()]);
   await db.insert(groupInclusion).values([link(a, b), link(c, d)]);
-  const attempts = await Promise.allSettled([
-    db.insert(groupInclusion).values(link(b, c)),
-    db.insert(groupInclusion).values(link(d, a)),
-  ]);
-  expect(attempts.map((r) => r.status).toSorted()).toEqual(["fulfilled", "rejected"]);
-  expect(attempts.find((r) => r.status === "rejected")).toMatchObject({
-    reason: { cause: { constraint_name: "group_inclusion_cycle" } },
+  const { second } = await db.transaction(async (tx) => {
+    await tx.insert(groupInclusion).values(link(b, c));
+    const second = Promise.allSettled([db.insert(groupInclusion).values(link(d, a))]);
+    // Keep the first edge uncommitted until the other writer is waiting on it.
+    const waiting = sql`
+      select 1 from pg_locks where locktype = 'advisory' and not granted
+      and pg_backend_pid() = any(pg_blocking_pids(pid))
+    `;
+    await expect.poll(() => tx.execute(waiting), { timeout: 5000 }).toHaveLength(1);
+    return { second };
   });
+  expect(await second).toMatchObject([
+    { status: "rejected", reason: { cause: { constraint_name: "group_inclusion_cycle" } } },
+  ]);
 });
 
 it("counts a lost membership once when overlapping links are removed concurrently", async () => {

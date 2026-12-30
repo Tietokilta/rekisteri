@@ -31,7 +31,7 @@ BEGIN
   END IF;
   RETURN NULL;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 --> statement-breakpoint
 CREATE TRIGGER group_inclusion_cycle AFTER INSERT OR UPDATE OF parent_group_id, child_group_id ON group_inclusion
 FOR EACH ROW EXECUTE FUNCTION check_group_inclusion();

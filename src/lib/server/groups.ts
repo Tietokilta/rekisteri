@@ -148,6 +148,8 @@ async function affectedMembers(tx: PostgresJsTransaction<Schema>, parent: string
 export async function includeGroup(db: Db, event: RequestEvent, parentGroupId: string, childGroupId: string) {
   requireAdmin(event);
   return db.transaction(async (tx) => {
+    // The cycle check needs a fresh snapshot after waiting for another writer.
+    await tx.setTransaction({ isolationLevel: "read committed" });
     await lockGroups(tx, event, true, parentGroupId, childGroupId);
     const id = crypto.randomUUID();
     await tx.insert(groupInclusion).values({ id, parentGroupId, childGroupId });
@@ -169,7 +171,8 @@ export async function includeGroup(db: Db, event: RequestEvent, parentGroupId: s
 export async function unlinkGroup(db: Db, event: RequestEvent, parentGroupId: string, id: string) {
   requireAdmin(event);
   return db.transaction(async (tx) => {
-    // Two children can be the last remaining paths for the same person.
+    // Count remaining paths in a fresh snapshot after acquiring the parent lock.
+    await tx.setTransaction({ isolationLevel: "read committed" });
     await lockGroups(tx, event, false, parentGroupId);
     const [link] = await tx
       .select()
