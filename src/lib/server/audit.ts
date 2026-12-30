@@ -3,7 +3,7 @@ import * as table from "#lib/server/db/schema.js";
 import type { RequestEvent } from "@sveltejs/kit";
 import { encodeBase32LowerCase } from "@oslojs/encoding";
 
-export type AuditAction =
+type AuditAction =
   | "auth.login"
   | "auth.login_failed"
   | "auth.logout"
@@ -13,6 +13,8 @@ export type AuditAction =
   | "auth.sign_out_other_devices"
   | "member.approve"
   | "member.auto_approve"
+  | "member.payment_received"
+  | "member.checkout_failed"
   | "member.reject"
   | "member.deem_resigned"
   | "member.resign"
