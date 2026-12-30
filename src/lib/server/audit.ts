@@ -173,12 +173,9 @@ export async function auditMemberAction(
   >,
   memberId: string,
   metadata?: Record<string, unknown>,
+  tx?: Tx,
 ): Promise<void> {
-  await auditFromEvent(event, action, {
-    targetType: "member",
-    targetId: memberId,
-    metadata,
-  });
+  await auditFromEvent(event, action, { targetType: "member", targetId: memberId, metadata }, tx);
 }
 
 /**

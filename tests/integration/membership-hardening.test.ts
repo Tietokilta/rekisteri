@@ -2,6 +2,7 @@ import assert from "node:assert";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { createTestDatabase, stopTestDatabase, type TestDatabase } from "../utils/db";
+import { runCommand, type RemoteUser } from "../utils/call-remote";
 import * as table from "#lib/server/db/schema.js";
 import type { MemberStatus } from "#lib/shared/enums.js";
 
@@ -54,16 +55,25 @@ vi.mock("#lib/server/payment/index.js", () => {
 
 let testDb: TestDatabase;
 let db: TestDatabase["db"];
+let admin: RemoteUser;
+let members: typeof import("../../src/routes/[locale=locale]/(app)/admin/members/data.remote");
 let webhook: typeof import("../../src/routes/api/webhook/stripe/+server");
 let payments: typeof import("../../src/lib/server/payment/session");
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
   db = testDb.db;
+  const [row] = await db
+    .insert(table.user)
+    .values({ id: "admin", email: "admin@example.com", adminRole: "admin" })
+    .returning();
+  assert(row);
+  admin = row;
 
   // The app reads its own DB module, so point it at this file's database before importing it
   const { env } = await import("../../src/lib/server/env");
   Object.assign(env, { DATABASE_URL: testDb.connectionUri });
+  members = await import("../../src/routes/[locale=locale]/(app)/admin/members/data.remote");
   webhook = await import("../../src/routes/api/webhook/stripe/+server");
   payments = await import("../../src/lib/server/payment/session");
 });
@@ -220,5 +230,73 @@ describe("Stripe webhook", () => {
       await db.update(table.member).set({ status: "rejected" }).where(eq(table.member.id, memberId));
     };
     await expect(payments.resumeOrCreateSession(id, "fi")).rejects.toThrow("no longer awaiting payment");
+  });
+});
+
+describe("status changes", () => {
+  it("lets only one of two simultaneous decisions through", async () => {
+    const { id } = await createMember("awaiting_approval");
+
+    const results = await whileLocked<unknown>(id, 2, () => [
+      runCommand(members.approveMember, { memberId: id }, admin),
+      runCommand(members.rejectMember, { memberId: id }, admin),
+    ]);
+
+    expect(results.map((result) => result.status).toSorted()).toEqual(["fulfilled", "rejected"]);
+    const loser = results.find((result) => result.status === "rejected");
+    assert(loser?.status === "rejected");
+    expect(loser.reason).toMatchObject({ status: 400, body: { message: expect.any(String) } });
+
+    const finalStatus = await statusOf(id);
+    const history = await historyOf(id);
+    expect(history).toHaveLength(1);
+    expect(history[0]?.action).toBe(finalStatus === "active" ? "member.approve" : "member.reject");
+    expect(sendMemberEmail).toHaveBeenCalledTimes(finalStatus === "active" ? 1 : 0);
+  });
+
+  it("does not bulk approve someone whose status changed meanwhile", async () => {
+    const { id } = await createMember("awaiting_approval");
+    const { id: other } = await createMember("awaiting_approval");
+
+    const [rejectResult, bulkResult] = await whileLocked<unknown>(id, 2, () => [
+      runCommand(members.rejectMember, { memberId: id }, admin),
+      runCommand(members.bulkApproveMembers, { memberIds: [id, other] }, admin),
+    ]);
+
+    const finalStatus = await statusOf(id);
+    const rejectedWon = finalStatus === "rejected";
+    expect(["rejected", "active"]).toContain(finalStatus);
+    expect(await statusOf(other)).toBe("active");
+
+    const bulkAudits = await db.query.auditLog.findMany({
+      where: { action: "member.bulk_approve" },
+    });
+    const bulkAudit = bulkAudits.find((entry) => entry.targetId?.split(",").includes(other));
+    const bulkTargetIds = bulkAudit?.targetId?.split(",") ?? [];
+
+    const expectedRejected = {
+      status: "rejected",
+      reason: { status: 400, body: { message: expect.any(String) } },
+    };
+    expect(rejectResult).toMatchObject(rejectedWon ? { status: "fulfilled" } : expectedRejected);
+    expect(bulkResult).toMatchObject({ status: "fulfilled", value: { processedCount: rejectedWon ? 1 : 2 } });
+    expect(sendMemberEmail).toHaveBeenCalledTimes(rejectedWon ? 1 : 2);
+    expect(bulkTargetIds.toSorted()).toEqual(rejectedWon ? [other] : [id, other].toSorted());
+  });
+
+  it("keeps the old status when its history cannot be written", async () => {
+    const { id } = await createMember("active");
+    const ghost = { ...admin, id: "no-such-user" };
+    await expect(runCommand(members.resignMember, { memberId: id, reason: "test" }, ghost)).rejects.toMatchObject({
+      cause: { code: "23503" },
+    });
+    expect(await statusOf(id)).toBe("active");
+  });
+
+  it("does not reactivate an application that was never decided", async () => {
+    const { id } = await createMember("awaiting_payment");
+    await expect(runCommand(members.reactivateMember, { memberId: id }, admin)).rejects.toMatchObject({
+      status: 400,
+    });
   });
 });

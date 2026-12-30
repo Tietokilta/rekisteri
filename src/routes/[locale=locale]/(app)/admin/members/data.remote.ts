@@ -2,7 +2,7 @@ import { error } from "@sveltejs/kit";
 import { getRequestEvent, command } from "$app/server";
 import { db } from "#lib/server/db/index.js";
 import * as table from "#lib/server/db/schema.js";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { auditFromEvent, auditMemberAction, auditBulkMemberAction } from "#lib/server/audit.js";
 import {
   memberIdSchema,
@@ -17,7 +17,7 @@ import { getLL } from "#lib/server/i18n.js";
 import { sendMemberEmail } from "#lib/server/emails/index.js";
 import { getMembershipName } from "#lib/server/utils/membership.js";
 import { getUserLocale } from "#lib/server/utils/user.js";
-import { isValidTransition } from "#lib/server/utils/member.js";
+import { decideMembers, lockMembers, type MemberDecision } from "#lib/server/membership/decisions.js";
 import { generateUserId } from "#lib/server/auth/utils.js";
 import { getDisplayFirstName } from "#lib/utils.js";
 import { userHasAdminAccess, userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
@@ -161,7 +161,14 @@ async function createMemberInTransaction(
   await createPersonMemberInTransaction(tx, memberId, data, duplicateMembershipMessage);
 }
 
-export const approveMember = command(memberIdSchema, async ({ memberId }) => {
+/** Applies one admin decision and its audit entry together, so neither exists without the other. */
+async function decideMember(
+  decision: MemberDecision,
+  action: Parameters<typeof auditMemberAction>[1],
+  memberId: string,
+  refusal: string,
+  reason?: string,
+): Promise<void> {
   const event = getRequestEvent();
   const LL = getLL(event.locals.locale);
 
@@ -169,25 +176,19 @@ export const approveMember = command(memberIdSchema, async ({ memberId }) => {
     error(404, LL.error.resourceNotFound());
   }
 
-  const member = await db.query.member.findFirst({
-    where: { id: memberId },
+  await db.transaction(async (tx) => {
+    const { found, changed } = await decideMembers(tx, [memberId], decision);
+    if (found.length === 0) error(404, LL.admin.members.memberNotFound());
+    const [member] = changed;
+    if (!member) error(400, refusal);
+    await auditMemberAction(event, action, memberId, { previousStatus: member.status, reason }, tx);
   });
+}
 
-  if (!member) {
-    error(404, LL.admin.members.memberNotFound());
-  }
-
-  // approveMember is specifically for new applications — resigned/rejected
-  // members should go through reactivateMember instead
-  if (member.status !== "awaiting_approval" && member.status !== "awaiting_payment") {
-    error(400, LL.admin.members.notAwaitingApproval());
-  }
-
-  await db.update(table.member).set({ status: "active" }).where(eq(table.member.id, memberId));
-
-  await auditMemberAction(event, "member.approve", memberId, {
-    previousStatus: member.status,
-  });
+export const approveMember = command(memberIdSchema, async ({ memberId }) => {
+  const LL = getLL(getRequestEvent().locals.locale);
+  // Only for new applications. Resigned and rejected members go through reactivateMember instead
+  await decideMember("approve", "member.approve", memberId, LL.admin.members.notAwaitingApproval());
 
   // Send membership approved email
   try {
@@ -225,32 +226,8 @@ export const approveMember = command(memberIdSchema, async ({ memberId }) => {
 });
 
 export const rejectMember = command(memberIdWithReasonSchema, async ({ memberId, reason }) => {
-  const event = getRequestEvent();
-  const LL = getLL(event.locals.locale);
-
-  if (!event.locals.session || !userHasAdminWriteAccess(event.locals.user)) {
-    error(404, LL.error.resourceNotFound());
-  }
-
-  const member = await db.query.member.findFirst({
-    where: { id: memberId },
-  });
-
-  if (!member) {
-    error(404, LL.admin.members.memberNotFound());
-  }
-
-  if (!isValidTransition(member.status, "rejected")) {
-    error(400, LL.admin.members.cannotReject());
-  }
-
-  await db.update(table.member).set({ status: "rejected" }).where(eq(table.member.id, memberId));
-
-  await auditMemberAction(event, "member.reject", memberId, {
-    previousStatus: member.status,
-    reason,
-  });
-
+  const LL = getLL(getRequestEvent().locals.locale);
+  await decideMember("reject", "member.reject", memberId, LL.admin.members.cannotReject(), reason);
   return { success: true, message: "Member rejected successfully" };
 });
 
@@ -260,32 +237,8 @@ export const rejectMember = command(memberIdWithReasonSchema, async ({ memberId,
  * or for the year-end mass cleanup.
  */
 export const markMemberResigned = command(memberIdWithReasonSchema, async ({ memberId, reason }) => {
-  const event = getRequestEvent();
-  const LL = getLL(event.locals.locale);
-
-  if (!event.locals.session || !userHasAdminWriteAccess(event.locals.user)) {
-    error(404, LL.error.resourceNotFound());
-  }
-
-  const member = await db.query.member.findFirst({
-    where: { id: memberId },
-  });
-
-  if (!member) {
-    error(404, LL.admin.members.memberNotFound());
-  }
-
-  if (!isValidTransition(member.status, "resigned")) {
-    error(400, LL.admin.members.cannotDeemResigned());
-  }
-
-  await db.update(table.member).set({ status: "resigned" }).where(eq(table.member.id, memberId));
-
-  await auditMemberAction(event, "member.deem_resigned", memberId, {
-    previousStatus: member.status,
-    reason,
-  });
-
+  const LL = getLL(getRequestEvent().locals.locale);
+  await decideMember("resign", "member.deem_resigned", memberId, LL.admin.members.cannotDeemResigned(), reason);
   return { success: true, message: "Member deemed resigned" };
 });
 
@@ -294,62 +247,14 @@ export const markMemberResigned = command(memberIdWithReasonSchema, async ({ mem
  * Used when a member explicitly asks to leave the guild (§8 p1).
  */
 export const resignMember = command(memberIdWithReasonSchema, async ({ memberId, reason }) => {
-  const event = getRequestEvent();
-  const LL = getLL(event.locals.locale);
-
-  if (!event.locals.session || !userHasAdminWriteAccess(event.locals.user)) {
-    error(404, LL.error.resourceNotFound());
-  }
-
-  const member = await db.query.member.findFirst({
-    where: { id: memberId },
-  });
-
-  if (!member) {
-    error(404, LL.admin.members.memberNotFound());
-  }
-
-  if (!isValidTransition(member.status, "resigned")) {
-    error(400, LL.admin.members.cannotResign());
-  }
-
-  await db.update(table.member).set({ status: "resigned" }).where(eq(table.member.id, memberId));
-
-  await auditMemberAction(event, "member.resign", memberId, {
-    previousStatus: member.status,
-    reason,
-  });
-
+  const LL = getLL(getRequestEvent().locals.locale);
+  await decideMember("resign", "member.resign", memberId, LL.admin.members.cannotResign(), reason);
   return { success: true, message: "Membership resignation recorded" };
 });
 
 export const reactivateMember = command(memberIdWithReasonSchema, async ({ memberId, reason }) => {
-  const event = getRequestEvent();
-  const LL = getLL(event.locals.locale);
-
-  if (!event.locals.session || !userHasAdminWriteAccess(event.locals.user)) {
-    error(404, LL.error.resourceNotFound());
-  }
-
-  const member = await db.query.member.findFirst({
-    where: { id: memberId },
-  });
-
-  if (!member) {
-    error(404, LL.admin.members.memberNotFound());
-  }
-
-  if (!isValidTransition(member.status, "active")) {
-    error(400, LL.admin.members.cannotReactivate());
-  }
-
-  await db.update(table.member).set({ status: "active" }).where(eq(table.member.id, memberId));
-
-  await auditMemberAction(event, "member.reactivate", memberId, {
-    previousStatus: member.status,
-    reason,
-  });
-
+  const LL = getLL(getRequestEvent().locals.locale);
+  await decideMember("reactivate", "member.reactivate", memberId, LL.admin.members.cannotReactivate(), reason);
   return { success: true, message: "Membership reactivated successfully" };
 });
 
@@ -518,30 +423,19 @@ export const bulkApproveMembers = command(bulkMemberIdsSchema, async ({ memberId
     error(404, LL.error.resourceNotFound());
   }
 
-  // Fetch all members to validate they exist and can be approved
-
-  const members = await db.query.member.findMany({
-    where: { id: { in: memberIds } },
-  });
-
-  // Bulk approve is specifically for new applications — not for reactivating
-  // resigned/rejected members
-  const validMembers = members.filter((m) => m.status === "awaiting_approval" || m.status === "awaiting_payment");
-
-  if (validMembers.length === 0) {
-    error(400, LL.admin.members.noMembersAwaitingApproval());
-  }
-
-  const validIds = validMembers.map((m) => m.id);
-
-  // Use transaction to update all members atomically
-  await db.transaction(async (tx) => {
-    await tx.update(table.member).set({ status: "active" }).where(inArray(table.member.id, validIds));
-  });
-
-  await auditBulkMemberAction(event, "member.bulk_approve", validIds, {
-    requestedCount: memberIds.length,
-    processedCount: validIds.length,
+  const validIds = await db.transaction(async (tx) => {
+    // Only new applications change, so this never reactivates resigned or rejected members
+    const { changed } = await decideMembers(tx, memberIds, "approve");
+    if (changed.length === 0) error(400, LL.admin.members.noMembersAwaitingApproval());
+    const ids = changed.map((member) => member.id);
+    await auditBulkMemberAction(
+      event,
+      "member.bulk_approve",
+      ids,
+      { requestedCount: memberIds.length, processedCount: ids.length },
+      tx,
+    );
+    return ids;
   });
 
   // Send membership approved emails to all approved members
@@ -614,41 +508,33 @@ export const bulkMarkMembersResigned = command(bulkMemberIdsWithReasonSchema, as
     error(404, LL.error.resourceNotFound());
   }
 
-  // Fetch all members to validate they exist and can be deemed resigned
-
-  const members = await db.query.member.findMany({
-    where: { id: { in: memberIds } },
-  });
-
-  // Renewers and honorary members aren't up for resignation, whatever the client sent
-  const resignable = members.filter((m) => isValidTransition(m.status, "resigned"));
-  const renewedIds = await findRenewedOrExemptMemberIds(
-    db,
-    resignable.map((m) => m.id),
-  );
-  const validMembers = resignable.filter((m) => !renewedIds.has(m.id));
-
-  if (validMembers.length === 0) {
-    error(400, LL.admin.members.noMembersCanBeResigned());
-  }
-
-  const validIds = validMembers.map((m) => m.id);
-
   // The audit entry is the durable record of the board's decision, so it commits or rolls back with the status change
-  await db.transaction(async (tx) => {
-    await tx.update(table.member).set({ status: "resigned" }).where(inArray(table.member.id, validIds));
+  const { validIds, renewedIds } = await db.transaction(async (tx) => {
+    const activeIds = (await lockMembers(tx, memberIds))
+      .filter((member) => member.status === "active")
+      .map((member) => member.id);
+    // Renewers and honorary members aren't up for resignation, whatever the client sent
+    const renewed = await findRenewedOrExemptMemberIds(tx, activeIds);
+    const { changed } = await decideMembers(
+      tx,
+      activeIds.filter((id) => !renewed.has(id)),
+      "resign",
+    );
+    if (changed.length === 0) error(400, LL.admin.members.noMembersCanBeResigned());
+    const ids = changed.map((member) => member.id);
     await auditBulkMemberAction(
       event,
       "member.bulk_deem_resigned",
-      validIds,
+      ids,
       {
         requestedCount: memberIds.length,
-        processedCount: validIds.length,
-        renewedCount: renewedIds.size,
+        processedCount: ids.length,
+        renewedCount: renewed.size,
         reason,
       },
       tx,
     );
+    return { validIds: ids, renewedIds: renewed };
   });
 
   return {
