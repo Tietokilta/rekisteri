@@ -59,7 +59,7 @@
   const hasSelection = $derived(checkedRemove.size > 0 || addSelectedCount > 0);
 
   const users = $derived(canAdd ? directory() : null);
-  const memberIds = $derived(new Set(members.map((member) => member.id)));
+  const memberIds = $derived(new Set(members.filter((m) => m.assignmentId).map((m) => m.id)));
   const results = $derived(
     users?.current
       ?.filter(
@@ -72,7 +72,11 @@
   // Separate preview modal state
   let preview = $state<Awaited<ReturnType<typeof assign>>>();
   let failure = $state("");
-  const totalChanges = $derived((preview?.matches.length ?? 0) + (preview?.removals.length ?? 0));
+  let includeInherited = $state(false);
+  const additions = $derived(
+    preview && includeInherited ? [...preview.matches, ...preview.inherited] : (preview?.matches ?? []),
+  );
+  const totalChanges = $derived(additions.length + (preview?.removals.length ?? 0));
 
   // Back to the member list, without the ticks that made the selection outdated
   async function handleFailure(err: unknown) {
@@ -88,6 +92,7 @@
     if (!canWrite || !hasSelection) return;
     failure = "";
     try {
+      includeInherited = false;
       preview = await assign({
         groupId: group.id,
         userIds: [...checkedAdd],
@@ -107,8 +112,12 @@
         userIds: [...checkedAdd],
         emails,
         removeAssignmentIds: [...checkedRemove],
-        confirm: preview.matches.map((u) => u.id),
-        confirmRemovals: preview.removals.map((r) => r.assignmentId),
+        includeInherited,
+        confirm: additions.map((u) => u.id),
+        confirmRemovals: preview.removals.map((r) => ({
+          assignmentId: r.assignmentId,
+          via: r.via.map((g) => g.id),
+        })),
       });
       await Promise.all([membersQuery.refresh(), refreshAll()]);
       onclose();
@@ -117,6 +126,18 @@
     }
   }
 </script>
+
+{#snippet memberInfo(person: (typeof members)[number])}
+  <span class="wrap-anywhere">
+    {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+    {#if person.via.length}
+      <span class="block text-xs text-muted-foreground">
+        {person.assignmentId ? t.directAndVia() : t.via()}
+        {person.via.map((g) => g.name).join(", ")}
+      </span>
+    {/if}
+  </span>
+{/snippet}
 
 <Dialog.Root
   open
@@ -167,24 +188,19 @@
               <Input type="search" placeholder={t.search()} bind:value={memberSearch} />
               <div class="max-h-60 overflow-y-auto rounded-md border">
                 {#each filteredMembers as person (person.id)}
-                  {#if canWrite}
+                  {const assignmentId = $derived(person.assignmentId)}
+                  {#if canWrite && assignmentId}
                     <label class="flex items-center gap-2 px-2.5 py-1.5 hover:bg-muted">
                       <Checkbox
                         variant="remove"
-                        checked={checkedRemove.has(person.assignmentId)}
+                        checked={checkedRemove.has(assignmentId)}
                         onCheckedChange={(isChecked) =>
-                          isChecked
-                            ? checkedRemove.add(person.assignmentId)
-                            : checkedRemove.delete(person.assignmentId)}
+                          isChecked ? checkedRemove.add(assignmentId) : checkedRemove.delete(assignmentId)}
                       />
-                      <span class="wrap-anywhere">
-                        {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
-                      </span>
+                      {@render memberInfo(person)}
                     </label>
                   {:else}
-                    <div class="px-2.5 py-1.5 wrap-anywhere">
-                      {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
-                    </div>
+                    <div class="px-2.5 py-1.5">{@render memberInfo(person)}</div>
                   {/if}
                 {:else}
                   <p class="p-3 text-center text-muted-foreground">{$LL.admin.users.table.noResults()}</p>
@@ -265,6 +281,11 @@
               {#each preview.removals as person (person.assignmentId)}
                 <p class="wrap-anywhere">
                   {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+                  {#if person.via.length}
+                    <span class="block text-muted-foreground">
+                      {t.remains({ groups: person.via.map((g) => g.name).join(", ") })}
+                    </span>
+                  {/if}
                 </p>
               {/each}
             </div>
@@ -278,6 +299,21 @@
                   {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
                 </p>
               {/each}
+            </div>
+          {/if}
+
+          {#if preview.inherited.length}
+            <div class="space-y-1">
+              <h3 class="font-semibold">{t.inherited()} ({preview.inherited.length})</h3>
+              {#each preview.inherited as person (person.id)}
+                <p class="wrap-anywhere">
+                  {formatDisplayName(person, "—")} <span class="text-muted-foreground">{person.email}</span>
+                </p>
+              {/each}
+              <label class="flex items-center gap-2">
+                <Checkbox variant="add" bind:checked={includeInherited} disabled={!!assign.pending} />
+                {t.alsoDirect()}
+              </label>
             </div>
           {/if}
 

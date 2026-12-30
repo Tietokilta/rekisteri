@@ -1,5 +1,5 @@
 import { error, type RequestEvent } from "@sveltejs/kit";
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, countDistinct, eq, getColumns, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
 import { getUsersByEmails } from "#lib/server/auth/secondary-email.js";
 import { auditFromEvent } from "#lib/server/audit.js";
@@ -13,7 +13,7 @@ type GroupDetails = { displayName: string; description?: string | null };
 
 // Walk groups, not users. UNION collapses converging paths while keeping the
 // immediate child for attribution. Inactive paths matter for consent and cycles.
-function groupPaths(db: Db) {
+export function groupPaths(db: Db) {
   return db
     .select({
       source: sql<string>`p.source`.as("source"),
@@ -58,6 +58,38 @@ export function effectiveGroups(db: Db, userId: string) {
     .innerJoin(userGroup, eq(sources.groupId, userGroup.id))
     .where(and(eq(sources.userId, userId), sources.active))
     .orderBy(userGroup.slug);
+}
+
+// Archived groups retain their direct rows so admins can still remove assignments.
+export function groupList(db: Db) {
+  const sources = membershipSources(db);
+  return db
+    .select({ ...getColumns(userGroup), memberCount: countDistinct(sources.userId) })
+    .from(userGroup)
+    .leftJoin(sources, and(eq(sources.groupId, userGroup.id), or(sources.active, isNull(sources.via))))
+    .groupBy(userGroup.id)
+    .orderBy(userGroup.displayName, userGroup.slug);
+}
+
+export function roster(db: Db) {
+  const sources = membershipSources(db);
+  return db
+    .select({
+      userId: sources.userId,
+      groupId: sources.groupId,
+      assignmentId: sql<string | null>`max(${sources.assignmentId}) filter (where ${sources.via} is null)`.as(
+        "assignment_id",
+      ),
+      via: sql<
+        { id: string; name: string }[]
+      >`coalesce(jsonb_agg(distinct jsonb_build_object('id', ${userGroup.id}, 'name', ${userGroup.displayName}))
+      filter (where ${sources.via} is not null), '[]'::jsonb)`.as("inherited"),
+    })
+    .from(sources)
+    .leftJoin(userGroup, eq(sources.via, userGroup.id))
+    .where(or(sources.active, isNull(sources.via)))
+    .groupBy(sources.userId, sources.groupId)
+    .as("roster");
 }
 
 // Merging credentials can grant access even if the group holder's row survives.
@@ -278,6 +310,7 @@ export async function bulkAssignGroup(
     userIds,
     emails,
     removeAssignmentIds = [],
+    includeInherited,
     confirm,
     confirmRemovals,
   }: {
@@ -285,8 +318,9 @@ export async function bulkAssignGroup(
     userIds: string[];
     emails: string;
     removeAssignmentIds?: string[];
+    includeInherited?: boolean;
     confirm?: string[];
-    confirmRemovals?: string[];
+    confirmRemovals?: { assignmentId: string; via: string[] }[];
   },
 ) {
   requireAdmin(event);
@@ -298,13 +332,14 @@ export async function bulkAssignGroup(
     const hasAdditions = userIds.length > 0 || addresses.length > 0 || (confirm !== undefined && confirm.length > 0);
     await lockGroups(tx, event, hasAdditions || !removeAssignmentIds.length, groupId);
 
+    const members = roster(tx);
     const uniqueRemoveIds = [...new Set(removeAssignmentIds)];
     const removals = uniqueRemoveIds.length
       ? await tx
-          .select({ ...groupUserFields, assignmentId: groupAssignment.id })
-          .from(groupAssignment)
-          .innerJoin(user, eq(groupAssignment.userId, user.id))
-          .where(and(eq(groupAssignment.groupId, groupId), inArray(groupAssignment.id, uniqueRemoveIds)))
+          .select({ ...groupUserFields, assignmentId: sql<string>`${members.assignmentId}`, via: members.via })
+          .from(members)
+          .innerJoin(user, eq(members.userId, user.id))
+          .where(and(eq(members.groupId, groupId), inArray(members.assignmentId, uniqueRemoveIds)))
           .orderBy(user.email)
       : [];
     if (removals.length !== uniqueRemoveIds.length) error(409, getLL(event.locals.locale).admin.groups.stale());
@@ -319,17 +354,18 @@ export async function bulkAssignGroup(
     if (accounts.length !== requests.size) error(409, getLL(event.locals.locale).admin.groups.stale());
     const existing = ids.length
       ? await tx
-          .select({ userId: groupAssignment.userId })
-          .from(groupAssignment)
-          .where(and(eq(groupAssignment.groupId, groupId), inArray(groupAssignment.userId, ids)))
+          .select({ userId: members.userId, assignmentId: members.assignmentId })
+          .from(members)
+          .where(and(eq(members.groupId, groupId), inArray(members.userId, ids)))
       : [];
-    const assigned = new Set(existing.map((a) => a.userId));
-    const duplicates = accounts.filter((a) => assigned.has(a.id) || (requests.get(a.id)?.length ?? 0) > 1);
+    const assigned = new Map(existing.map((a) => [a.userId, a.assignmentId]));
+    const duplicates = accounts.filter((a) => assigned.get(a.id) || (requests.get(a.id)?.length ?? 0) > 1);
+    const inherited = accounts.filter((a) => assigned.get(a.id) === null);
     const matches = accounts.filter((a) => !assigned.has(a.id));
-    if (matches.length > MAX_GROUP_ADDITIONS) {
+    const currentAdditions = (includeInherited ? [...matches, ...inherited] : matches).map((a) => a.id);
+    if (currentAdditions.length > MAX_GROUP_ADDITIONS) {
       error(413, getLL(event.locals.locale).admin.groups.tooMany({ limit: MAX_GROUP_ADDITIONS }));
     }
-    const currentAdditions = matches.map((a) => a.id);
     const currentRemovals = removals.map((r) => r.assignmentId);
     if (confirm !== undefined || confirmRemovals !== undefined) {
       const expectedAdditions = confirm ?? [];
@@ -337,7 +373,14 @@ export async function bulkAssignGroup(
       if (
         (!currentAdditions.length && !currentRemovals.length) ||
         !sameIds(currentAdditions, expectedAdditions) ||
-        !sameIds(currentRemovals, expectedRemovals)
+        removals.length !== expectedRemovals.length ||
+        removals.some((r, i) => {
+          const expected = expectedRemovals[i];
+          return (
+            r.assignmentId !== expected?.assignmentId ||
+            !sameIds(r.via.map((g) => g.id).toSorted(), expected.via.toSorted())
+          );
+        })
       ) {
         error(409, getLL(event.locals.locale).admin.groups.stale());
       }
@@ -348,7 +391,7 @@ export async function bulkAssignGroup(
         await insertAssignments(tx, event, groupId, currentAdditions);
       }
     }
-    return { matches, duplicates, unmatched, removals };
+    return { matches, inherited, duplicates, unmatched, removals };
   });
 }
 

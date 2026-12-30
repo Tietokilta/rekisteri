@@ -3,9 +3,16 @@ import { error } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 import { db } from "#lib/server/db/index.js";
-import { groupAssignment, user } from "#lib/server/db/schema.js";
+import { user } from "#lib/server/db/schema.js";
 import { userHasAdminAccess, userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
-import { MAX_GROUP_ADDITIONS, bulkAssignGroup, createGroup, groupUserFields, updateGroup } from "#lib/server/groups.js";
+import {
+  MAX_GROUP_ADDITIONS,
+  bulkAssignGroup,
+  createGroup,
+  groupUserFields,
+  roster,
+  updateGroup,
+} from "#lib/server/groups.js";
 
 const id = v.pipe(v.string(), v.uuid());
 const details = {
@@ -39,11 +46,12 @@ export const archive = command(v.object({ id, archived: v.boolean() }), ({ id, a
 export const groupMembers = query(id, async (groupId) => {
   const { locals } = getRequestEvent();
   if (!locals.session || !userHasAdminAccess(locals.user)) error(404, "Not found");
+  const members = roster(db);
   return db
-    .select({ ...groupUserFields, assignmentId: groupAssignment.id })
-    .from(groupAssignment)
-    .innerJoin(user, eq(groupAssignment.userId, user.id))
-    .where(eq(groupAssignment.groupId, groupId))
+    .select({ ...groupUserFields, assignmentId: members.assignmentId, via: members.via })
+    .from(members)
+    .innerJoin(user, eq(members.userId, user.id))
+    .where(eq(members.groupId, groupId))
     .orderBy(user.email);
 });
 
@@ -61,8 +69,11 @@ export const assign = command(
     userIds: ids,
     emails: v.pipe(v.string(), v.maxLength(50_000)),
     removeAssignmentIds: v.optional(assignmentIds, []),
+    includeInherited: v.optional(v.boolean()),
     confirm: v.optional(ids),
-    confirmRemovals: v.optional(assignmentIds),
+    confirmRemovals: v.optional(
+      v.pipe(v.array(v.object({ assignmentId: id, via: v.array(id) })), v.maxLength(MAX_GROUP_ADDITIONS)),
+    ),
   }),
   (input) => bulkAssignGroup(db, getRequestEvent(), input),
 );

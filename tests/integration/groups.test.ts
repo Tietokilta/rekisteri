@@ -17,6 +17,8 @@ import {
   assignGroup,
   createGroup,
   includeGroup,
+  groupList,
+  roster,
   unlinkGroup,
   effectiveGroups,
   updateGroup,
@@ -267,7 +269,7 @@ it("applies removals and additions atomically in one transaction with audit", as
   await bulkAssignGroup(db, event, {
     ...input,
     confirm: [joining.id],
-    confirmRemovals: [leavingAssignmentId],
+    confirmRemovals: [{ assignmentId: leavingAssignmentId, via: [] }],
   });
 
   const assignments = await db.query.groupAssignment.findMany({ where: { groupId } });
@@ -410,4 +412,61 @@ it("audits only the net change, allows unlinking archived groups and rejects sta
   await updateGroup(db, event, child, { archived: false });
   await includeGroup(db, event, parent, child);
   await expect(unlinkGroup(db, event, parent, id)).rejects.toMatchObject({ status: 409 });
+});
+
+it("counts members once and requires explicit opt-in to add inherited users directly", async () => {
+  const parent = await newGroup();
+  const child = await newGroup();
+  const { id: userId, email } = await createUser();
+  const event = request();
+  await assignGroup(db, event, { groupId: child, userId });
+  await includeGroup(db, event, parent, child);
+  const input = { groupId: parent, userIds: [], emails: email };
+  const rows = roster(db);
+  const read = () => db.select().from(rows).where(eq(rows.groupId, parent));
+  expect(await read()).toMatchObject([{ userId, assignmentId: null, via: [{ id: child }] }]);
+  expect(await bulkAssignGroup(db, event, input)).toMatchObject({
+    matches: [],
+    inherited: [{ id: userId }],
+    duplicates: [],
+  });
+  await expect(bulkAssignGroup(db, event, { ...input, confirm: [userId] })).rejects.toMatchObject({ status: 409 });
+  await bulkAssignGroup(db, event, { ...input, includeInherited: true, confirm: [userId] });
+  expect(await read()).toMatchObject([{ userId, assignmentId: expect.any(String), via: [{ id: child }] }]);
+  expect((await groupList(db)).find((g) => g.id === parent)?.memberCount).toBe(1);
+  expect(await bulkAssignGroup(db, event, input)).toMatchObject({
+    matches: [],
+    inherited: [],
+    duplicates: [{ id: userId }],
+  });
+  const [member] = await read();
+  assert(member?.assignmentId);
+  const removeAssignmentIds = [member.assignmentId];
+  const removal = { groupId: parent, userIds: [], emails: "", removeAssignmentIds };
+  const preview = await bulkAssignGroup(db, event, removal);
+  expect(preview.removals).toMatchObject([{ id: userId, via: [{ id: child }] }]);
+  await bulkAssignGroup(db, event, {
+    ...removal,
+    confirmRemovals: [{ assignmentId: member.assignmentId, via: [child] }],
+  });
+  expect(await read()).toMatchObject([{ userId, assignmentId: null, via: [{ id: child }] }]);
+});
+
+it("keeps the direct assignment if the previewed inheritance disappears before confirmation", async () => {
+  const parent = await newGroup();
+  const child = await newGroup();
+  const { id: userId } = await createUser();
+  const event = request();
+  const assignmentId = await assignGroup(db, event, { groupId: parent, userId });
+  await assignGroup(db, event, { groupId: child, userId });
+  const linkId = await includeGroup(db, event, parent, child);
+  const input = { groupId: parent, userIds: [], emails: "", removeAssignmentIds: [assignmentId] };
+  const preview = await bulkAssignGroup(db, event, input);
+  expect(preview.removals).toMatchObject([{ assignmentId, via: [{ id: child }] }]);
+  await unlinkGroup(db, event, parent, linkId);
+  await expect(
+    bulkAssignGroup(db, event, { ...input, confirmRemovals: [{ assignmentId, via: [child] }] }),
+  ).rejects.toMatchObject({ status: 409 });
+  const fresh = await bulkAssignGroup(db, event, input);
+  expect(fresh.removals).toMatchObject([{ assignmentId, via: [] }]);
 });

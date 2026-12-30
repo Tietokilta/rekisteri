@@ -1,9 +1,21 @@
-import { eq } from "drizzle-orm";
-import { groupAssignment, userGroup } from "#lib/server/db/schema.js";
+import { eq, inArray } from "drizzle-orm";
+import { groupAssignment, groupInclusion, userGroup } from "#lib/server/db/schema.js";
 import { test as base, expect } from "./fixtures/isolated-user";
 import { waitForHydration } from "./helpers/hydration";
 
-const test = base.extend<{ slug: string }>({
+const test = base.extend<{ slug: string; pair: { parent: string; child: string } }>({
+  pair: async ({ db, slug }, use) => {
+    const parent = crypto.randomUUID();
+    const child = crypto.randomUUID();
+    await db.insert(userGroup).values([
+      { id: parent, slug: parent, displayName: "Staff " + slug },
+      { id: child, slug: child, displayName: "Board " + slug },
+    ]);
+    await use({ parent, child });
+    await db.delete(groupInclusion).where(inArray(groupInclusion.parentGroupId, [parent, child]));
+    await db.delete(groupAssignment).where(inArray(groupAssignment.groupId, [parent, child]));
+    await db.delete(userGroup).where(inArray(userGroup.id, [parent, child]));
+  },
   slug: async ({ db, isolatedUser }, use) => {
     const slug = crypto.randomUUID();
     await use(slug);
@@ -198,4 +210,58 @@ test("dismissing the removal preview keeps the assignment active", async ({
   await expect(
     db.query.auditLog.findMany({ where: { targetId: id, action: "group_assignment.delete" } }),
   ).resolves.toHaveLength(0);
+});
+
+test("direct membership is opt-in when an address is already inherited", async ({
+  db,
+  slug,
+  pair,
+  adminPage: page,
+  isolatedUser,
+}) => {
+  await db.insert(groupInclusion).values({ id: slug, parentGroupId: pair.parent, childGroupId: pair.child });
+  await db.insert(groupAssignment).values({ id: slug, groupId: pair.child, userId: isolatedUser.id });
+  await page.goto("/en/admin/groups");
+  await waitForHydration(page);
+  const open = page.getByRole("row").filter({ hasText: pair.parent }).getByRole("button", { name: "Group members" });
+  await open.click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Via Board");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await dialog.getByRole("tab", { name: /Add members/ }).click();
+  await dialog.getByLabel(/Paste email/).fill(isolatedUser.email);
+  await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = page.getByRole("alertdialog", { name: "Preview changes" });
+  const submit = preview.getByRole("button", { name: /Apply changes/ });
+  await expect(submit).toBeDisabled();
+  await preview.getByRole("checkbox", { name: /directly/ }).check();
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog).toContainText("Direct and via Board");
+  await dialog.getByRole("checkbox", { name: /Test User/ }).check();
+  await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(preview).toContainText("Membership will continue through Board");
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog).toContainText("Via Board");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+});
+
+test("the seeded board is included in Hallinto without duplicate assignments", async ({
+  adminPage: page,
+  adminUser,
+}) => {
+  await page.goto("/en/admin/groups");
+  await waitForHydration(page);
+  const staff = page.getByRole("row").filter({ hasText: "Hallinto" });
+  await expect(staff.getByRole("cell", { name: "40", exact: true })).toBeVisible();
+  await staff.getByRole("button", { name: "Group members" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("searchbox").fill(adminUser.email);
+  await expect(dialog).toContainText("Via Hallitus");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await page.goto("/en/settings/groups");
+  await expect(page.getByRole("listitem").filter({ hasText: "Hallinto" })).toContainText("Via Hallitus");
 });
