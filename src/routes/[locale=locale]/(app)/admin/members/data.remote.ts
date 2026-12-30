@@ -21,6 +21,7 @@ import { isValidTransition } from "#lib/server/utils/member.js";
 import { generateUserId } from "#lib/server/auth/utils.js";
 import { getDisplayFirstName } from "#lib/utils.js";
 import { userHasAdminAccess, userHasAdminWriteAccess } from "#lib/server/auth/admin.js";
+import { deemResignedAuditReason, sendDeemedResignedNotices } from "#lib/server/members/deem-resigned.js";
 import type { InferOutput } from "valibot";
 import { stripe } from "#lib/server/payment/index.js";
 import { findRenewedOrExemptMemberIds } from "#lib/server/renewal.js";
@@ -281,12 +282,13 @@ export const markMemberResigned = command(memberIdWithReasonSchema, async ({ mem
 
   await db.update(table.member).set({ status: "resigned" }).where(eq(table.member.id, memberId));
 
-  await auditMemberAction(event, "member.deem_resigned", memberId, {
+  const decisionAuditId = await auditMemberAction(event, "member.deem_resigned", memberId, {
     previousStatus: member.status,
-    reason,
+    reason: deemResignedAuditReason(reason),
   });
+  const notices = await sendDeemedResignedNotices(event, { memberIds: [memberId], reason, decisionAuditId });
 
-  return { success: true, message: "Member deemed resigned" };
+  return { success: true, message: "Member deemed resigned", notices };
 });
 
 /**
@@ -634,10 +636,11 @@ export const bulkMarkMembersResigned = command(bulkMemberIdsWithReasonSchema, as
 
   const validIds = validMembers.map((m) => m.id);
 
-  // The audit entry is the durable record of the board's decision, so it commits or rolls back with the status change
-  await db.transaction(async (tx) => {
+  // The audit entry is the durable record of the board's decision, so it commits or rolls back with the status change.
+  // Notices go out only after it commits.
+  const decisionAuditId = await db.transaction(async (tx) => {
     await tx.update(table.member).set({ status: "resigned" }).where(inArray(table.member.id, validIds));
-    await auditBulkMemberAction(
+    return await auditBulkMemberAction(
       event,
       "member.bulk_deem_resigned",
       validIds,
@@ -645,17 +648,19 @@ export const bulkMarkMembersResigned = command(bulkMemberIdsWithReasonSchema, as
         requestedCount: memberIds.length,
         processedCount: validIds.length,
         renewedCount: renewedIds.size,
-        reason,
+        reason: deemResignedAuditReason(reason),
       },
       tx,
     );
   });
+  const notices = await sendDeemedResignedNotices(event, { memberIds: validIds, reason, decisionAuditId });
 
   return {
     success: true,
     message: `${validIds.length} member(s) deemed resigned`,
     processedCount: validIds.length,
     renewedCount: renewedIds.size,
+    notices,
   };
 });
 
