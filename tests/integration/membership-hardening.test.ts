@@ -7,10 +7,11 @@ import type { MemberStatus } from "#lib/shared/enums.js";
 
 type FakeCheckout = { id: string; payment_status: "paid" | "unpaid"; status: string; memberId: string };
 
-const { checkouts, sendMemberEmail, stripeDown } = vi.hoisted(() => ({
+const { checkouts, sendMemberEmail, stripeDown, onCheckoutCreate } = vi.hoisted(() => ({
   checkouts: new Map<string, FakeCheckout>(),
   sendMemberEmail: vi.fn(async (_: { recipientEmail: string; emailType: string }) => {}),
   stripeDown: { value: false },
+  onCheckoutCreate: { run: async (_memberId: string) => {} },
 }));
 
 vi.mock("#lib/server/emails/index.js", () => ({ sendMemberEmail }));
@@ -24,9 +25,21 @@ vi.mock("#lib/server/payment/index.js", () => {
   });
   return {
     stripe: {
+      customers: { create: async () => ({ id: `cus_${crypto.randomUUID()}` }) },
       webhooks: { constructEvent: (body: string) => JSON.parse(body) },
       checkout: {
         sessions: {
+          create: async ({ metadata }: { metadata: { memberId: string } }) => {
+            const checkout: FakeCheckout = {
+              id: `cs_${crypto.randomUUID()}`,
+              payment_status: "unpaid",
+              status: "open",
+              memberId: metadata.memberId,
+            };
+            checkouts.set(checkout.id, checkout);
+            await onCheckoutCreate.run(checkout.memberId);
+            return asSession(checkout);
+          },
           retrieve: async (id: string) => {
             if (stripeDown.value) throw new Error("Stripe is unavailable");
             const checkout = checkouts.get(id);
@@ -42,6 +55,7 @@ vi.mock("#lib/server/payment/index.js", () => {
 let testDb: TestDatabase;
 let db: TestDatabase["db"];
 let webhook: typeof import("../../src/routes/api/webhook/stripe/+server");
+let payments: typeof import("../../src/lib/server/payment/session");
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -51,6 +65,7 @@ beforeAll(async () => {
   const { env } = await import("../../src/lib/server/env");
   Object.assign(env, { DATABASE_URL: testDb.connectionUri });
   webhook = await import("../../src/routes/api/webhook/stripe/+server");
+  payments = await import("../../src/lib/server/payment/session");
 });
 
 afterAll(async () => {
@@ -59,6 +74,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   stripeDown.value = false;
+  onCheckoutCreate.run = async () => {};
   sendMemberEmail.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -116,5 +132,36 @@ describe("Stripe webhook", () => {
     stripeDown.value = false;
     expect((await deliver(checkout, "checkout.session.completed", "evt_retry")).status).toBe(200);
     expect(await statusOf(id)).toBe("awaiting_approval");
+  });
+
+  it("rejects the application when its latest checkout expires", async () => {
+    const { id, checkout } = await createMember("awaiting_payment");
+    checkout.status = "expired";
+    await deliver(checkout, "checkout.session.expired");
+    expect(await statusOf(id)).toBe("rejected");
+  });
+
+  it("ignores the expiry of a checkout that a newer one has replaced", async () => {
+    const { id, checkout: old } = await createMember("awaiting_payment");
+    old.status = "expired";
+    await payments.resumeOrCreateSession(id, "fi");
+    const replacement = [...checkouts.values()].find((c) => c.memberId === id && c.id !== old.id);
+    assert(replacement);
+
+    await deliver(old, "checkout.session.expired");
+    expect(await statusOf(id)).toBe("awaiting_payment");
+
+    pay(replacement);
+    await deliver(replacement, "checkout.session.completed");
+    expect(await statusOf(id)).toBe("awaiting_approval");
+  });
+
+  it("does not hand out a new checkout if the application was rejected meanwhile", async () => {
+    const { id, checkout } = await createMember("awaiting_payment");
+    checkout.status = "expired";
+    onCheckoutCreate.run = async (memberId) => {
+      await db.update(table.member).set({ status: "rejected" }).where(eq(table.member.id, memberId));
+    };
+    await expect(payments.resumeOrCreateSession(id, "fi")).rejects.toThrow("no longer awaiting payment");
   });
 });
