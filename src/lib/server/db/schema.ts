@@ -185,6 +185,25 @@ export const groupAssignment = snakeCase.table(
   ],
 );
 
+export const groupInclusion = snakeCase.table(
+  "group_inclusion",
+  {
+    id: text().primaryKey(),
+    parentGroupId: text()
+      .notNull()
+      .references(() => userGroup.id),
+    childGroupId: text()
+      .notNull()
+      .references(() => userGroup.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("group_inclusion_parent_child_unique").on(table.parentGroupId, table.childGroupId),
+    index("idx_group_inclusion_child").on(table.childGroupId),
+    check("group_inclusion_not_self", sql`${table.parentGroupId} <> ${table.childGroupId}`),
+  ],
+);
+
 export const membershipType = snakeCase.table("membership_type", {
   id: text().primaryKey(),
   name: jsonb("name").$type<LocalizedString>().notNull(),

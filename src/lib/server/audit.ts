@@ -41,6 +41,8 @@ export type AuditAction =
   | "group.sign_in"
   | "group_assignment.create"
   | "group_assignment.delete"
+  | "group_inclusion.create"
+  | "group_inclusion.delete"
   | "user.role_change"
   | "user.merge"
   | "user.change_primary_email"

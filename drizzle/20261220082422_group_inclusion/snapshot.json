@@ -1,0 +1,308 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6ba50565-22fe-401f-9684-2010e5008232",
+  "prevIds": [
+    "1255bf40-428c-46e5-af4d-9558545c0521"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "group_inclusion"
+      ],
+      "writes": [
+        "s|tbl|public.group_inclusion",
+        "n|tbl|public.group_inclusion",
+        "e|tbl|public.group_inclusion",
+        "n|rel|public.group_inclusion",
+        "n|type|public.group_inclusion",
+        "n|rel|public.group_inclusion_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "group_inclusion",
+        "group_inclusion_parent_child_unique"
+      ],
+      "writes": [
+        "s|idx|public.group_inclusion_parent_child_unique",
+        "n|idx|public.group_inclusion_parent_child_unique",
+        "e|idx|public.group_inclusion_parent_child_unique",
+        "n|rel|public.group_inclusion_parent_child_unique"
+      ],
+      "reads": [
+        "n|tbl|public.group_inclusion",
+        "n|sch|public",
+        "n|col|public.group_inclusion.parent_group_id",
+        "n|col|public.group_inclusion.child_group_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "group_inclusion",
+        "idx_group_inclusion_child"
+      ],
+      "writes": [
+        "s|idx|public.idx_group_inclusion_child",
+        "n|idx|public.idx_group_inclusion_child",
+        "e|idx|public.idx_group_inclusion_child",
+        "n|rel|public.idx_group_inclusion_child"
+      ],
+      "reads": [
+        "n|tbl|public.group_inclusion",
+        "n|sch|public",
+        "n|col|public.group_inclusion.child_group_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "group_inclusion"
+      ],
+      "writes": [
+        "s|fk|public.group_inclusion.group_inclusion_parent_group_id_user_group_id_fkey",
+        "n|fk|public.group_inclusion.group_inclusion_parent_group_id_user_group_id_fkey",
+        "e|fk|public.group_inclusion.group_inclusion_parent_group_id_user_group_id_fkey",
+        "n|con|public.group_inclusion.group_inclusion_parent_group_id_user_group_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.group_inclusion",
+        "n|sch|public",
+        "n|tbl|public.user_group",
+        "n|sch|public",
+        "n|col|public.group_inclusion.parent_group_id",
+        "n|col|public.user_group.id",
+        "e|uniqueness|public.user_group.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "group_inclusion"
+      ],
+      "writes": [
+        "s|fk|public.group_inclusion.group_inclusion_child_group_id_user_group_id_fkey",
+        "n|fk|public.group_inclusion.group_inclusion_child_group_id_user_group_id_fkey",
+        "e|fk|public.group_inclusion.group_inclusion_child_group_id_user_group_id_fkey",
+        "n|con|public.group_inclusion.group_inclusion_child_group_id_user_group_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.group_inclusion",
+        "n|sch|public",
+        "n|tbl|public.user_group",
+        "n|sch|public",
+        "n|col|public.group_inclusion.child_group_id",
+        "n|col|public.user_group.id",
+        "e|uniqueness|public.user_group.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "group_inclusion",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "parent_group_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "child_group_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "group_inclusion_parent_child_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "parent_group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "child_group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "idx_group_inclusion_child",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "child_group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "group_inclusion_parent_group_id_user_group_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "parent_group_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user_group",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "group_inclusion_child_group_id_user_group_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "child_group_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user_group",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "group_inclusion_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_inclusion",
+        "name": "group_inclusion_not_self",
+        "value": "\"parent_group_id\" <> \"child_group_id\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

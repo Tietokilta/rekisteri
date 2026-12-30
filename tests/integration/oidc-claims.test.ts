@@ -153,8 +153,9 @@ describe("OIDC claims per scope", () => {
     const client = eq(table.oidcClient.clientId, clientId);
     for (const id of ["one", "two", "private"]) {
       await db.insert(table.userGroup).values({ id, slug: "group-" + id, displayName: id });
-      await db.insert(table.groupAssignment).values({ id, userId, groupId: id });
+      if (id !== "one") await db.insert(table.groupAssignment).values({ id, userId, groupId: id });
     }
+    await db.insert(table.groupInclusion).values({ id: "inherited", parentGroupId: "one", childGroupId: "private" });
     await db
       .update(table.oidcClient)
       .set({ sharedGroupIds: ["one"] })

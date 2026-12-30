@@ -112,6 +112,8 @@ Before rolling back to a version without group support, stop requesting the `gro
 
 Enable **Groups** in the application settings, select the groups the app may see, and request `scope=openid groups`. Each installation chooses its own groups. For Discourse, set the OpenID Connect groups claim to `groups` and map the returned slugs to custom groups.
 
+Membership includes direct assignments and memberships inherited through included groups. Archiving any group suspends that path. Only the approved groups are disclosed, without the source of membership.
+
 Consent covers the listed groups, including future membership changes. Adding a group, including one previously removed from sharing, requires fresh consent. Silent sign-in with `prompt=none` cannot complete until the user approves the new list. Existing tokens cannot reveal an unapproved group. The ID token and UserInfo contain a sorted list of permanent slugs for the user's active groups that both the admin and user allowed. An empty list means no matches. Without the scope the claim is omitted.
 
 Use UserInfo or refresh for current assignments. Removing a member or archiving a group stops disclosure on subsequent requests. Restoring a group resumes sharing for previously approved members. Issued ID tokens retain their original claims. A group name does not confer registry privileges.
