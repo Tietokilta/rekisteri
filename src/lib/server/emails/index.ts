@@ -8,11 +8,13 @@ import type {
   OTPMetadata,
   PaymentSuccessMetadata,
   MembershipApprovedMetadata,
+  AccountMergedMetadata,
 } from "./types";
 import { otpTemplate } from "./templates/otp";
 import { paymentSuccessTemplate } from "./templates/payment-success";
 import { membershipApprovedTemplate } from "./templates/membership-approved";
 import { membershipRenewedTemplate } from "./templates/membership-renewed";
+import { accountMergedMovedTemplate, accountMergedOwnerTemplate } from "./templates/account-merged";
 
 // Map email types to their metadata types
 interface EmailMetadataMap {
@@ -20,6 +22,8 @@ interface EmailMetadataMap {
   payment_success: PaymentSuccessMetadata;
   membership_approved: MembershipApprovedMetadata;
   membership_renewed: MembershipApprovedMetadata;
+  account_merged_owner: AccountMergedMetadata;
+  account_merged_moved: AccountMergedMetadata;
 }
 
 // Index into the map to get the metadata type for a given email type
@@ -31,6 +35,8 @@ const templates: { [K in EmailType]: EmailTemplate<EmailMetadataMap[K]> } = {
   payment_success: paymentSuccessTemplate,
   membership_approved: membershipApprovedTemplate,
   membership_renewed: membershipRenewedTemplate,
+  account_merged_owner: accountMergedOwnerTemplate,
+  account_merged_moved: accountMergedMovedTemplate,
 };
 
 export async function sendMemberEmail<T extends EmailType>({

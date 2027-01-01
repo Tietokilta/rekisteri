@@ -1,6 +1,12 @@
 import type { TranslationFunctions } from "#lib/i18n/i18n-types.js";
 
-export type EmailType = "otp" | "payment_success" | "membership_approved" | "membership_renewed";
+export type EmailType =
+  | "otp"
+  | "payment_success"
+  | "membership_approved"
+  | "membership_renewed"
+  | "account_merged_owner"
+  | "account_merged_moved";
 
 interface EmailContent {
   subject: string;
@@ -34,4 +40,16 @@ export interface MembershipApprovedMetadata {
   membershipName: string;
   startDate: Date;
   endDate: Date;
+}
+
+export interface AccountMergedMetadata {
+  // The address of the removed account, now a sign-in address of the other one
+  movedEmail: string;
+  // The primary email of the account it moved to
+  accountEmail: string;
+  // Who to contact if the user didn't do this
+  contactEmail: string;
+  mergedAt: Date;
+  // Rough browser and OS of the request, like "Firefox, Android", or null if unknown
+  device: string | null;
 }

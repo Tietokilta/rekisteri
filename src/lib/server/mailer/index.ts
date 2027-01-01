@@ -1,5 +1,6 @@
 import { env } from "#lib/server/env.js";
 import { dev } from "$app/env";
+import { appendFileSync } from "node:fs";
 import { sendSmtpEmail, checkSmtpHealth } from "./smtp";
 import type { SendEmailOptions, SendEmailResult } from "./types";
 
@@ -13,6 +14,9 @@ export const sendEmail = async (options: SendEmailOptions): Promise<SendEmailRes
       headers: options.headers,
       text: options.text,
     });
+    if (env.TEST && env.TEST_EMAIL_OUTBOX) {
+      appendFileSync(env.TEST_EMAIL_OUTBOX, JSON.stringify(options) + "\n");
+    }
     // Return a mock success response
     return {
       status: 200,
