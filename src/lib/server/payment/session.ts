@@ -1,13 +1,13 @@
 import { stripe } from "#lib/server/payment/index.js";
 import * as table from "#lib/server/db/schema.js";
 import { db } from "#lib/server/db/index.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { env } from "#lib/server/env.js";
 import type { Locale } from "#lib/i18n/routing.js";
 import Stripe from "stripe";
 import { checkAutoApprovalEligibility } from "./auto-approval";
-import type { AuditAction } from "#lib/server/audit.js";
-import { encodeBase32LowerCase } from "@oslojs/encoding";
+import { createAuditLog } from "#lib/server/audit.js";
+import { decideMembers, lockMembers, MEMBER_DECISIONS } from "#lib/server/membership/decisions.js";
 import { sendMemberEmail } from "#lib/server/emails/index.js";
 import { getMembershipName } from "#lib/server/utils/membership.js";
 import { getUserLocale } from "#lib/server/utils/user.js";
@@ -295,39 +295,57 @@ export async function fulfillSession(sessionId: string) {
     return;
   }
 
-  // Use transaction to prevent race condition if multiple webhooks arrive simultaneously
-  let newStatus: "active" | "awaiting_approval" | null = null;
-  await db.transaction(async (tx) => {
+  const newStatus = await db.transaction(async (tx) => {
+    // An account merge can change the user whose renewal history we check.
+    await lockMembers(tx, [memberId]);
     const member = await tx.query.member.findFirst({
       where: { id: memberId },
       with: { membership: true },
     });
-    if (!member || member.status !== "awaiting_payment") {
-      // Already processed or not found
-      return;
+    if (!member) {
+      console.error(`[fulfillSession] Paid session ${sessionId} belongs to no member`);
+      return null;
     }
 
     const eligible = member.userId ? await checkAutoApprovalEligibility(tx, member.userId, member.membership) : false;
-    newStatus = eligible ? "active" : "awaiting_approval";
+    const decision = eligible ? "renewByPayment" : "confirmPayment";
+    const { changed } = await decideMembers(tx, [memberId], decision);
+    if (changed.length === 0) {
+      // Either a repeated event, or money for an application that was already decided or paid
+      const [handled] = await tx
+        .select({ id: table.auditLog.id })
+        .from(table.auditLog)
+        .where(
+          and(
+            eq(table.auditLog.targetId, memberId),
+            inArray(table.auditLog.action, ["member.payment_received", "member.auto_approve"]),
+            sql`${table.auditLog.metadata} ->> 'stripeSessionId' = ${sessionId}`,
+          ),
+        )
+        .limit(1);
+      if (!handled) {
+        console.error(`[fulfillSession] Paid session ${sessionId} may need a refund: member ${memberId}`);
+      }
+      return null;
+    }
 
-    await tx.update(table.member).set({ status: newStatus }).where(eq(table.member.id, member.id));
-
-    if (!eligible) return;
-    const action: AuditAction = "member.auto_approve";
-    await tx.insert(table.auditLog).values({
-      id: encodeBase32LowerCase(crypto.getRandomValues(new Uint8Array(16))),
-      userId: null,
-      action,
-      targetType: "member",
-      targetId: member.id,
-      metadata: {
-        reason: "renewal",
-        membershipTypeId: member.membership.membershipTypeId,
-        userId: member.userId,
+    await createAuditLog(
+      {
+        action: eligible ? "member.auto_approve" : "member.payment_received",
+        targetType: "member",
+        targetId: memberId,
+        metadata: {
+          stripeSessionId: sessionId,
+          ...(eligible && {
+            reason: "renewal",
+            membershipTypeId: member.membership.membershipTypeId,
+            userId: member.userId,
+          }),
+        },
       },
-      ipAddress: null,
-      userAgent: null,
-    });
+      tx,
+    );
+    return MEMBER_DECISIONS[decision].to;
   });
 
   // Send appropriate email based on the status that was set
@@ -405,15 +423,20 @@ export async function cancelSession(sessionId: string) {
     return;
   }
 
-  // An older checkout running out says nothing about the one that replaced it
-  await db
-    .update(table.member)
-    .set({ status: "rejected" })
-    .where(
-      and(
-        eq(table.member.id, memberId),
-        eq(table.member.status, "awaiting_payment"),
-        eq(table.member.stripeSessionId, sessionId),
-      ),
+  await db.transaction(async (tx) => {
+    const [member] = await lockMembers(tx, [memberId]);
+    // An older checkout running out says nothing about the one that replaced it
+    if (member?.stripeSessionId !== sessionId) return;
+    const { changed } = await decideMembers(tx, [memberId], "failCheckout");
+    if (changed.length === 0) return;
+    await createAuditLog(
+      {
+        action: "member.checkout_failed",
+        targetType: "member",
+        targetId: memberId,
+        metadata: { stripeSessionId: sessionId },
+      },
+      tx,
     );
+  });
 }
