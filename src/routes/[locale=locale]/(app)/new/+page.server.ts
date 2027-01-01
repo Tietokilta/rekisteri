@@ -9,7 +9,7 @@ import * as table from "#lib/server/db/schema.js";
 import { eq, desc } from "drizzle-orm";
 import { getUserSecondaryEmails, needsPersonalEmail, pickStudentEmail } from "#lib/server/auth/secondary-email.js";
 import { isPersonalEmailPromptDismissed } from "#lib/server/auth/personal-email-prompt.js";
-import { getPurchasableMemberships } from "#lib/server/membership/eligibility.js";
+import { getPurchasableMemberships, startsAfterBlockingMemberships } from "#lib/server/membership/eligibility.js";
 import { checkAutoApprovalEligibility } from "#lib/server/payment/auto-approval.js";
 import { route } from "#lib/ROUTES.js";
 import { withNext } from "#lib/utils/next.js";
@@ -28,7 +28,7 @@ export const load: PageServerLoad = async (event) => {
     .innerJoin(table.membership, eq(table.member.membershipId, table.membership.id))
     .innerJoin(table.membershipType, eq(table.membership.membershipTypeId, table.membershipType.id))
     .where(eq(table.member.userId, user.id))
-    .orderBy(desc(table.membership.startTime));
+    .orderBy(desc(table.membership.startTime), table.member.id);
 
   const memberships = result.map((m) => ({
     ...m.membership,
@@ -45,9 +45,21 @@ export const load: PageServerLoad = async (event) => {
 
   // An existing application or membership can be managed from the dashboard.
   const requested = event.url.searchParams.get("membership");
-  const existing = result.find(
-    ({ member }) => member.membershipId === requested && BLOCKING_MEMBER_STATUSES.has(member.status),
-  );
+  const blocking = result.filter(({ member }) => BLOCKING_MEMBER_STATUSES.has(member.status));
+  let existing = blocking.find(({ member }) => member.membershipId === requested);
+  if (requested && !existing && blocking.length) {
+    const [period] = await db
+      .select({ startTime: table.membership.startTime, endTime: table.membership.endTime })
+      .from(table.membership)
+      .where(eq(table.membership.id, requested));
+    if (period && period.endTime > new Date()) {
+      // Prefer an overlapping period over a later renewal.
+      const blockers = blocking
+        .filter(({ membership }) => !startsAfterBlockingMemberships(period.startTime, membership.endTime))
+        .toSorted((a, b) => b.membership.endTime.getTime() - a.membership.endTime.getTime());
+      existing = blockers.find(({ membership }) => membership.startTime < period.endTime) ?? blockers[0];
+    }
+  }
   if (existing) {
     event.cookies.set("join_existing", existing.member.id, {
       path: "/",

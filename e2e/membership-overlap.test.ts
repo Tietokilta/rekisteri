@@ -18,6 +18,7 @@ test("purchase page offers only memberships that start after the user's active o
   db,
 }) => {
   const heldId = crypto.randomUUID();
+  const otherId = crypto.randomUUID();
   const nextId = crypto.randomUUID();
   try {
     await db.insert(table.membership).values([
@@ -67,8 +68,22 @@ test("purchase page offers only memberships that start after the user's active o
     await expect(notice).toBeHidden();
     await isolatedPage.reload();
     await expect(notice).toBeHidden();
+
+    await db.insert(table.membership).values({
+      id: otherId,
+      membershipTypeId: "kannatusjasen",
+      stripePriceId: realStripePriceId,
+      startTime: new Date(2180, 7, 1),
+      endTime: new Date(2181, 6, 31),
+      requiresStudentVerification: false,
+    });
+    await isolatedPage.goto(`${purchase}?membership=${otherId}`);
+    await expect(isolatedPage).toHaveURL(route("/[locale=locale]", { locale: "fi" }));
+    await expect(notice).toContainText("Ulkojäsen");
+    await expect(notice).toContainText("1.8.2180");
+    await expect(notice).toContainText("Uutta maksua ei veloitettu.");
   } finally {
     await db.delete(table.member).where(inArray(table.member.membershipId, [heldId, nextId]));
-    await db.delete(table.membership).where(inArray(table.membership.id, [heldId, nextId]));
+    await db.delete(table.membership).where(inArray(table.membership.id, [heldId, otherId, nextId]));
   }
 });
