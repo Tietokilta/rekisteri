@@ -1,7 +1,7 @@
 import { stripe } from "#lib/server/payment/index.js";
 import * as table from "#lib/server/db/schema.js";
 import { db } from "#lib/server/db/index.js";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { env } from "#lib/server/env.js";
 import type { Locale } from "#lib/i18n/routing.js";
 import Stripe from "stripe";
@@ -247,7 +247,15 @@ async function createReplacementCheckoutSession(member: AwaitingPaymentMember, l
     throw new Error("Stripe checkout session was created without a URL");
   }
 
-  await db.update(table.member).set({ stripeSessionId: session.id }).where(eq(table.member.id, memberId));
+  // A checkout for an application that was decided meanwhile would take money for nothing
+  const updated = await db
+    .update(table.member)
+    .set({ stripeSessionId: session.id })
+    .where(and(eq(table.member.id, memberId), eq(table.member.status, "awaiting_payment")))
+    .returning({ id: table.member.id });
+  if (updated.length === 0) {
+    throw new Error("Member is no longer awaiting payment");
+  }
 
   return session.url;
 }
@@ -397,15 +405,15 @@ export async function cancelSession(sessionId: string) {
     return;
   }
 
-  // Use transaction to prevent race condition if multiple webhooks arrive simultaneously
-  await db.transaction(async (tx) => {
-    const member = await tx.query.member.findFirst({
-      where: { id: memberId },
-    });
-    if (!member || member.status !== "awaiting_payment") {
-      // Already processed or not found
-      return;
-    }
-    await tx.update(table.member).set({ status: "rejected" }).where(eq(table.member.id, member.id));
-  });
+  // An older checkout running out says nothing about the one that replaced it
+  await db
+    .update(table.member)
+    .set({ status: "rejected" })
+    .where(
+      and(
+        eq(table.member.id, memberId),
+        eq(table.member.status, "awaiting_payment"),
+        eq(table.member.stripeSessionId, sessionId),
+      ),
+    );
 }
