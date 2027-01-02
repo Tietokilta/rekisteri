@@ -8,7 +8,7 @@ import { route } from "../src/lib/ROUTES";
 import type { Schema } from "../src/lib/server/db";
 import { waitForHydration } from "./helpers/hydration";
 
-async function signInWithEmailCode(
+async function requestSignInCode(
   page: Page,
   db: PostgresJsDatabase<Schema>,
   email: string,
@@ -21,9 +21,16 @@ async function signInWithEmailCode(
   await page.getByRole("button", { name: /lähetä sähköpostikoodi/i }).click();
   await page.waitForURL(/sign-in\/email/);
 
-  const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
+  const cookie = (await page.context().cookies()).find(({ name }) => name === "email_otp");
+  assert(cookie, "OTP cookie not found");
+  const [otp] = await db.select().from(table.emailOTP).where(eq(table.emailOTP.id, cookie.value));
   assert(otp, "OTP not found");
-  await page.locator('[data-slot="input-otp"]').pressSequentially(otp.code);
+  return otp.code;
+}
+
+async function enterSignInCode(page: Page, code: string) {
+  await waitForHydration(page);
+  await page.getByRole("textbox").pressSequentially(code);
 }
 
 async function deleteUserByEmail(db: PostgresJsDatabase<Schema>, email: string) {
@@ -36,6 +43,27 @@ async function deleteUserByEmail(db: PostgresJsDatabase<Schema>, email: string) 
 }
 
 test.describe("First-time user flow", () => {
+  test("two browsers can sign in with their own codes for the same address", async ({ page, browser, db }) => {
+    const email = `test-sign-in-${crypto.randomUUID()}@example.com`;
+    const context = await browser.newContext();
+    try {
+      const other = await context.newPage();
+      const signIn = route("/[locale=locale]/sign-in", { locale: "fi" });
+      await page.goto(signIn);
+      const first = await requestSignInCode(page, db, email);
+      await other.goto(signIn);
+      const second = await requestSignInCode(other, db, email);
+
+      await enterSignInCode(page, first);
+      await expect(page.getByTestId("onboarding-checklist")).toBeVisible();
+      await enterSignInCode(other, second);
+      await expect(other.getByTestId("onboarding-checklist")).toBeVisible();
+    } finally {
+      await context.close();
+      await deleteUserByEmail(db, email);
+    }
+  });
+
   test("visitors can compare memberships before giving an email", async ({ page }) => {
     await page.goto(route("/[locale=locale]/sign-in", { locale: "en" }));
     await page.getByRole("link", { name: /Become a member.*Explore memberships and fees/i }).click();
@@ -54,7 +82,7 @@ test.describe("First-time user flow", () => {
       assert(href);
       await regular.click();
       await expect(page.getByText("Varsinainen jäsen", { exact: true })).toBeVisible();
-      await signInWithEmailCode(page, db, email);
+      await enterSignInCode(page, await requestSignInCode(page, db, email));
       await page.getByLabel(/etunimet/i).fill("Uusi");
       await page.getByLabel(/sukunimi/i).fill("Jäsen");
       await page.getByLabel(/kotikunta/i).fill("Espoo");
@@ -114,11 +142,12 @@ test.describe("First-time user flow", () => {
       await page.goto(route("/[locale=locale]/new", { locale: "fi" }));
       await page.waitForURL(/\/fi\/sign-in\?next=%2Ffi%2Fnew/);
 
-      await signInWithEmailCode(page, db, email, async () => {
+      const code = await requestSignInCode(page, db, email, async () => {
         // New users must use the email code, so it's the primary option
         const buttons = page.getByRole("main").getByRole("button");
         await expect(buttons.first()).toHaveText(/lähetä sähköpostikoodi/i);
       });
+      await enterSignInCode(page, code);
 
       // Back on the membership page; the profile is still empty
       await page.waitForURL(/\/fi\/new$/);

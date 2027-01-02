@@ -55,7 +55,7 @@ describe("secondary emails", () => {
     testDb.db.select().from(table.secondaryEmail).where(eq(table.secondaryEmail.userId, userId));
 
   describe("createEmailOTP", () => {
-    it("keeps one code per address, replacing the previous one", async () => {
+    it("keeps pending codes and removes only expired ones for the address", async () => {
       const email = address("otp");
       const first = await otps.createEmailOTP(email.toUpperCase());
 
@@ -65,11 +65,12 @@ describe("secondary emails", () => {
       expect(minutes).toBeGreaterThan(9.5);
       expect(minutes).toBeLessThanOrEqual(10);
 
-      const second = await otps.createEmailOTP(email);
+      await testDb.db.insert(table.emailOTP).values({ ...first, id: crypto.randomUUID(), expiresAt: new Date(0) });
+      const second = await otps.createEmailOTP(email.toUpperCase());
       const rows = await testDb.db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
-      expect(rows).toEqual([second]);
+      expect(rows).toHaveLength(2);
+      expect(rows).toEqual(expect.arrayContaining([first, second]));
       expect(second.id).not.toBe(first.id);
-      expect(second.code).not.toBe(first.code);
     });
   });
 

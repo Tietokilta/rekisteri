@@ -52,7 +52,16 @@ describe("email verification and switching to the address's account", () => {
   }
 
   async function otpFor(email: string) {
-    const [otp] = await testDb.db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
+    const rows = await testDb.db.select().from(table.emailOTP).where(eq(table.emailOTP.email, email));
+    assert(rows.length <= 1, "Use the browser's cookie when multiple codes are pending");
+    return rows[0];
+  }
+
+  async function browserOTP(jar: ReturnType<typeof cookieJar>) {
+    const id = jar.values.get("email_otp");
+    assert(id, "Missing code cookie");
+    const [otp] = await testDb.db.select().from(table.emailOTP).where(eq(table.emailOTP.id, id));
+    assert(otp, "Missing code for this browser");
     return otp;
   }
 
@@ -195,22 +204,60 @@ describe("email verification and switching to the address's account", () => {
       });
 
       await verification.startSecondaryEmailVerification(event(), user.id, email);
-      await expect(verification.confirmSecondaryEmail(event(), user.id, await codeFor(email))).resolves.toMatchObject({
+      const { code } = await browserOTP(jar);
+      await expect(verification.confirmSecondaryEmail(event(), user.id, code)).resolves.toMatchObject({
         status: "verified",
       });
     });
 
-    it("stops checking codes after 5 wrong ones", async () => {
-      const email = address("rate-limit");
-      const { user, event } = await signedIn();
-      await verification.startSecondaryEmailVerification(event(), user.id, email);
+    async function startInTwoBrowsers() {
+      const email = address("pending");
+      const user = await createUser();
+      const first = fakeRequestEvent({ locals: { user } });
+      const second = fakeRequestEvent({ locals: { user } });
+      await verification.startSecondaryEmailVerification(first.event, user.id, email);
+      await verification.startSecondaryEmailVerification(second.event, user.id, email);
+      return { user, first, second };
+    }
+
+    it("accepts each browser's pending code for the same address", async () => {
+      const { user, first, second } = await startInTwoBrowsers();
+      for (const browser of [first, second]) {
+        const { code } = await browserOTP(browser.jar);
+        await expect(verification.confirmSecondaryEmail(browser.event, user.id, code)).resolves.toMatchObject({
+          status: "verified",
+        });
+      }
+    });
+
+    it("limits expired-code resends to three per address across browsers", async () => {
+      const { user, first, second } = await startInTwoBrowsers();
+
+      async function submitExpiredCode(browser: typeof first) {
+        const otp = await browserOTP(browser.jar);
+        await testDb.db
+          .update(table.emailOTP)
+          .set({ expiresAt: new Date(0) })
+          .where(eq(table.emailOTP.id, otp.id));
+        return verification.confirmSecondaryEmail(browser.event, user.id, otp.code);
+      }
+
+      for (let i = 0; i < 3; i++) {
+        await expect(submitExpiredCode(first)).resolves.toEqual({ status: "expired_resent" });
+      }
+      await expect(submitExpiredCode(second)).resolves.toEqual({ status: "rate_limited" });
+    });
+
+    it("stops checking codes across browsers after 5 wrong ones for the address", async () => {
+      const { user, first, second } = await startInTwoBrowsers();
 
       for (let i = 0; i < 5; i++) {
-        await expect(verification.confirmSecondaryEmail(event(), user.id, "ZZZZZZZZ")).resolves.toEqual({
+        await expect(verification.confirmSecondaryEmail(first.event, user.id, "wrong")).resolves.toEqual({
           status: "invalid",
         });
       }
-      await expect(verification.confirmSecondaryEmail(event(), user.id, await codeFor(email))).resolves.toEqual({
+      const { code } = await browserOTP(second.jar);
+      await expect(verification.confirmSecondaryEmail(second.event, user.id, code)).resolves.toEqual({
         status: "rate_limited",
       });
     });
